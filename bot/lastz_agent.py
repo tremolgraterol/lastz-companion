@@ -243,8 +243,13 @@ class LastZAgent:
         self.reply_ev.clear()
         self._pending = nonce
         try:
-            with open(CMD_FILE, 'w', encoding='utf-8') as f:
-                f.write(wrapped)
+            for _w in range(10):
+                try:
+                    with open(CMD_FILE, 'w', encoding='utf-8') as f:
+                        f.write(wrapped)
+                    break
+                except PermissionError:
+                    time.sleep(0.15)  # otro proceso (watch) escribiendo a la vez
             if not self.reply_ev.wait(timeout):
                 if not _retry:
                     return 'ERR timeout'
@@ -331,6 +336,86 @@ class LastZAgent:
                 if len(f) == 3:
                     msgs.append((f[1], f[2]))
         return new_seq, list(reversed(msgs))
+
+    LUA_MEMBERS_DUMP = r"""
+local m = DataCenter.AllianceMemberDataManager
+local out = {}
+for uid, v in pairs(m.allianceMembers or {}) do
+  out[#out+1] = table.concat({tostring(v.uid or uid),
+    tostring(v.name or '?'), tostring(v.rank or 0),
+    tostring(v.power or 0), tostring(v.armyKill or 0),
+    tostring(v.mainCityLv or 0), tostring(v.online and 1 or 0),
+    tostring(v.offLineTime or 0)}, '\t')
+end
+return table.concat(out, '\n')
+"""
+
+    LUA_DONATER_DUMP = r"""
+local m = DataCenter.AllianceMemberDataManager
+local out = {}
+for uid, v in pairs(m.donaterRankList or {}) do
+  out[#out+1] = tostring(v.name or '?') .. '\t' .. tostring(v.donaterScore or 0)
+end
+return table.concat(out, '\n')
+"""
+
+    def rank_export(self, outdir=None):
+        """Las 4 tablas del ranking de alianza + roster, sin capturas:
+        poder/matanzas se ordenan local; diario/semanal via DonaterRank."""
+        import csv, datetime
+        outdir = outdir or os.path.join(
+            _here, '..', 'ranking', 'historial', datetime.date.today().isoformat())
+        os.makedirs(outdir, exist_ok=True)
+        roster_csv = os.path.join(_here, '..', 'ranking', 'miembros_todos.csv')
+
+        mems = []
+        for ln in (self.exec(self.LUA_MEMBERS_DUMP) or '').splitlines():
+            p = ln.split('\t')
+            if len(p) >= 8:
+                mems.append(p)
+
+        def write_rank(path, rows, key_idx, name_idx=1):
+            rows = sorted(rows, key=lambda p: -int(p[key_idx] or 0))
+            with open(path, 'w', newline='', encoding='utf-8-sig') as f:
+                w = csv.writer(f)
+                w.writerow(['rank', 'nombre', 'valor'])
+                for i, p in enumerate(rows, 1):
+                    w.writerow([i, p[name_idx], p[key_idx]])
+            return len(rows)
+        n_pow = write_rank(os.path.join(outdir, 'poder.csv'), mems, 3)
+        n_kil = write_rank(os.path.join(outdir, 'matanzas.csv'), mems, 4)
+
+        # roster (formato scrape_members): nombre,nivel,poder_M,ultima_conexion
+        now = time.time()
+        with open(roster_csv, 'w', newline='', encoding='utf-8-sig') as f:
+            w = csv.writer(f)
+            w.writerow(['nombre', 'nivel', 'poder_M', 'ultima_conexion'])
+            for p in sorted(mems, key=lambda p: -int(p[3] or 0)):
+                if p[6] == '1':
+                    conn = 'En linea'
+                else:
+                    dt = max(0, now - int(p[7] or 0) / 1000)
+                    if dt < 3600:
+                        conn = 'Hace %dmin' % (dt // 60)
+                    elif dt < 86400:
+                        conn = 'Hace %dh' % (dt // 3600)
+                    else:
+                        conn = '%dd' % (dt // 86400)
+                w.writerow([p[1], p[5], p[3], conn])
+
+        # contribucion: el server responde async -> esperar y leer la lista
+        def donater(msgdef, fname):
+            self.exec("pcall(SFSNetwork.SendMessage, MsgDefines.%s) return 'ok'"
+                      % msgdef)
+            time.sleep(2)
+            rows = [ln.split('\t') for ln in
+                    (self.exec(self.LUA_DONATER_DUMP) or '').splitlines()
+                    if '\t' in ln]
+            return write_rank(os.path.join(outdir, fname), rows, 1, 0)
+        n_dia = donater('DailyAllianceDonaterRank', 'diario.csv')
+        n_sem = donater('WeekAllianceDonaterRank', 'semanal.csv')
+        print('[rank] %s: poder=%d matanzas=%d diario=%d semanal=%d roster=%d'
+              % (outdir, n_pow, n_kil, n_dia, n_sem, len(mems)), flush=True)
 
     def watch(self, interval=45, chat='suggest', chat_interval=15,
               rooms=('alliance', 'r4r5')):
@@ -661,6 +746,8 @@ def main():
         agent.watch(interval=iv, chat=chat)
     elif cmd == 'exec':
         print(agent.exec(' '.join(args[1:]), timeout=30))
+    elif cmd == 'rank':
+        agent.rank_export(args[1] if len(args) > 1 else None)
     elif cmd == 'do':
         code, res = llm_do(agent, ' '.join(args[1:]))
         print('--- codigo generado ---')
