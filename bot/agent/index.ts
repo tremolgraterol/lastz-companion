@@ -54,21 +54,33 @@ function execLua(code: string): string {
 
 function hookLogOutput() {
     const cls = Il2Cpp.domain.assembly("UnityEngine.CoreModule").image.class("UnityEngine.Debug");
+    // Leer Il2CppString en memoria nativa — SIN llamada managed ToString():
+    // llamar managed code dentro del interceptor en cada log del juego
+    // crasheaba UnityPlayer.dll (0xc0000005) bajo carga/GC.
+    const strKlass = Il2Cpp.string("x").handle.readPointer();
     let n = 0;
     for (const m of cls.methods) {
         if (m.name === "Log" || m.name === "LogFormat") {
             Interceptor.attach(m.virtualAddress, {
                 onEnter(args) {
-                    n++;
                     try {
-                        const s = new Il2Cpp.Object(args[0]).toString();
+                        const p = args[0];
+                        if (p.isNull()) return;
+                        // klass check: args[0] puede ser UnityEngine.Object, no string
+                        if (!p.readPointer().equals(strKlass)) return;
+                        // Il2CppString = header(klass+monitor=16B) + length(4B) + utf16 chars
+                        const len = p.add(16).readS32();
+                        if (len <= 0 || len > 8192) return;
+                        const s = p.add(20).readUtf16String(len);
+                        if (!s) return;
                         if (s.indexOf("LZB|") >= 0) {
                             send({ type: "result", value: s.slice(s.indexOf("LZB|") + 4) });
-                        } else if (n <= 5) {
-                            send({ type: "dbg", value: `Log#${n}: ${s.slice(0, 80)}` });
+                        } else {
+                            n++;
+                            if (n <= 5) send({ type: "dbg", value: `Log#${n}: ${s.slice(0, 80)}` });
                         }
                     } catch (e) {
-                        if (n <= 5) send({ type: "dbg", value: `err#${n}: ${e}` });
+                        // silencio total: nada puede lanzar dentro del hook
                     }
                 }
             });
