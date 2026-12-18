@@ -156,6 +156,7 @@ class LastZAgent:
         self.installed = False
         self._nonce = 0
         self._pending = None
+        self._last_reattach = 0.0
 
     def attach(self):
         dev = frida.get_local_device()
@@ -253,7 +254,26 @@ class LastZAgent:
             if not self.reply_ev.wait(timeout):
                 if not _retry:
                     return 'ERR timeout'
-                # listener muerto? reattach+reinstall y un solo reintento
+                # 1er reintento SIN reattach: el timeout suele ser juego
+                # ocupado (lag/carga), no listener muerto. Reescribir el cmd.
+                self.reply = None
+                self.reply_ev.clear()
+                try:
+                    with open(CMD_FILE, 'w', encoding='utf-8') as f:
+                        f.write(wrapped)
+                except PermissionError:
+                    pass
+                self._pending = nonce
+                if self.reply_ev.wait(30):
+                    return self._unwrap_reply()
+                self._pending = None
+                # sigue sin responder -> listener muerto de verdad.
+                # Reattach con cooldown anti-tormenta (churn de Frida attach
+                # desestabiliza el juego si se repite en rafaga).
+                now = time.time()
+                if now - self._last_reattach < 60:
+                    return 'ERR timeout (reattach en cooldown)'
+                self._last_reattach = now
                 try:
                     self.reattach()
                 except Exception as e:
@@ -261,6 +281,9 @@ class LastZAgent:
                 return self.exec(code, timeout=timeout, _retry=False)
         finally:
             self._pending = None
+        return self._unwrap_reply()
+
+    def _unwrap_reply(self):
         r = self.reply or ''
         if r.startswith('OK '):
             r = r[3:]
