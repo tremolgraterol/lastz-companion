@@ -1,144 +1,145 @@
 # lastz-companion
 
-**Tu copiloto para Last Z: Survival Shooter** — bot de rutinas, gestión de
-alianza y chatbot con LLM local. Todo por inyección Lua en vivo dentro del
-proceso del juego: sin clics, sin macros, sin OCR.
+**Your copilot for Last Z: Survival Shooter** — a routine bot, alliance
+management tools and an LLM-powered chatbot. All driven by live Lua injection
+inside the game process: no clicks, no macros, no OCR.
 
-> Automatizar un juego online puede violar sus Términos de Servicio.
-> Úsalo bajo tu responsabilidad — el objetivo de este proyecto es **mantener a
-> la comunidad activa y conectada**, no obtener ventaja competitiva.
+> Automating an online game may violate its Terms of Service.
+> Use at your own risk — this project aims to **keep the community active and
+> connected**, not to gain a competitive edge.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
-![Frida](https://img.shields.io/badge/Frida-instrumentaci%C3%B3n-E95420)
+![Frida](https://img.shields.io/badge/Frida-instrumentation-E95420)
 ![LLM](https://img.shields.io/badge/LLM-local%20(LM%20Studio)-6B4FBB)
-![Licencia](https://img.shields.io/badge/Licencia-MIT-green)
+![License](https://img.shields.io/badge/License-MIT-green)
+
+🇪🇸 [Versión en español](README.es.md)
 
 ---
 
-## Qué hace
+## What it does
 
 | | |
 |---|---|
-| **`daily`** | Rutina diaria completa: donaciones tech, ayuda a aliados, correo (18 grupos), quests, actividad, regalos, VIP, pase, PVE, recolección de recursos, radares |
-| **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · cierra popups de recompensa. Solo actúa cuando hay trabajo |
-| **`auto_bot`** | Detecta `Survival.exe` → arranca/para el daemon solo. Con `.vbs` en `shell:startup` ni lo piensas |
-| **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas de mecánicas (KB + LLM local) |
-| **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
-| **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR** |
-| **`presencia`** | Observador de conexiones: quién se conecta y cuándo → mapa de zonas horarias de tu alianza, solapamiento contigo, actividad por día |
+| **`daily`** | Full daily routine: tech donations, ally help, mail (18 groups), quests, activities, gifts, VIP, battle pass, PVE, base resource collection, radar events |
+| **`watch`** | 24/7 daemon: every 45s new help requests · finished radars · mail · gifts · closes reward popups. Only acts when there's real work |
+| **`auto_bot`** | Watches for `Survival.exe` → starts/stops the daemon by itself. With `.vbs` in `shell:startup` you never think about it |
+| **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game-mechanics questions (rule base + local LLM) |
+| **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
+| **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR** |
+| **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
 
-## Uso rápido
+## Quick start
 
 ```bash
 pip install frida frida-il2cpp-bridge-tools
-# el juego debe estar ABIERTO
+# the game must be RUNNING
 
 cd bot
-python -u lastz_agent.py daily        # rutina completa (9 pasos)
-python -u lastz_agent.py watch        # daemon autónomo
-python -u auto_bot.py                 # o: arranca el watch al detectar el juego
+python -u lastz_agent.py daily        # full routine (9 steps)
+python -u lastz_agent.py watch        # autonomous daemon
+python -u auto_bot.py                 # or: starts watch when the game is detected
 ```
 
-## Comandos
+## Commands
 
 ```bash
-python -u lastz_agent.py daily             # rutina diaria completa
-python -u lastz_agent.py watch [--auto|--nochat] [seg]
-python -u lastz_agent.py status            # donaciones / correos / pendientes
+python -u lastz_agent.py daily             # full daily routine
+python -u lastz_agent.py watch [--auto|--nochat] [sec]
+python -u lastz_agent.py status            # donations / mail / pending
 python -u lastz_agent.py donate | helpall | mail | radar | gift
-python -u lastz_agent.py rank              # exporta las 4 tablas a ranking/historial/
-python -u lastz_agent.py presencia         # informe del observador de conexiones
-python -u lastz_agent.py chat [r4r5] [n]   # leer chat
-python -u lastz_agent.py say [r4r5] <txt>  # escribir en chat
-python -u lastz_agent.py do "<tarea>"      # LLM genera + ejecuta Lua
-python -u lastz_agent.py exec "<lua>"      # Lua arbitrario (power users)
-python -u lastz_agent.py send <MsgDefines> # mensaje de red arbitrario
+python -u lastz_agent.py rank              # export the 4 tabs to ranking/historial/
+python -u lastz_agent.py presencia         # presence report
+python -u lastz_agent.py chat [r4r5] [n]   # read chat
+python -u lastz_agent.py say [r4r5] <txt>  # write to chat
+python -u lastz_agent.py do "<task>"       # LLM generates + runs Lua
+python -u lastz_agent.py exec "<lua>"      # arbitrary Lua (power users)
+python -u lastz_agent.py send <MsgDefines> # arbitrary network message
 ```
 
-### `do` — ejemplos
+### `do` — examples
 
 ```bash
-do "lista los 5 miembros de mayor poder"
-do "reclama todo lo que este pendiente del radar"
-do "quienes de la alianza estan online"
-do "cuanta ayuda queda por dar hoy"
+do "list the 5 highest-power alliance members"
+do "claim everything pending from radar"
+do "who is online in my alliance right now"
+do "how much help do I have left to give today"
 ```
 
-El LLM conoce la superficie interna verificada del juego (`game_api.md`:
-managers, `MsgDefines`, enums, patrones). Cada feature nueva que se documenta
-ahí se vuelve alcanzable en lenguaje natural.
+The LLM knows the verified internal surface of the game (`game_api.md`:
+managers, `MsgDefines`, enums, patterns). Every new feature documented there
+becomes reachable in natural language.
 
-### `presencia` — observador de conectados
+### `presencia` — presence observer
 
-El `watch` registra cada conexión/desconexión en `ranking/presencia_log.csv`.
-El informe muestra: histograma por hora, matriz día×franja, quién coincide
-contigo online, y minutos/sesiones por miembro. Ideal para planificar rallies
-y saber en qué zonas horarias vive tu alianza.
+`watch` logs every connect/disconnect to `ranking/presencia_log.csv`.
+The report shows: hourly histogram, day×slot matrix, who overlaps with you
+online, and minutes/sessions per member. Perfect for scheduling rallies and
+learning where your alliance lives, timezone-wise.
 
-### `rank` — métricas sin OCR
+### `rank` — metrics without OCR
 
 ```bash
-python -u lastz_agent.py rank          # ~5s, juego en cualquier pantalla
-python -u ../ranking/informe_jueves.py # baremo + correo.txt + informe.png
+python -u lastz_agent.py rank          # ~5s, game on any screen
+python -u ../ranking/informe_jueves.py # scoring + correo.txt + informe.png
 ```
 
-Genera `poder/matanzas/diario/semanal.csv` + `miembros_todos.csv` con valores
-exactos (los nombres CJK que el OCR fallaba salen perfectos).
+Generates `poder/matanzas/diario/semanal.csv` + `miembros_todos.csv` with exact
+values (CJK names the OCR used to fail come out perfectly).
 
-## Cómo funciona por dentro
+## How it works inside
 
 ```
 Python (lastz_agent.py)
-   │  escribe %TEMP%\lastz_bot_cmd_v9.lua  (comando + nonce)
+   │  writes %TEMP%\lastz_bot_cmd_v9.lua  (command + nonce)
    ▼
-Listener Lua en UpdateBeat  (main thread, cada ~0.5s)
-   │  File.Exists/ReadAllText/Delete → load() → ejecuta
+Lua listener on UpdateBeat  (main thread, every ~0.5s)
+   │  File.Exists/ReadAllText/Delete → load() → executes
    ▼
-print('LZB|'..nonce..'|'..result) → Debug.Log → hook Frida → Python
+print('LZB|'..nonce..'|'..result) → Debug.Log → Frida hook → Python
 ```
 
-- **Frida + frida-il2cpp-bridge** se usa solo para instalar el listener
-  (`Lua.Env.DoString`) y capturar la salida (`UnityEngine.Debug.Log`).
-- El juego resetea su env de Lua en relogins → reattach + reinstall automático.
-- Cada comando lleva un **nonce**: resultados tardíos de otros procesos se descartan.
-- `mainThread.schedule` entrega un solo callback por attach; `File.WriteAllText`
-  está stripped; `loadstring` no existe (usar `load`).
+- **Frida + frida-il2cpp-bridge** is only used to install the listener
+  (`Lua.Env.DoString`) and capture output (`UnityEngine.Debug.Log`).
+- The game resets its Lua env on relogins → automatic reattach + reinstall.
+- Every command carries a **nonce**: stale results from other processes get discarded.
+- `mainThread.schedule` delivers a single callback per attach; `File.WriteAllText`
+  is stripped; `loadstring` doesn't exist (use `load`).
 
-**Documentación de la API interna**: [`bot/game_api.md`](bot/game_api.md) —
-managers de `DataCenter`, mensajes `SFSNetwork`/`MsgDefines` verificados,
-enums (estados de radar, grupos de correo V4), flujos reales de los botones
-de la UI y trampas conocidas. Es el mismo documento que el LLM carga para
-`do`, y la referencia para contribuir.
+**Internal API documentation**: [`bot/game_api.md`](bot/game_api.md) —
+`DataCenter` managers, verified `SFSNetwork`/`MsgDefines` messages, enums
+(radar states, V4 mail groups), real UI-button flows and known pitfalls.
+It's the same document the LLM loads for `do`, and the contributor reference.
 
-## Estructura
+## Layout
 
 ```
 bot/
   lastz_agent.py    CLI + daemon + chatbot + do/rank/presencia
-  agent/            agente Frida (index.ts + agent.js compilado)
-  auto_bot.*        auto-arranque por proceso / inicio de Windows
-  game_api.md       API interna verificada (skill del LLM + docs)
-ranking/            baremo semanal de cargos, informes, historial CSV
-tools/              utilidades sueltas
+  agent/            Frida agent (index.ts + compiled agent.js)
+  auto_bot.*        process-watching / Windows-startup autostart
+  game_api.md       verified internal API (LLM skill + docs)
+ranking/            weekly officer scoring, reports, CSV history
+tools/              loose utilities
 ```
 
 ## Chatbot
 
-- Solo responde **preguntas** — nunca monopoliza el chat.
-- Primero una base de reglas local; si no, LLM local vía `lms chat`
-  (LM Studio, `qwen/qwen3.5-9b`). Si no está seguro, guarda silencio.
-- Respuestas ≤220 chars, tono de jugador, nunca se delata.
-- Modos: `suggest` (te propone la respuesta), `--auto` (responde solo),
-  `--nochat` (daemon sin chats).
+- Only answers **questions** — never hogs the chat.
+- Local rule base first; otherwise local LLM via `lms chat`
+  (LM Studio, `qwen/qwen3.5-9b`). Stays silent when unsure.
+- Replies ≤220 chars, player tone, never outs itself.
+- Modes: `suggest` (proposes a reply), `--auto` (answers on its own),
+  `--nochat` (daemon without chats).
 
-## Contribuir
+## Contributing
 
-1. Explora el juego con `exec` (sondea managers, lee `luac` extraídos).
-2. Verifica el flujo en vivo y documéntalo en `bot/game_api.md`.
-3. Si es estable, expónlo como comando `LUA_*` + entrada al `daily`/`watch`.
+1. Explore the game with `exec` (probe managers, read extracted `luac`).
+2. Verify the flow live and document it in `bot/game_api.md`.
+3. If stable, expose it as a `LUA_*` command + `daily`/`watch` step.
 
-Pendiente conocido: arena (5 victorias), bounty, idle rewards, fuel claims.
+Known gaps: arena (5 wins), bounty, idle rewards, fuel claims.
 
-## Licencia
+## License
 
-MIT — úsalo, adáptalo, compártelo.
+MIT — use it, adapt it, share it.
