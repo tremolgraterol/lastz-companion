@@ -79,12 +79,21 @@ LUA_MAIL_FETCH = "SFSNetwork.SendMessage(MsgDefines.MailGetMutiV4, 0, 50, '0') r
 # agrupa por MailInternalGroup (1-18). El boton "reclamar todo" real hace
 # SetAllReward(true) + ReadAndRewardGroup(gid) por grupo — QueryRewardable
 # interno arma los uids y SendRewardBatch los reclama.
+# Correo: gate barato = unreadCount por grupo (18 lecturas de campo).
+# Solo si hay no-leidos corre el scan pesado de rewardStatus (~700 mails)
+# y las llamadas ReadAndRewardGroup — antes corrian cada 45s = lag spike.
 LUA_MAIL_CLAIM = r"""
 local f = DataCenter.MailFacade
-local rm = f._rewardManager
-local rmt = getmetatable(rm).__index
 local gm = f._groupManager
 local gmt = getmetatable(gm).__index
+local un = 0
+for gid = 1, 18 do
+  local ok, g = pcall(gmt.GetGroup, gm, gid)
+  if ok and g then un = un + (tonumber(g.unreadCount) or 0) end
+end
+if un <= 0 then return 'pend=0' end
+local rm = f._rewardManager
+local rmt = getmetatable(rm).__index
 local pend = 0
 for gid = 1, 18 do
   local ok, g = pcall(gmt.GetGroup, gm, gid)
@@ -99,7 +108,7 @@ local done = 0
 for gid = 1, 18 do
   if pcall(rmt.ReadAndRewardGroup, rm, gid) then done = done + 1 end
 end
-return 'pend='..pend..' grupos='..done
+return 'unread='..un..' pend='..pend..' grupos='..done
 """
 
 # Regalos de alianza: chequea giftNum y dispara el claim-all solo si hay.
