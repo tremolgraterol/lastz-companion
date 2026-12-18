@@ -1,8 +1,10 @@
-# Last Z Bot
+# lastz-companion
 
-Automatización para **Last Z: Survival Shooter** (Survival.exe) por inyección Lua en vivo.
-Sin clics, sin OCR para las acciones: el bot llama a las funciones internas del juego
-(`SFSNetwork.SendMessage`, managers de `DataCenter`, `UIManager`) con la sesión real del jugador.
+Herramientas de compañero para **Last Z: Survival Shooter** (Survival.exe):
+bot de rutinas, gestión de alianza y chatbot con LLM local — todo por inyección
+Lua en vivo. Sin clics, sin OCR para las acciones: llama a las funciones internas
+del juego (`SFSNetwork.SendMessage`, managers de `DataCenter`, `UIManager`)
+con la sesión real del jugador.
 
 Pensado para jugadores de alianza: mantiene la rutina diaria al día, ayuda a todos los
 aliados al instante y responde preguntas frecuentes en el chat con un LLM local.
