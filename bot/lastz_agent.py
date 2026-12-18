@@ -503,6 +503,7 @@ return table.concat(out, '\n')
         print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
         claim_every = max(1, int(round(interval / chat_interval)))
+        last_vs_date = None
         history = {room: collections.deque(maxlen=12) for room in rooms}
         last_sent = {}      # room -> ts del ultimo mensaje auto-enviado
         AUTO_COOLDOWN = 120  # min 2 min entre respuestas auto por sala
@@ -561,6 +562,16 @@ return table.concat(out, '\n')
                                           1 for _, o in snap.values() if o)),
                                       flush=True)
                         presence = snap
+                # --- briefing VS diario (una vez al dia, desde las 8h) ---
+                if chat == 'auto':
+                    now = datetime.datetime.now()
+                    if now.date() != last_vs_date and now.hour >= 8:
+                        tip = VS_TIPS.get(now.weekday())
+                        if tip:
+                            r = self.chat_send(tip, 'alliance')
+                            if not r.startswith('ERR'):
+                                last_vs_date = now.date()
+                                print('[vs->alliance] %s' % tip, flush=True)
                 # --- claims ---
                 if tick % claim_every == 0:
                     r = self.exec(LUA_HELPALL)
@@ -676,6 +687,16 @@ KB = [
 import re as _re
 import subprocess
 import collections, csv, datetime
+
+VS_TIPS = {
+    0: "VS Día 1 (Vehículo): abre cofres de componentes y chips hoy, usa llaves doradas y reclama el radar que guardaste ayer.",
+    1: "VS Día 2 (Edificios): completa construcciones y el HQ pendiente, usa speedups de construcción y los refresh de bounty para misiones naranjas.",
+    2: "VS Día 3 (Ciencia): HOY se gastan los badges y speedups de investigación. 4 trades naranja intercity = 1.2M puntos fáciles.",
+    3: "VS Día 4 (Héroes): fragmentos, núcleos y libros de habilidad en tus 5 principales. Ojo: guarda el radar para mañana.",
+    4: "VS Día 5 (Crecimiento): entrena tropas, usa speedups de cualquier tipo y reclama el radar guardado de ayer.",
+    5: "VS Día 6 (Combate): a matar tropas enemigas, TvT y bounties naranjas. Hoy hay teleport gratis cross-server.",
+    6: "Domingo de preparación: guarda el radar para mañana (Día 1 Vehículo), carga fuel y deja cofres de componentes sin abrir.",
+}
 
 LMS = os.path.expanduser(r'~\.lmstudio\bin\lms.exe')
 LMS_MODEL = 'qwen/qwen3.5-9b'
