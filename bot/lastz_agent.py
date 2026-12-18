@@ -674,7 +674,9 @@ LLM_SYSTEM = (
     "Respondes preguntas del chat de alianza como un colega, NO como un asistente. "
     "REGLAS: maximo 1-2 frases cortas, mismo idioma de la pregunta, tono casual de jugador. "
     "Sin emojis excesivos, sin 'como IA', sin disclaimers. "
-    "Si no sabes o la pregunta no es del juego, responde exactamente: NO_RESPONDER\n"
+    "NUNCA te presentes ni digas un nombre (eres un colega mas, punto). "
+    "Si no sabes, la pregunta no es del juego, o es un mensaje suelto sin "
+    "contexto claro, responde exactamente: NO_RESPONDER\n"
     "DATOS DEL JUEGO:\n"
     "- donar tech alianza: Alianza > Tecnologia > donar recursos (20/dia), NUNCA con diamantes\n"
     "- ayuda: Alianza > Ayuda, prioriza peticiones naranjas\n"
@@ -703,7 +705,7 @@ def llm_answer(text, sender, timeout=40):
         out = (p.stdout or '').strip()
     except Exception:
         return None
-    if not out or 'NO_RESPONDER' in out:
+    if not out or _re.search(r'no[\s_]?respond', out.lower()):
         return None
     # limpiar: ANSI escapes del CLI, think-tags, comillas envolventes
     out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', out)
@@ -721,6 +723,9 @@ def llm_answer(text, sender, timeout=40):
 def responder(text, sender):
     """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
     t = text.lower().strip()
+    # un "?" suelto o mensaje de 1-2 palabras sin contexto -> silencio
+    if len(t) < 4 or _re.match(r'^[?\W_]+$', t):
+        return None
     # solo responder a preguntas o menciones directas
     is_q = '?' in text or t.startswith(('como', 'que ', 'quien', 'donde', 'cuando', 'alguien sabe',
                                         'how', 'what', 'who', 'where', 'when', 'anyone'))
@@ -847,6 +852,10 @@ DO_SYSTEM = (
     "  end)\n"
     "  return tostring(res)\n"
     "- No uses loadstring ni File.WriteAllText.\n"
+    "- El resultado final debe ser un STRING legible para un jugador\n"
+    "  (ej '3 ayudas pendientes, 0 correos') — NUNCA una tabla, objeto\n"
+    "  ni direccion de memoria (table: 0x..., function: ...).\n"
+    "- Solo usa campos que esten documentados abajo — no inventes nombres.\n"
     "- Si no puedes hacerlo seguro con la API documentada, responde exactamente: NO_PUEDO\n\n"
     "API DEL JUEGO:\n"
 )
@@ -872,8 +881,11 @@ def llm_do(agent, instruction, timeout=60):
     code = _gen()
     if _rechazo(code):
         return code, 'el modelo no pudo'
+    def _malo(res):
+        return (res.startswith('ERR')
+                or _re.match(r'^(table|function|userdata|thread):', res or ''))
     r = agent.exec(code, timeout=30)
-    if r.startswith('ERR'):
+    if _malo(r):
         code2 = _gen('El intento anterior fallo con: %s\nCodigo anterior:\n%s\nCorrige. '
                      % (r[:200], code[:500]))
         if not _rechazo(code2):
