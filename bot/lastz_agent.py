@@ -13,6 +13,7 @@ Uso:
   python -u lastz_agent.py say [room] <txt>  # envia al chat (def alliance)
   python -u lastz_agent.py chatbot [--auto]  # vigila alliance+r4r5, sugiere o responde
   python -u lastz_agent.py exec "..." # ejecuta Lua arbitrario en el juego
+  python -u lastz_agent.py do "..."   # LLM genera+ejecuta Lua (usa game_api.md)
   python -u lastz_agent.py serve      # sesion interactiva (lua por stdin)
 
 Transporte: archivo %TEMP%\\lastz_bot_cmd.lua -> ejecuta en UpdateBeat -> %TEMP%\\lastz_bot_out.txt
@@ -549,6 +550,58 @@ def responder(text, sender):
     return llm_answer(text, sender)
 
 
+GAME_API_DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'game_api.md')
+
+DO_SYSTEM = (
+    "Eres un experto escribiendo Lua para automatizar Last Z: Survival Shooter. "
+    "Generas UN chunk Lua 5.3 que se ejecuta en el hilo principal del juego.\n"
+    "REGLAS DURAS:\n"
+    "- Output = SOLO codigo lua, sin markdown, sin ```, sin explicacion.\n"
+    "- El chunk DEBE terminar en `return <string>` A NIVEL SUPERIOR del chunk.\n"
+    "- PATRON OBLIGATORIO:\n"
+    "  local ok,res = pcall(function()\n"
+    "    -- ... tu codigo, returns internos con texto ...\n"
+    "    return 'descripcion del resultado'\n"
+    "  end)\n"
+    "  return tostring(res)\n"
+    "- No uses loadstring ni File.WriteAllText.\n"
+    "- Si no puedes hacerlo seguro con la API documentada, responde exactamente: NO_PUEDO\n\n"
+    "API DEL JUEGO:\n"
+)
+
+
+def llm_do(agent, instruction, timeout=60):
+    """El LLM genera un chunk lua desde game_api.md; lo ejecuta; 1 reintento
+    alimentando el error. Devuelve (codigo, resultado)."""
+    api = open(GAME_API_DOC, encoding='utf-8').read()
+    def _gen(extra=''):
+        prompt = '%sTarea del jugador: %s' % (extra, instruction)
+        p = subprocess.run(
+            [LMS, 'chat', LMS_MODEL, '-s', DO_SYSTEM + api, '-p', prompt,
+             '--reasoning', 'off', '-y'],
+            capture_output=True, text=True, timeout=timeout,
+            encoding='utf-8', errors='replace')
+        out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', p.stdout or '').strip()
+        out = _re.sub(r'^```(?:lua)?\s*', '', out)
+        out = _re.sub(r'\s*```$', '', out).strip()
+        return out
+    def _rechazo(c):
+        return not c or _re.match(r'^NO_PUEDO[\s.]*$', c) is not None
+    code = _gen()
+    if _rechazo(code):
+        return code, 'el modelo no pudo'
+    r = agent.exec(code, timeout=30)
+    if r.startswith('ERR'):
+        code2 = _gen('El intento anterior fallo con: %s\nCodigo anterior:\n%s\nCorrige. '
+                     % (r[:200], code[:500]))
+        if not _rechazo(code2):
+            r2 = agent.exec(code2, timeout=30)
+            if not r2.startswith('ERR'):
+                return code2, r2
+        return code, r
+    return code, r
+
+
 def _lua_literal(v):
     if isinstance(v, bool):
         return 'true' if v else 'false'
@@ -608,6 +661,12 @@ def main():
         agent.watch(interval=iv, chat=chat)
     elif cmd == 'exec':
         print(agent.exec(' '.join(args[1:]), timeout=30))
+    elif cmd == 'do':
+        code, res = llm_do(agent, ' '.join(args[1:]))
+        print('--- codigo generado ---')
+        print(code)
+        print('--- resultado ---')
+        print(res)
     elif cmd == 'serve':
         print('[agente] modo serve — envia lua por stdin', flush=True)
         for line in sys.stdin:
