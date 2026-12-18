@@ -95,6 +95,15 @@ class App(tk.Tk):
                    command=lambda: os.startfile(
                        os.path.join(HERE, 'game_knowledge.md'))).pack(side='left', padx=6)
 
+        data = ttk.LabelFrame(self, text='Recursos generados')
+        data.pack(fill='x', **pad)
+        ttk.Button(data, text='Exportar métricas (rank)',
+                   command=self._export_rank).pack(side='left', padx=4, pady=4)
+        ttk.Button(data, text='Informe de presencia',
+                   command=self._export_pres).pack(side='left', padx=4)
+        ttk.Button(data, text='Abrir carpeta de datos',
+                   command=self._open_data).pack(side='left', padx=4)
+
         self.lbl = ttk.Label(self, text='', foreground='#555')
         self.lbl.pack(fill='x', padx=10, pady=(0, 8))
 
@@ -148,6 +157,22 @@ class App(tk.Tk):
         self._run_bg([self._lms(), 'chat', self.var_model.get().strip(),
                       '-p', 'responde solo: OK', '--reasoning', 'off', '-y'],
                      'Prueba:')
+
+    def _data_dir(self):
+        return os.path.join(HERE, '..', 'ranking')
+
+    def _open_data(self):
+        os.startfile(os.path.abspath(self._data_dir()))
+
+    def _export_rank(self):
+        self._run_bg([sys.executable, '-u',
+                      os.path.join(HERE, 'lastz_agent.py'), 'rank'],
+                     'Rank:')
+
+    def _export_pres(self):
+        self._run_bg([sys.executable, '-u',
+                      os.path.join(HERE, 'lastz_agent.py'), 'presencia'],
+                     'Presencia:')
 
 
 if __name__ == '__main__':
