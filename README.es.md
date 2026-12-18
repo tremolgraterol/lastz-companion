@@ -31,8 +31,13 @@ proceso del juego: sin clics, sin macros, sin OCR.
 
 ## Uso rápido
 
+**Windows un click**: doble click en [`install.bat`](install.bat) — verifica
+Python, instala `frida`, ofrece auto-arranque con Windows y prueba la
+conexión en vivo.
+
 ```bash
-pip install frida frida-il2cpp-bridge-tools
+# o manualmente:
+pip install frida
 # el juego debe estar ABIERTO
 
 cd bot

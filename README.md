@@ -31,8 +31,13 @@ inside the game process: no clicks, no macros, no OCR.
 
 ## Quick start
 
+**Windows one-click**: double-click [`install.bat`](install.bat) — checks
+Python, installs `frida`, optionally adds the bot to Windows startup and
+tests the live connection.
+
 ```bash
-pip install frida frida-il2cpp-bridge-tools
+# or manually:
+pip install frida
 # the game must be RUNNING
 
 cd bot
