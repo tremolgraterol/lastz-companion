@@ -153,6 +153,8 @@ class LastZAgent:
         self.reply = None
         self.reply_ev = threading.Event()
         self.installed = False
+        self._nonce = 0
+        self._pending = None
 
     def attach(self):
         dev = frida.get_local_device()
@@ -203,8 +205,13 @@ class LastZAgent:
                 self.installed = 'installed' in v or 'already' in v
                 print('[agente] install:', v, flush=True)
             elif p.get('type') == 'result':
-                self.reply = p.get('value', '')
-                self.reply_ev.set()
+                v = p.get('value', '')
+                # solo aceptar el resultado del comando pendiente (nonce);
+                # resultados tardios de otros comandos se descartan
+                if self._pending and (v.startswith('OK ' + self._pending + '|')
+                                      or v.startswith('ERR ' + self._pending + '|')):
+                    self.reply = v
+                    self.reply_ev.set()
             elif p.get('type') == 'dbg':
                 print('[dbg]', p.get('value'), flush=True)
         elif msg.get('type') == 'error':
@@ -223,23 +230,42 @@ class LastZAgent:
 
     def exec(self, code, timeout=15, _retry=True):
         """Escribe el comando al archivo; el listener lo ejecuta en main thread
-        y el resultado vuelve via Debug.Log -> hook -> send('result')."""
+        y el resultado vuelve via Debug.Log -> hook -> send('result').
+        Cada comando lleva nonce — resultados tardios de otros se ignoran."""
+        self._nonce += 1
+        nonce = 'N%d' % self._nonce
+        # envolver: el retorno queda 'N<nonce>|true|<ret>' o 'N<nonce>|false|<err>'
+        wrapped = ('local function __c()\n%s\nend\n'
+                   'local __ok,__r=pcall(__c)\n'
+                   "return '%s|'..tostring(__ok)..'|'..tostring(__r)") % (code, nonce)
         self.reply = None
         self.reply_ev.clear()
-        with open(CMD_FILE, 'w', encoding='utf-8') as f:
-            f.write(code)
-        if not self.reply_ev.wait(timeout):
-            if not _retry:
-                return 'ERR timeout'
-            # listener muerto? reattach+reinstall y un solo reintento
-            try:
-                self.reattach()
-            except Exception as e:
-                return 'ERR reattach: %s' % e
-            return self.exec(code, timeout=timeout, _retry=False)
+        self._pending = nonce
+        try:
+            with open(CMD_FILE, 'w', encoding='utf-8') as f:
+                f.write(wrapped)
+            if not self.reply_ev.wait(timeout):
+                if not _retry:
+                    return 'ERR timeout'
+                # listener muerto? reattach+reinstall y un solo reintento
+                try:
+                    self.reattach()
+                except Exception as e:
+                    return 'ERR reattach: %s' % e
+                return self.exec(code, timeout=timeout, _retry=False)
+        finally:
+            self._pending = None
         r = self.reply or ''
         if r.startswith('OK '):
             r = r[3:]
+        elif r.startswith('ERR '):
+            return r
+        # r = 'N<nonce>|true|<ret>' o 'N<nonce>|false|<err>'
+        body = r.split('|', 2)
+        if len(body) == 3:
+            if body[1] == 'true':
+                return body[2]
+            return 'ERR ' + body[2]
         return r
 
     # ---- acciones de alto nivel ----
