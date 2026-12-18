@@ -1,0 +1,154 @@
+"""Configuracion grafica de lastz-companion (tkinter, sin dependencias).
+
+Edita bot/config.json: LLM on/off, modelo, ruta de lms.exe, modo del
+chatbot, briefing VS, cooldown. Boton para descargar el modelo y probar
+la conexion con LM Studio.
+
+Uso: python config_gui.py   (o doble click en config_gui.bat)
+"""
+import json, os, subprocess, sys, threading
+import tkinter as tk
+from tkinter import ttk, messagebox, filedialog
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CFG_FILE = os.path.join(HERE, 'config.json')
+
+DEFAULTS = {
+    'llm_enabled': True,
+    'lms_path': r'~\.lmstudio\bin\lms.exe',
+    'llm_model': 'qwen/qwen3.5-9b',
+    'chat_mode': 'suggest',
+    'vs_briefing': True,
+    'auto_cooldown_sec': 120,
+    'chat_rooms': ['alliance', 'r4r5'],
+}
+MODE_LABELS = {
+    'suggest': 'suggest — sugiere en consola (no envia)',
+    'auto': 'auto — responde solo + briefing VS diario',
+    'off': 'off — no lee ni responde chats',
+}
+
+
+def load():
+    cfg = DEFAULTS.copy()
+    try:
+        cfg.update(json.load(open(CFG_FILE, encoding='utf-8')))
+    except Exception:
+        pass
+    return cfg
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title('lastz-companion — Configuración')
+        self.resizable(False, False)
+        cfg = load()
+
+        self.var_lms = tk.StringVar(value=cfg['lms_path'])
+        self.var_model = tk.StringVar(value=cfg['llm_model'])
+        self.var_llm = tk.BooleanVar(value=cfg['llm_enabled'])
+        self.var_vs = tk.BooleanVar(value=cfg['vs_briefing'])
+        self.var_cool = tk.IntVar(value=cfg['auto_cooldown_sec'])
+        self.var_rooms = tk.StringVar(value=', '.join(cfg['chat_rooms']))
+        label_to_mode = {v: k for k, v in MODE_LABELS.items()}
+        cur = MODE_LABELS.get(cfg['chat_mode'], MODE_LABELS['suggest'])
+        self.var_mode = tk.StringVar(value=cur)
+        self._label_to_mode = label_to_mode
+
+        pad = {'padx': 10, 'pady': 4}
+        f = ttk.Frame(self)
+        f.pack(fill='x', **pad)
+
+        ttk.Label(f, text='LM Studio (lms.exe):').grid(row=0, column=0, sticky='w')
+        ttk.Entry(f, textvariable=self.var_lms, width=42).grid(row=0, column=1)
+        ttk.Button(f, text='...', width=3,
+                   command=self._browse).grid(row=0, column=2, padx=4)
+
+        ttk.Label(f, text='Modelo LLM:').grid(row=1, column=0, sticky='w')
+        ttk.Entry(f, textvariable=self.var_model, width=42).grid(row=1, column=1)
+
+        ttk.Label(f, text='Modo chatbot:').grid(row=2, column=0, sticky='w')
+        ttk.Combobox(f, textvariable=self.var_mode, width=40, state='readonly',
+                     values=list(MODE_LABELS.values())).grid(row=2, column=1, columnspan=2, sticky='w')
+
+        ttk.Label(f, text='Cooldown auto (seg):').grid(row=3, column=0, sticky='w')
+        ttk.Spinbox(f, textvariable=self.var_cool, from_=30, to=3600,
+                    width=8).grid(row=3, column=1, sticky='w')
+
+        ttk.Label(f, text='Salas de chat:').grid(row=4, column=0, sticky='w')
+        ttk.Entry(f, textvariable=self.var_rooms, width=42).grid(row=4, column=1)
+
+        ttk.Checkbutton(f, text='LLM habilitado (responder preguntas)',
+                        variable=self.var_llm).grid(row=5, column=0, columnspan=3, sticky='w')
+        ttk.Checkbutton(f, text='Briefing diario del VS en el chat',
+                        variable=self.var_vs).grid(row=6, column=0, columnspan=3, sticky='w')
+
+        btns = ttk.Frame(self)
+        btns.pack(fill='x', **pad)
+        ttk.Button(btns, text='Guardar', command=self._save).pack(side='left')
+        ttk.Button(btns, text='Descargar modelo',
+                   command=self._download).pack(side='left', padx=6)
+        ttk.Button(btns, text='Probar LLM',
+                   command=self._test).pack(side='left')
+        ttk.Button(btns, text='Abrir game_knowledge.md',
+                   command=lambda: os.startfile(
+                       os.path.join(HERE, 'game_knowledge.md'))).pack(side='left', padx=6)
+
+        self.lbl = ttk.Label(self, text='', foreground='#555')
+        self.lbl.pack(fill='x', padx=10, pady=(0, 8))
+
+    def _browse(self):
+        p = filedialog.askopenfilename(
+            title='Ubica lms.exe',
+            filetypes=[('lms.exe', 'lms.exe'), ('Ejecutable', '*.exe')])
+        if p:
+            self.var_lms.set(p)
+
+    def _lms(self):
+        return os.path.expanduser(self.var_lms.get().strip())
+
+    def _cfg_dict(self):
+        mode = self._label_to_mode.get(self.var_mode.get(), 'suggest')
+        return {
+            'llm_enabled': bool(self.var_llm.get()),
+            'lms_path': self.var_lms.get().strip(),
+            'llm_model': self.var_model.get().strip(),
+            'chat_mode': mode,
+            'vs_briefing': bool(self.var_vs.get()),
+            'auto_cooldown_sec': int(self.var_cool.get()),
+            'chat_rooms': [r.strip() for r in self.var_rooms.get().split(',') if r.strip()],
+        }
+
+    def _save(self):
+        json.dump(self._cfg_dict(), open(CFG_FILE, 'w', encoding='utf-8'),
+                  indent=2, ensure_ascii=False)
+        self.lbl.config(text='Guardado — reinicia el watch para aplicar.')
+
+    def _run_bg(self, cmd, done_msg):
+        def work():
+            try:
+                p = subprocess.run(cmd, capture_output=True, text=True,
+                                   timeout=300, encoding='utf-8', errors='replace')
+                out = (p.stdout or p.stderr or '').strip()[-400:]
+            except FileNotFoundError:
+                out = 'No se encontro lms.exe — revisa la ruta.'
+            except Exception as e:
+                out = str(e)
+            self.after(0, lambda: self.lbl.config(
+                text=done_msg + ' ' + out.replace('\n', ' ')[:220]))
+        threading.Thread(target=work, daemon=True).start()
+        self.lbl.config(text='Ejecutando...')
+
+    def _download(self):
+        self._run_bg([self._lms(), 'get', self.var_model.get().strip(), '-y'],
+                     'Descarga:')
+
+    def _test(self):
+        self._run_bg([self._lms(), 'chat', self.var_model.get().strip(),
+                      '-p', 'responde solo: OK', '--reasoning', 'off', '-y'],
+                     'Prueba:')
+
+
+if __name__ == '__main__':
+    App().mainloop()

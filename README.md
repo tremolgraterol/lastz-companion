@@ -125,6 +125,8 @@ bot/
   auto_bot.*        process-watching / Windows-startup autostart
   game_api.md       verified internal API (LLM skill + docs)
   game_knowledge.md game knowledge for the chatbot (editable, no code)
+  config.json       settings: LLM, model, chat mode, VS briefing, cooldown
+  config_gui.py     settings UI — double-click `config_gui.bat`
 ranking/            weekly officer scoring, reports, CSV history
 tools/              loose utilities
 ```
@@ -145,9 +147,14 @@ tools/              loose utilities
 - Only answers **questions**, 120s cooldown per room in auto, replies
   ≤220 chars, player tone, never outs itself.
 - Modes: `suggest` (proposes a reply), `--auto` (answers on its own),
-  `--nochat` (daemon without chats). `auto_bot` launches with `--auto`.
-- Local LLM via `lms chat` (LM Studio, `qwen/qwen3.5-9b`); a small rule base
-  (KB) answers the most common patterns without the model.
+  `--nochat` (daemon without chats). `auto_bot` reads `chat_mode` from
+  `config.json` at every launch.
+- Local LLM via `lms chat` (LM Studio, `qwen/qwen3.5-9b`) — **no tokens, no
+  API keys, no cost**; a small rule base (KB) answers the most common
+  patterns without the model.
+- **Settings UI**: `bot/config_gui.bat` (double-click) edits `config.json` —
+  enable/disable the LLM, model, lms.exe path, chat mode, VS briefing,
+  cooldown, rooms — plus a button to download the model and test the LLM.
 
 ## Contributing
 

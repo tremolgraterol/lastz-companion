@@ -1,0 +1,9 @@
+{
+  "llm_enabled": true,
+  "lms_path": "~/.lmstudio/bin/lms.exe",
+  "llm_model": "qwen/qwen3.5-9b",
+  "chat_mode": "auto",
+  "vs_briefing": true,
+  "auto_cooldown_sec": 120,
+  "chat_rooms": ["alliance", "r4r5"]
+}

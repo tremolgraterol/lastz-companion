@@ -506,7 +506,7 @@ return table.concat(out, '\n')
         last_vs_date = None
         history = {room: collections.deque(maxlen=12) for room in rooms}
         last_sent = {}      # room -> ts del ultimo mensaje auto-enviado
-        AUTO_COOLDOWN = 120  # min 2 min entre respuestas auto por sala
+        AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
         tick = 0
         try:
             while True:
@@ -563,7 +563,7 @@ return table.concat(out, '\n')
                                       flush=True)
                         presence = snap
                 # --- briefing VS diario (una vez al dia, desde las 8h) ---
-                if chat == 'auto':
+                if chat == 'auto' and CFG.get('vs_briefing', True):
                     now = datetime.datetime.now()
                     if now.date() != last_vs_date and now.hour >= 8:
                         tip = VS_TIPS.get(now.weekday())
@@ -686,7 +686,7 @@ KB = [
 
 import re as _re
 import subprocess
-import collections, csv, datetime
+import collections, csv, datetime, json
 
 VS_TIPS = {
     0: "VS Día 1 (Vehículo): abre cofres de componentes y chips hoy, usa llaves doradas y reclama el radar que guardaste ayer.",
@@ -698,8 +698,27 @@ VS_TIPS = {
     6: "Domingo de preparación: guarda el radar para mañana (Día 1 Vehículo), carga fuel y deja cofres de componentes sin abrir.",
 }
 
-LMS = os.path.expanduser(r'~\.lmstudio\bin\lms.exe')
-LMS_MODEL = 'qwen/qwen3.5-9b'
+def _load_config():
+    """Config editable en bot/config.json (config_gui.py la edita con UI)."""
+    defaults = {
+        'llm_enabled': True, 'lms_path': r'~\.lmstudio\bin\lms.exe',
+        'llm_model': 'qwen/qwen3.5-9b', 'chat_mode': 'suggest',
+        'vs_briefing': True, 'auto_cooldown_sec': 120,
+        'chat_rooms': ['alliance', 'r4r5'],
+    }
+    try:
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         'config.json')
+        cfg = defaults.copy()
+        cfg.update(json.load(open(p, encoding='utf-8')))
+        return cfg
+    except Exception:
+        return defaults
+
+
+CFG = _load_config()
+LMS = os.path.expanduser(CFG['lms_path'])
+LMS_MODEL = CFG['llm_model']
 
 def _load_game_knowledge():
     """Conocimiento del juego editable sin tocar codigo (game_knowledge.md)."""
@@ -775,6 +794,8 @@ def responder(text, sender, context=None):
     for pat, ans in KB:
         if _re.search(pat, t):
             return ans
+    if not CFG.get('llm_enabled', True):
+        return None
     return llm_answer(text, sender, context=context)
 
 

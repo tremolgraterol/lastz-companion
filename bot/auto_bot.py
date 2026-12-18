@@ -3,7 +3,7 @@ cuando el juego se cierra. Dejar corriendo en una ventana (o en inicio de Window
 
 Uso: python -u auto_bot.py
 """
-import subprocess, sys, time, os
+import subprocess, sys, time, os, json
 
 GAME = 'Survival.exe'
 INTERVAL = 10          # segundos entre chequeos de proceso
@@ -34,6 +34,15 @@ def single_instance():
     open(LOCK, 'w').write(str(os.getpid()))
 
 
+def _chat_mode():
+    """Lee bot/config.json: chat_mode -> 'auto' | 'suggest' | 'off'."""
+    try:
+        cfg = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8'))
+        return cfg.get('chat_mode', 'suggest')
+    except Exception:
+        return 'suggest'
+
+
 def game_running():
     out = subprocess.run(
         ['tasklist', '/FI', 'IMAGENAME eq ' + GAME, '/NH'],
@@ -50,10 +59,12 @@ def main():
             if game_running():
                 if proc is None or proc.poll() is not None:
                     print('[auto] %s detectado -> arrancando watch' % GAME, flush=True)
+                    flag = {'auto': '--auto', 'off': '--nochat'}.get(
+                        _chat_mode(), '')
                     proc = subprocess.Popen(
                         [sys.executable, '-u',
-                         os.path.join(HERE, 'lastz_agent.py'), 'watch', WATCH_INTERVAL,
-                         '--auto'],
+                         os.path.join(HERE, 'lastz_agent.py'), 'watch', WATCH_INTERVAL]
+                        + ([flag] if flag else []),
                         cwd=HERE)
             else:
                 if proc is not None and proc.poll() is None:
