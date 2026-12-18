@@ -455,7 +455,10 @@ return table.concat(out, '\n')
         - cada `chat_interval` s: lee chats nuevos; chat='suggest' sugiere,
           chat='auto' responde, chat='off' solo imprime."""
         me = 'Tr3w0L'
-        presence = self._presence_snapshot()  # baseline sin loguear
+        presence = self._presence_snapshot()  # baseline: marca 'base', no 'conecto'
+        for uid, (name, on) in presence.items():
+            if on:
+                self._presence_log(uid, name, 'base')
         print('[watch] presencia: %d conectados ahora' %
               sum(1 for _, on in presence.values() if on), flush=True)
         lasts = {}
@@ -615,6 +618,7 @@ KB = [
 
 import re as _re
 import subprocess
+import collections, csv, datetime
 
 LMS = os.path.expanduser(r'~\.lmstudio\bin\lms.exe')
 LMS_MODEL = 'qwen/qwen3.5-9b'
@@ -682,34 +686,104 @@ def responder(text, sender):
     return llm_answer(text, sender)
 
 
+def _sessions(events, t_end):
+    """Reconstruye sesiones (ini,fin) por nombre a partir de eventos.
+    'base'/'conecto' abren, 'desconecto' cierra; abierta = hasta t_end."""
+    ev_by = collections.defaultdict(list)
+    for e in events:
+        ts = datetime.datetime.fromisoformat(e['ts'])
+        ev_by[e['nombre']].append((ts, e['evento']))
+    ses = {}
+    for name, evs in ev_by.items():
+        evs.sort()
+        open_t = None
+        for ts, ev in evs:
+            if ev in ('conecto', 'base'):
+                open_t = open_t or ts
+            elif ev == 'desconecto' and open_t:
+                ses.setdefault(name, []).append((open_t, ts))
+                open_t = None
+        if open_t:
+            ses.setdefault(name, []).append((open_t, t_end))
+    return ses
+
+
+def _overlap_min(a, b):
+    """Minutos de solapamiento entre dos listas de sesiones."""
+    total = 0.0
+    for s1 in a:
+        for s2 in b:
+            lo, hi = max(s1[0], s2[0]), min(s1[1], s2[1])
+            if hi > lo:
+                total += (hi - lo).total_seconds() / 60
+    return total
+
+
 def presencia_report():
-    """Analiza presencia_log.csv: histograma horario + patron por usuario."""
-    import csv, datetime, collections
+    """Analiza presencia_log.csv: horas, dia×franja, solapamiento con Tr3w0L."""
     log = os.path.join(_here, '..', 'ranking', 'presencia_log.csv')
     if not os.path.exists(log):
         print('sin datos aun — deja el watch corriendo un rato')
         return
     events = list(csv.DictReader(open(log, encoding='utf-8-sig')))
-    con_h = collections.Counter()   # conexiones por hora
-    users = collections.defaultdict(lambda: {'con': [], 'off': []})
+    t_end = max(datetime.datetime.fromisoformat(e['ts']) for e in events)
+    now = datetime.datetime.now()
+    if now > t_end:
+        t_end = now  # sesiones abiertas cuentan hasta ahora
+
+    con_h = collections.Counter()
+    wd = collections.Counter()   # (dia_semana, franja 0-3)
     for e in events:
+        if e['evento'] != 'conecto':
+            continue
         ts = datetime.datetime.fromisoformat(e['ts'])
-        if e['evento'] == 'conecto':
-            con_h[ts.hour] += 1
-            users[e['nombre']]['con'].append(ts)
-        else:
-            users[e['nombre']]['off'].append(ts)
+        con_h[ts.hour] += 1
+        wd[(ts.weekday(), ts.hour // 6)] += 1
+
     print('=== conexiones por hora (%d eventos) ===' % len(events))
     mx = max(con_h.values()) if con_h else 1
     for h in range(24):
         n = con_h.get(h, 0)
         print('  %02d:00  %s %d' % (h, '#' * (n * 40 // mx), n))
-    print('\n=== por usuario (sesiones / horas tipicas / ultimo evento) ===')
-    for name, u in sorted(users.items(), key=lambda kv: -len(kv[1]['con'])):
+
+    dias = ['Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab', 'Dom']
+    franjas = ['00-06', '06-12', '12-18', '18-24']
+    print('\n=== conexiones por dia x franja ===')
+    print('        ' + '  '.join('%5s' % f for f in franjas))
+    for d in range(7):
+        print('  %s   ' % dias[d] + '  '.join('%5d' % wd.get((d, f), 0)
+                                             for f in range(4)))
+
+    ses = _sessions(events, t_end)
+    me = 'Tr3w0L'
+    my_ses = ses.get(me, [])
+    my_min = sum((b - a).total_seconds() / 60 for a, b in my_ses)
+    print('\n=== solapamiento con %s (%.0f min online registrados) ==='
+          % (me, my_min))
+    ov = []
+    for name, s in ses.items():
+        if name == me:
+            continue
+        mins = _overlap_min(my_ses, s)
+        if mins > 0:
+            ov.append((name, mins, mins * 100 / my_min if my_min else 0))
+    for name, mins, pct in sorted(ov, key=lambda x: -x[1])[:20]:
+        print('  %-20s %6.0f min  %4.0f%% de tu tiempo online'
+              % (name, mins, pct))
+
+    print('\n=== por usuario (sesiones / min online / horas tipicas) ===')
+    uinfo = collections.defaultdict(lambda: {'con': [], 'min': 0})
+    for e in events:
+        if e['evento'] == 'conecto':
+            uinfo[e['nombre']]['con'].append(
+                datetime.datetime.fromisoformat(e['ts']))
+    for name, s in ses.items():
+        uinfo[name]['min'] = sum((b - a).total_seconds() / 60 for a, b in s)
+    for name, u in sorted(uinfo.items(), key=lambda kv: -kv[1]['min']):
         horas = collections.Counter(t.hour for t in u['con']).most_common(3)
         hs = ','.join('%dh(x%d)' % (h, c) for h, c in horas) or '-'
-        last = max(u['con'] + u['off']).strftime('%d %H:%M') if (u['con'] or u['off']) else '-'
-        print('  %-20s %3d sesiones  %s  ult:%s' % (name, len(u['con']), hs, last))
+        print('  %-20s %3d sesiones %6.0f min  %s'
+              % (name, len(u['con']), u['min'], hs))
 
 
 GAME_API_DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'game_api.md')
