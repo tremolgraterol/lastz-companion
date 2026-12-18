@@ -1,0 +1,596 @@
+"""lastz-agent: automatizacion de Last Z via puente Lua inyectado (Frida).
+
+Uso:
+  python -u lastz_agent.py install    # (re)instala el listener en el juego
+  python -u lastz_agent.py test       # verifica conexion
+  python -u lastz_agent.py status     # donaciones, correo pendiente, ciencia
+  python -u lastz_agent.py helpall    # Ayudar a todos (alianza)
+  python -u lastz_agent.py watch [s]  # vigilante: ayuda+radar auto cada N seg (def 60)
+  python -u lastz_agent.py donate     # dona a tecnologia de alianza (todas las disponibles)
+  python -u lastz_agent.py mail       # pide lista de correo y reclama recompensas pendientes
+  python -u lastz_agent.py radar      # reclama recompensas de eventos de radar terminados
+  python -u lastz_agent.py chat [room] [n]   # lee ultimos n msgs (rooms: alliance, r4r5)
+  python -u lastz_agent.py say [room] <txt>  # envia al chat (def alliance)
+  python -u lastz_agent.py chatbot [--auto]  # vigila alliance+r4r5, sugiere o responde
+  python -u lastz_agent.py exec "..." # ejecuta Lua arbitrario en el juego
+  python -u lastz_agent.py serve      # sesion interactiva (lua por stdin)
+
+Transporte: archivo %TEMP%\\lastz_bot_cmd.lua -> ejecuta en UpdateBeat -> %TEMP%\\lastz_bot_out.txt
+Requiere: juego abierto (Survival.exe), agent.js compilado en ../il2cpp_tools/.
+"""
+import sys, os, threading, time
+import frida
+
+_here = os.path.dirname(os.path.abspath(__file__))
+AGENT_JS = os.path.join(_here, 'agent', 'agent.js')
+if not os.path.exists(AGENT_JS):  # fallback al workspace de desarrollo
+    AGENT_JS = os.path.join(_here, '..', '..', 'il2cpp_tools', 'agent.js')
+GAME_PROC = 'Survival.exe'
+CMD_FILE = os.path.join(os.environ['TEMP'], 'lastz_bot_cmd_v9.lua')
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+# ---- snippets Lua ----
+LUA_STATUS = r"""
+local mdm = DataCenter.MailDataManager
+local sci = DataCenter.AllianceScienceDataManager
+local pend = 0
+local n = 0
+for uid,m in pairs(mdm.mailList or {}) do
+  n = n + 1
+  if m.rewardStatus == 0 then pend = pend + 1 end
+end
+return string.format('donaciones_restantes=%s/%s | mails=%d pend_reward=%d | recommend=%s',
+  tostring(sci.useNum), tostring(sci.maxNum), n, pend, tostring(sci.recommendId))
+"""
+
+# Ayuda de alianza: dispara OnHelpAll (handler real del boton "ayudar a todos")
+# y ademas recorre otherHelpInfoList enviando AllianceRenderHelp por helpId
+# (VERIFICADO — vacia la lista). AlHelpAll solo no basta para todos los tipos.
+LUA_HELPALL = r"""
+local m = DataCenter.AllianceHelpDataManager
+local mt = getmetatable(m).__index
+local r1 = 'btnErr'
+local ok1,e1 = pcall(mt.OnHelpAll, m)
+r1 = tostring(ok1)..'/'..tostring(e1)
+local ids = {}
+for k,e in pairs(m.otherHelpInfoList or {}) do
+  ids[#ids+1] = e.helpId
+end
+local ok2,e2 = pcall(function()
+  for _,hid in ipairs(ids) do
+    SFSNetwork.SendMessage(MsgDefines.AllianceRenderHelp, hid)
+  end
+end)
+return 'boton='..r1..' por_id='..#ids..' sent='..tostring(ok2)..' helpNum='..tostring(m.helpNum)
+"""
+
+LUA_DONATE_ONE = r"""
+local sci = DataCenter.AllianceScienceDataManager
+if sci.useNum <= 0 then return 'agotado' end
+SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)
+return 'donada (restantes='..tostring(sci.useNum)..')'
+"""
+
+LUA_MAIL_FETCH = "SFSNetwork.SendMessage(MsgDefines.MailGetMutiV4, 0, 50, '0') return 'lista pedida'"
+
+# Reclama todo el correo: el mailList plano es legacy (vacio). El sistema V4
+# agrupa por MailInternalGroup (1-18). El boton "reclamar todo" real hace
+# SetAllReward(true) + ReadAndRewardGroup(gid) por grupo — QueryRewardable
+# interno arma los uids y SendRewardBatch los reclama.
+LUA_MAIL_CLAIM = r"""
+local f = DataCenter.MailFacade
+local rm = f._rewardManager
+local rmt = getmetatable(rm).__index
+local gm = f._groupManager
+local gmt = getmetatable(gm).__index
+local pend = 0
+for gid = 1, 18 do
+  local ok, g = pcall(gmt.GetGroup, gm, gid)
+  if ok and g then
+    for uid, mm in pairs(g.mails or g.mailDict or {}) do
+      if type(mm) == 'table' and mm.rewardStatus == 0 then pend = pend + 1 end
+    end
+  end
+end
+pcall(rmt.SetAllReward, rm, true)
+local done = 0
+for gid = 1, 18 do
+  if pcall(rmt.ReadAndRewardGroup, rm, gid) then done = done + 1 end
+end
+return 'pend='..pend..' grupos='..done
+"""
+
+# Regalos de alianza: chequea giftNum y dispara el claim-all solo si hay.
+LUA_GIFT_CHECK = r"""
+local m = DataCenter.AllianceGiftDataManager
+local n = tonumber(m.giftNum) or 0
+if n <= 0 then return 'sin regalos' end
+local ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
+return 'regalos='..n..' sent='..tostring(ok)
+"""
+
+# Cierra popups de recompensa que quedan abiertos tras los claims.
+# GetWindow devuelve la ventana si esta abierta; DestroyWindow la fuerza.
+LUA_DISMISS_REWARD = r"""
+local um = UIManager.Instance
+local mt = getmetatable(um).__index
+local names = {'UIPresentGetRewardView','UIGiftPackageRewardGet','UIRewardBox',
+               'UIHalloweenRewardTip','UIFishRewardGet','UICommonReward',
+               'UICommonRewardGet','UIRewardGetAnimation'}
+local closed = 0
+for _,wn in ipairs(names) do
+  local ok,w = pcall(mt.GetWindow, um, wn)
+  if ok and w then
+    pcall(mt.DestroyWindow, um, wn)
+    closed = closed + 1
+  end
+end
+return 'cerradas='..closed
+"""
+
+# Reclama recompensas de eventos de radar terminados (state=1=FINISHED).
+# El mensaje construye el SFSArray interno — pasar tabla Lua de uuids.
+LUA_RADAR_CLAIM = r"""
+local m = DataCenter.RadarCenterDataManager
+local uuids = {}
+local doing = 0
+for k,e in pairs(m.events or {}) do
+  if e.state == 1 then uuids[#uuids+1] = e.uuid
+  elseif e.state == 0 then doing = doing + 1 end
+end
+if #uuids == 0 then return 'sin radares listos (en_curso='..doing..')' end
+local ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.BatchDetectEventRewardReceive, uuids)
+return 'reclamando='..#uuids..' en_curso='..doing..' sent='..tostring(ok)..' '..tostring(err)
+"""
+
+
+class LastZAgent:
+    def __init__(self):
+        self.script = None
+        self.session = None
+        self.ready = threading.Event()
+        self.reply = None
+        self.reply_ev = threading.Event()
+        self.installed = False
+
+    def attach(self):
+        dev = frida.get_local_device()
+        for p in dev.enumerate_processes():
+            if p.name == GAME_PROC:
+                self.session = dev.attach(p.pid)
+                break
+        if not self.session:
+            raise SystemExit(f'No encuentro {GAME_PROC} — esta abierto el juego?')
+        src = open(AGENT_JS, encoding='utf-8').read()
+        self.script = self.session.create_script(src)
+        self.script.on('message', self._on_msg)
+        self.script.load()
+        if not self.ready.wait(20):
+            raise SystemExit('agent.js no respondio ready en 20s')
+        print('[agente] conectado a', GAME_PROC, flush=True)
+
+    def reattach(self):
+        """El env de Lua se resetea en relogins y el listener muere. La unica
+        via de reinstalar es un attach nuevo (1 entrega de schedule por attach)."""
+        print('[agente] reattach — recuperando listener', flush=True)
+        try:
+            if self.script:
+                self.script.unload()
+        except Exception:
+            pass
+        try:
+            if self.session:
+                self.session.detach()
+        except Exception:
+            pass
+        self.script = None
+        self.session = None
+        self.ready.clear()
+        self.installed = False
+        self.attach()
+        self.ensure_installed()
+
+    def _on_msg(self, msg, data):
+        if msg.get('type') == 'send':
+            p = msg.get('payload', {})
+            if p.get('type') == 'ready':
+                self.ready.set()
+            elif p.get('type') == 'init_error':
+                print('[agente] init_error:', p.get('error'), flush=True)
+            elif p.get('type') == 'install':
+                v = str(p.get('value', ''))
+                self.installed = 'installed' in v or 'already' in v
+                print('[agente] install:', v, flush=True)
+            elif p.get('type') == 'result':
+                self.reply = p.get('value', '')
+                self.reply_ev.set()
+            elif p.get('type') == 'dbg':
+                print('[dbg]', p.get('value'), flush=True)
+        elif msg.get('type') == 'error':
+            print('[agente] error JS:', msg.get('description'), flush=True)
+
+    def ensure_installed(self, timeout=20):
+        if self.installed:
+            return True
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if self.installed:
+                return True
+            self.script.post({'type': 'cmd', 'code': '__install'})
+            time.sleep(0.5)
+        return False
+
+    def exec(self, code, timeout=15, _retry=True):
+        """Escribe el comando al archivo; el listener lo ejecuta en main thread
+        y el resultado vuelve via Debug.Log -> hook -> send('result')."""
+        self.reply = None
+        self.reply_ev.clear()
+        with open(CMD_FILE, 'w', encoding='utf-8') as f:
+            f.write(code)
+        if not self.reply_ev.wait(timeout):
+            if not _retry:
+                return 'ERR timeout'
+            # listener muerto? reattach+reinstall y un solo reintento
+            try:
+                self.reattach()
+            except Exception as e:
+                return 'ERR reattach: %s' % e
+            return self.exec(code, timeout=timeout, _retry=False)
+        r = self.reply or ''
+        if r.startswith('OK '):
+            r = r[3:]
+        return r
+
+    # ---- acciones de alto nivel ----
+
+    def donate_all(self):
+        for i in range(25):
+            r = self.exec(LUA_DONATE_ONE, timeout=15)
+            print(f'  donate[{i+1}]: {r}', flush=True)
+            if 'agotado' in r or r.startswith('ERR'):
+                break
+            time.sleep(0.8)
+
+    def mail_claim(self):
+        print(' ', self.exec(LUA_MAIL_FETCH), flush=True)
+        time.sleep(4)
+        print(' ', self.exec(LUA_MAIL_CLAIM, timeout=30), flush=True)
+
+    ROOMS = {
+        'alliance': 'ChatInterface.getAllianceRoomId()',
+        'r4r5': 'ChatManager2.Instance.Room.r4r5RoomId',
+    }
+
+    def _room_lua(self, room):
+        return self.ROOMS.get(room, self.ROOMS['alliance'])
+
+    def chat_send(self, text, room='alliance'):
+        lua = ("local rid=%s "
+               "local mgr=ChatInterface.getRoomMgr(rid) "
+               "local m=mgr:CreateChatMessage({}) "
+               "m.msg=%s m.roomId=rid m.media='' "
+               "local ok,e=pcall(function() ChatManager2.Instance.Ctrl:OnChatSendMsg(m) end) "
+               "return tostring(ok)..' '..tostring(e)") % (self._room_lua(room), _lua_literal(text))
+        return self.exec(lua)
+
+    def chat_read(self, n=10, room='alliance'):
+        lua = ("local rd=ChatInterface.getRoomData(%s) "
+               "local out={} "
+               "for i=math.max(1,#rd.msgs-%d),#rd.msgs do "
+               "local m=rd.msgs[i] "
+               "out[#out+1]='['..tostring(m.seqId)..'] '..tostring(m.senderName)..': '..tostring(m.msg):sub(1,80) "
+               "end return table.concat(out,'\\n')") % (self._room_lua(room), n)
+        return self.exec(lua)
+
+    def chat_new(self, last_seq, room='alliance'):
+        """Devuelve (ultimo_seq, [ (sender, msg) ]) de mensajes nuevos."""
+        lua = ("local rd=ChatInterface.getRoomData(%s) "
+               "local out={} local last=%d "
+               "for i=#rd.msgs,1,-1 do local m=rd.msgs[i] "
+               "if m.seqId<=last then break end "
+               "out[#out+1]=tostring(m.seqId)..'\\t'..tostring(m.senderName)..'\\t'..tostring(m.msg):gsub('\\t',' '):sub(1,120) "
+               "end "
+               "return tostring(rd.msgs[#rd.msgs] and rd.msgs[#rd.msgs].seqId or last)..'\\n'..table.concat(out,'\\n')") % (self._room_lua(room), last_seq)
+        r = self.exec(lua)
+        if r.startswith('ERR'):
+            return last_seq, []
+        parts = r.split('\n', 1)
+        new_seq = int(parts[0])
+        msgs = []
+        if len(parts) > 1:
+            for line in parts[1].split('\n'):
+                f = line.split('\t')
+                if len(f) == 3:
+                    msgs.append((f[1], f[2]))
+        return new_seq, list(reversed(msgs))
+
+    def watch(self, interval=45, chat='suggest', chat_interval=15,
+              rooms=('alliance', 'r4r5')):
+        """Daemon unico (evita colisiones de canal):
+        - cada `interval` s: ayudas, radar, correo, regalos
+        - cada `chat_interval` s: lee chats nuevos; chat='suggest' sugiere,
+          chat='auto' responde, chat='off' solo imprime."""
+        me = 'Tr3w0L'
+        lasts = {}
+        for room in rooms:
+            r = self.exec(
+                "local rd=ChatInterface.getRoomData(%s) "
+                "return tostring(rd and rd.msgs[#rd.msgs] and rd.msgs[#rd.msgs].seqId or 0)" % self._room_lua(room))
+            lasts[room] = int(r) if r.isdigit() else 0
+        print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
+              % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
+        claim_every = max(1, int(round(interval / chat_interval)))
+        tick = 0
+        try:
+            while True:
+                time.sleep(chat_interval)
+                tick += 1
+                # --- chats nuevos ---
+                for room in rooms:
+                    lasts[room], msgs = self.chat_new(lasts[room], room)
+                    for sender, text in msgs:
+                        if sender == me:
+                            continue
+                        print('[%s] %s: %s' % (room, sender, text), flush=True)
+                        if chat == 'off':
+                            continue
+                        ans = responder(text, sender)
+                        if ans:
+                            if chat == 'auto':
+                                print('[chat->%s] %s' % (room, ans), flush=True)
+                                print(' ', self.chat_send(ans, room), flush=True)
+                            else:
+                                print('[sugerido@%s] %s' % (room, ans), flush=True)
+                # --- claims ---
+                if tick % claim_every == 0:
+                    r = self.exec(LUA_HELPALL)
+                    if 'por_id=0' not in r or 'helpNum=0' not in r:
+                        print('[watch] help: %s' % r, flush=True)
+                    r2 = self.exec(LUA_RADAR_CLAIM)
+                    if r2.startswith('reclamando'):
+                        print('[watch] radar: %s' % r2, flush=True)
+                    r3 = self.exec(LUA_MAIL_CLAIM)
+                    if not r3.startswith('pend=0'):
+                        print('[watch] mail: %s' % r3, flush=True)
+                    r4 = self.exec(LUA_GIFT_CHECK)
+                    if not r4.startswith('sin'):
+                        print('[watch] gift: %s' % r4, flush=True)
+                    # cierra popups de recompensa que puedan haber quedado
+                    time.sleep(2)
+                    r5 = self.exec(LUA_DISMISS_REWARD)
+                    if not r5.startswith('cerradas=0'):
+                        print('[watch] popup: %s' % r5, flush=True)
+        except KeyboardInterrupt:
+            print('[watch] detenido', flush=True)
+
+    def chatbot(self, auto=False, interval=15, rooms=('alliance', 'r4r5')):
+        """Alias: solo-vigilancia de chats (mismo daemon, sin claims)."""
+        self.watch(interval=999999, chat='auto' if auto else 'suggest',
+                   chat_interval=interval, rooms=rooms)
+
+    def send(self, msgname, *params):
+        """Envia un MsgDefines.* — el server valida; sin riesgo si no hay nada."""
+        lua = 'local p={...} local ok,e=pcall(SFSNetwork.SendMessage,MsgDefines.%s%s) return tostring(ok)' % (
+            msgname, ''.join(',' + _lua_literal(p) for p in params))
+        return self.exec(lua)
+
+    def daily(self):
+        """Rutina diaria completa: tareas, recompensas, recoleccion."""
+        print('== 1/9 donaciones alianza ==', flush=True)
+        self.donate_all()
+        print('== 2/9 ayuda a aliados ==', flush=True)
+        print(' ', self.exec(LUA_HELPALL), flush=True)
+        print('== 3/9 correo ==', flush=True)
+        self.mail_claim()
+        print('== 4/9 quest diarias (claim-all) ==', flush=True)
+        print(' ', self.send('DailyQuestGetAllReward'), flush=True)
+        print('== 5/9 actividad diaria + regalos alianza ==', flush=True)
+        print(' ', self.send('TaskRewardGetDayAct'), flush=True)
+        print(' ', self.send('AllianceReceiveAllGift'), flush=True)
+        print('== 6/9 VIP + pase de batalla + pve ==', flush=True)
+        print(' ', self.send('VipGetEveryDayReward'), flush=True)
+        print(' ', self.send('ReceiveBattlePassAllReward'), flush=True)
+        print(' ', self.send('PveTaskRewardGetAll'), flush=True)
+        print('== 7/9 radares (claim terminados) ==', flush=True)
+        print(' ', self.exec(LUA_RADAR_CLAIM), flush=True)
+        print('== 8/9 recoleccion de recursos ==', flush=True)
+        print(' ', self.exec(
+            "local m=DataCenter.BuildManager "
+            "local ok,e=pcall(function() return m:UseNewResBatchCollect() end) "
+            "return 'collect='..tostring(ok)..' '..tostring(e)"), flush=True)
+        print('== 9/9 cerrar popups + estado final ==', flush=True)
+        print(' ', self.exec(LUA_DISMISS_REWARD), flush=True)
+        print(' ', self.exec(LUA_STATUS), flush=True)
+
+
+# ---- base de conocimiento (lastzguides.com) ----
+# patrones (lower, substring/regex) -> respuesta. Conservador: solo match claro.
+KB = [
+    # donacion alianza
+    (r'(donat|donaci|alianza.*tec|tech.*allian|como.*don)',
+     'donaciones alianza: Alianza > Tecnologia > donar recurso (20/dia). NUNCA el boton de diamantes — usa el de recursos'),
+    # ayuda
+    (r'(help|ayuda|assist)',
+     'ayuda alianza: Alianza > Ayuda > boton dorado ayuda a todos. Prioriza las naranjas, dan mas'),
+    # hq
+    (r'(hq|headquarter|cuartel|upgrade.*main)',
+     'HQ primero siempre: sube HQ antes que otra cosa, los requisitos estan en la guia de HQ de lastzguides'),
+    # arena
+    (r'(arena)',
+     'arena: 5 victorias/dia, usa el refresh gratis para buscar rivales debiles — victoria facil cuenta igual'),
+    # radar
+    (r'(radar)',
+     'radar: cada 8h. Guarda eventos domingo/jueves y reclama lunes/viernes para puntos de Alliance Duel'),
+    # furylord
+    (r'(furylord|fury)',
+     'furylord: 4 ataques/dia, activa buff de ataque antes y usa heroes de la faccion con 50% bonus'),
+    # escudo
+    (r'(shield|escudo|protecc)',
+     'escudos: compra en la tienda de alianza con puntos, guarda diamantes para el de larga duracion los viernes antes de SVS'),
+    # gather/recursos
+    (r'(gather|recolect|farm|recurso|resource)',
+     'recursos: manten 4 minas ocupadas y tropas recolectando siempre. Prioriza minas de mayor nivel'),
+    # teleport
+    (r'(teleport|teletransporte|mover)',
+     'teleport: el sabado hay teleport gratis cross-server (Enemy Buster). Los normales se compran en tienda alianza'),
+    # heroes
+    (r'(hero|heroe|que hero|best hero|mejor hero)',
+     'heroes S4: mira el tier list de lastzguides.com — invierte en tu faccion principal, no disperses'),
+    # tropas
+    (r'(troop|tropa|train|entren)',
+     'tropas: entrena siempre al tier mas alto disponible, nunca pares las colas de entrenamiento'),
+    # kvk/svs
+    (r'(svs|kvk|server vs|capital)',
+     'SVS: guerra de servidores — escudo antes de dormir, tropas fuera en rallies o minas aliadas, nada en ciudad'),
+    # duel
+    (r'(duel|alliance duel|duelo)',
+     'Alliance Duel: sigue el tema del dia (es la guia de lastzguides) — no gastes recursos guardados fuera de tema'),
+    # codigos
+    (r'(code|codigo|gift|regalo|redeem)',
+     'codigos: en lastzguides.com/codes hay lista activa — se canjean en Gift Center con tu UID'),
+    # investigacion
+    (r'(research|investig|tech|tecnolog|lab)',
+     'investigacion: prioridad = Peace Shield y Urgent Rescue primero; usa el planner de lastzguides para el orden'),
+]
+
+import re as _re
+import subprocess
+
+LMS = os.path.expanduser(r'~\.lmstudio\bin\lms.exe')
+LMS_MODEL = 'qwen/qwen3.5-9b'
+
+LLM_SYSTEM = (
+    "Eres un jugador veterano de Last Z: Survival Shooter en una alianza. "
+    "Respondes preguntas del chat de alianza como un colega, NO como un asistente. "
+    "REGLAS: maximo 1-2 frases cortas, mismo idioma de la pregunta, tono casual de jugador. "
+    "Sin emojis excesivos, sin 'como IA', sin disclaimers. "
+    "Si no sabes o la pregunta no es del juego, responde exactamente: NO_RESPONDER\n"
+    "DATOS DEL JUEGO:\n"
+    "- donar tech alianza: Alianza > Tecnologia > donar recursos (20/dia), NUNCA con diamantes\n"
+    "- ayuda: Alianza > Ayuda, prioriza peticiones naranjas\n"
+    "- arena: 5 victorias/dia, refresh gratis para buscar rivales debiles\n"
+    "- radar: cada 8h; guardar domingo/jueves, reclamar lunes/viernes para Alliance Duel\n"
+    "- furylord: 4 ataques/dia, activar buff ataque + faccion con bonus 50%\n"
+    "- fuel: 100 de Katrina a 00:00, mas 100 a 08:00 y 20:00 hora Apocalipsis; regen para bajo 150\n"
+    "- recursos: 4 minas ocupadas siempre, mayor nivel mejor\n"
+    "- SVS/guerra: escudo antes de dormir, tropas fuera de ciudad\n"
+    "- tropas: entrenar siempre tier maximo\n"
+    "- codigos: lastzguides.com/codes, canjear en Gift Center con UID\n"
+    "- research: Peace Shield y Urgent Rescue primero\n"
+    "- HQ: subir HQ antes que otra cosa\n"
+)
+
+
+def llm_answer(text, sender, timeout=40):
+    """Consulta el LLM local (LM Studio via lms CLI). None si inseguro/error."""
+    prompt = '%s pregunta en el chat: %s' % (sender, text)
+    try:
+        p = subprocess.run(
+            [LMS, 'chat', LMS_MODEL, '-s', LLM_SYSTEM, '-p', prompt,
+             '--reasoning', 'off', '-y'],
+            capture_output=True, text=True, timeout=timeout,
+            encoding='utf-8', errors='replace')
+        out = (p.stdout or '').strip()
+    except Exception:
+        return None
+    if not out or 'NO_RESPONDER' in out:
+        return None
+    # limpiar: ANSI escapes del CLI, think-tags, comillas envolventes
+    out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', out)
+    out = _re.sub(r'<think>.*?</think>', '', out, flags=_re.S).strip()
+    out = out.strip('"`\' ')
+    out = _re.sub(r'\s+', ' ', out)
+    if not out or len(out) < 5 or len(out) > 220:
+        return None
+    # seguridad: nunca repetir datos sensibles ni marcar como bot
+    if any(b in out.lower() for b in ('soy un bot', 'como ia', 'soy una ia', 'no soy humano')):
+        return None
+    return out
+
+
+def responder(text, sender):
+    """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
+    t = text.lower().strip()
+    # solo responder a preguntas o menciones directas
+    is_q = '?' in text or t.startswith(('como', 'que ', 'quien', 'donde', 'cuando', 'alguien sabe',
+                                        'how', 'what', 'who', 'where', 'when', 'anyone'))
+    if not is_q:
+        return None
+    for pat, ans in KB:
+        if _re.search(pat, t):
+            return ans
+    return llm_answer(text, sender)
+
+
+def _lua_literal(v):
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if isinstance(v, (int, float)):
+        return repr(v)
+    return "'%s'" % str(v).replace("'", "\\'")
+
+
+def main():
+    agent = LastZAgent()
+    agent.attach()
+    args = sys.argv[1:]
+    cmd = args[0] if args else 'test'
+
+    if cmd == 'install':
+        agent.script.post({'type': 'cmd', 'code': '__install'})
+        agent.ensure_installed()
+        return
+
+    if not agent.ensure_installed():
+        print('ERR listener no instalado — reintenta con: python -u lastz_agent.py install')
+        return
+
+    if cmd == 'test':
+        print(agent.exec('return "puente ok"'))
+    elif cmd == 'status':
+        print(agent.exec(LUA_STATUS))
+    elif cmd == 'helpall':
+        print(agent.exec(LUA_HELPALL))
+    elif cmd == 'donate':
+        agent.donate_all()
+    elif cmd == 'mail':
+        agent.mail_claim()
+    elif cmd == 'radar':
+        print(agent.exec(LUA_RADAR_CLAIM))
+    elif cmd == 'gift':
+        print(agent.send('AllianceReceiveAllGift'))
+    elif cmd == 'daily':
+        agent.daily()
+    elif cmd == 'send':
+        print(agent.send(args[1], *(args[2:] or ())))
+    elif cmd == 'chat':
+        room = args[1] if len(args) > 1 and args[1] in LastZAgent.ROOMS else 'alliance'
+        n = int(args[2]) if len(args) > 2 else (int(args[1]) if len(args) > 1 and args[1].isdigit() else 10)
+        print(agent.chat_read(n, room))
+    elif cmd == 'say':
+        room = 'alliance'
+        if len(args) > 1 and args[1] in LastZAgent.ROOMS:
+            room = args[1]
+            args = [args[0]] + args[2:]
+        print(agent.chat_send(' '.join(args[1:]), room))
+    elif cmd == 'chatbot':
+        agent.chatbot(auto='--auto' in args, interval=15)
+    elif cmd == 'watch':
+        iv = int(args[1]) if len(args) > 1 and args[1].isdigit() else 45
+        chat = 'auto' if '--auto' in args else ('off' if '--nochat' in args else 'suggest')
+        agent.watch(interval=iv, chat=chat)
+    elif cmd == 'exec':
+        print(agent.exec(' '.join(args[1:]), timeout=30))
+    elif cmd == 'serve':
+        print('[agente] modo serve — envia lua por stdin', flush=True)
+        for line in sys.stdin:
+            code = line.rstrip('\n')
+            if code.strip():
+                print(agent.exec(code), flush=True)
+    else:
+        print(__doc__)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+captures/
+ranking/historial/
+*.png
+nul
+
+# datos privados de alianza (no publicar)
+AGENTS.md
+ranking/*.csv

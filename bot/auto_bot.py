@@ -1,0 +1,52 @@
+"""auto_bot: arranca el watch del bot cuando detecta Survival.exe y lo para
+cuando el juego se cierra. Dejar corriendo en una ventana (o en inicio de Windows).
+
+Uso: python -u auto_bot.py
+"""
+import subprocess, sys, time, os
+
+GAME = 'Survival.exe'
+INTERVAL = 10          # segundos entre chequeos de proceso
+WATCH_INTERVAL = '45'  # segundos entre ciclos del bot
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+
+def game_running():
+    out = subprocess.run(
+        ['tasklist', '/FI', 'IMAGENAME eq ' + GAME, '/NH'],
+        capture_output=True, text=True).stdout
+    return GAME.lower() in out.lower()
+
+
+def main():
+    print('[auto] vigilando proceso %s — arrancare el bot cuando lo vea' % GAME, flush=True)
+    proc = None
+    try:
+        while True:
+            if game_running():
+                if proc is None or proc.poll() is not None:
+                    print('[auto] %s detectado -> arrancando watch' % GAME, flush=True)
+                    proc = subprocess.Popen(
+                        [sys.executable, '-u',
+                         os.path.join(HERE, 'lastz_agent.py'), 'watch', WATCH_INTERVAL],
+                        cwd=HERE)
+            else:
+                if proc is not None and proc.poll() is None:
+                    print('[auto] %s cerrado -> parando watch' % GAME, flush=True)
+                    proc.terminate()
+                    try:
+                        proc.wait(5)
+                    except Exception:
+                        proc.kill()
+                    proc = None
+            time.sleep(INTERVAL)
+    except KeyboardInterrupt:
+        if proc and proc.poll() is None:
+            proc.terminate()
+        print('\n[auto] detenido', flush=True)
+
+
+if __name__ == '__main__':
+    main()
