@@ -8,3 +8,4 @@ nul
 # datos privados de alianza (no publicar)
 AGENTS.md
 ranking/*.csv
+ranking/presencia_log.csv

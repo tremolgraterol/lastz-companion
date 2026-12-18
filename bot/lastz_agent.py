@@ -417,6 +417,37 @@ return table.concat(out, '\n')
         print('[rank] %s: poder=%d matanzas=%d diario=%d semanal=%d roster=%d'
               % (outdir, n_pow, n_kil, n_dia, n_sem, len(mems)), flush=True)
 
+    LUA_PRESENCE = r"""
+local m = DataCenter.AllianceMemberDataManager
+local out = {}
+for uid, v in pairs(m.allianceMembers or {}) do
+  out[#out+1] = tostring(uid) .. '\t' .. tostring(v.name or '?')
+    .. '\t' .. tostring(v.online and 1 or 0)
+end
+return table.concat(out, '\n')
+"""
+
+    PRESENCE_LOG = os.path.join(_here, '..', 'ranking', 'presencia_log.csv')
+
+    def _presence_snapshot(self):
+        """-> {uid: (name, online_bool)}"""
+        snap = {}
+        for ln in (self.exec(self.LUA_PRESENCE) or '').splitlines():
+            p = ln.split('\t')
+            if len(p) == 3:
+                snap[p[0]] = (p[1], p[2] == '1')
+        return snap
+
+    def _presence_log(self, uid, name, evento):
+        import csv, datetime
+        new = not os.path.exists(self.PRESENCE_LOG)
+        with open(self.PRESENCE_LOG, 'a', newline='', encoding='utf-8-sig') as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(['ts', 'uid', 'nombre', 'evento'])
+            w.writerow([datetime.datetime.now().isoformat(timespec='seconds'),
+                        uid, name, evento])
+
     def watch(self, interval=45, chat='suggest', chat_interval=15,
               rooms=('alliance', 'r4r5')):
         """Daemon unico (evita colisiones de canal):
@@ -424,6 +455,9 @@ return table.concat(out, '\n')
         - cada `chat_interval` s: lee chats nuevos; chat='suggest' sugiere,
           chat='auto' responde, chat='off' solo imprime."""
         me = 'Tr3w0L'
+        presence = self._presence_snapshot()  # baseline sin loguear
+        print('[watch] presencia: %d conectados ahora' %
+              sum(1 for _, on in presence.values() if on), flush=True)
         lasts = {}
         for room in rooms:
             r = self.exec(
@@ -454,6 +488,19 @@ return table.concat(out, '\n')
                                 print(' ', self.chat_send(ans, room), flush=True)
                             else:
                                 print('[sugerido@%s] %s' % (room, ans), flush=True)
+                # --- presencia: transiciones on/off ---
+                snap = self._presence_snapshot()
+                if snap and snap != presence:
+                    for uid, (name, on) in snap.items():
+                        prev = presence.get(uid)
+                        if prev is None or prev[1] != on:
+                            ev = 'conecto' if on else 'desconecto'
+                            self._presence_log(uid, name, ev)
+                            print('[presencia] %s %s (%d online)'
+                                  % (name, ev,
+                                     sum(1 for _, o in snap.values() if o)),
+                                  flush=True)
+                    presence = snap
                 # --- claims ---
                 if tick % claim_every == 0:
                     r = self.exec(LUA_HELPALL)
@@ -635,6 +682,36 @@ def responder(text, sender):
     return llm_answer(text, sender)
 
 
+def presencia_report():
+    """Analiza presencia_log.csv: histograma horario + patron por usuario."""
+    import csv, datetime, collections
+    log = os.path.join(_here, '..', 'ranking', 'presencia_log.csv')
+    if not os.path.exists(log):
+        print('sin datos aun — deja el watch corriendo un rato')
+        return
+    events = list(csv.DictReader(open(log, encoding='utf-8-sig')))
+    con_h = collections.Counter()   # conexiones por hora
+    users = collections.defaultdict(lambda: {'con': [], 'off': []})
+    for e in events:
+        ts = datetime.datetime.fromisoformat(e['ts'])
+        if e['evento'] == 'conecto':
+            con_h[ts.hour] += 1
+            users[e['nombre']]['con'].append(ts)
+        else:
+            users[e['nombre']]['off'].append(ts)
+    print('=== conexiones por hora (%d eventos) ===' % len(events))
+    mx = max(con_h.values()) if con_h else 1
+    for h in range(24):
+        n = con_h.get(h, 0)
+        print('  %02d:00  %s %d' % (h, '#' * (n * 40 // mx), n))
+    print('\n=== por usuario (sesiones / horas tipicas / ultimo evento) ===')
+    for name, u in sorted(users.items(), key=lambda kv: -len(kv[1]['con'])):
+        horas = collections.Counter(t.hour for t in u['con']).most_common(3)
+        hs = ','.join('%dh(x%d)' % (h, c) for h, c in horas) or '-'
+        last = max(u['con'] + u['off']).strftime('%d %H:%M') if (u['con'] or u['off']) else '-'
+        print('  %-20s %3d sesiones  %s  ult:%s' % (name, len(u['con']), hs, last))
+
+
 GAME_API_DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'game_api.md')
 
 DO_SYSTEM = (
@@ -748,6 +825,8 @@ def main():
         print(agent.exec(' '.join(args[1:]), timeout=30))
     elif cmd == 'rank':
         agent.rank_export(args[1] if len(args) > 1 else None)
+    elif cmd == 'presencia':
+        presencia_report()
     elif cmd == 'do':
         code, res = llm_do(agent, ' '.join(args[1:]))
         print('--- codigo generado ---')

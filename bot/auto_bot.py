@@ -9,8 +9,29 @@ GAME = 'Survival.exe'
 INTERVAL = 10          # segundos entre chequeos de proceso
 WATCH_INTERVAL = '45'  # segundos entre ciclos del bot
 HERE = os.path.dirname(os.path.abspath(__file__))
+LOCK = os.path.join(os.environ['TEMP'], 'lastz_auto_bot.lock')
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+
+def _pid_alive(pid):
+    out = subprocess.run(['tasklist', '/FI', 'PID eq %d' % pid, '/NH'],
+                         capture_output=True, text=True).stdout
+    return str(pid) in out
+
+
+def single_instance():
+    """Una sola instancia: si ya hay otro auto_bot vivo, este sale."""
+    if os.path.exists(LOCK):
+        try:
+            pid = int(open(LOCK).read().strip())
+            if pid != os.getpid() and _pid_alive(pid):
+                print('[auto] ya hay otra instancia (pid %d) — salgo' % pid,
+                      flush=True)
+                sys.exit(0)
+        except Exception:
+            pass
+    open(LOCK, 'w').write(str(os.getpid()))
 
 
 def game_running():
@@ -21,6 +42,7 @@ def game_running():
 
 
 def main():
+    single_instance()
     print('[auto] vigilando proceso %s — arrancare el bot cuando lo vea' % GAME, flush=True)
     proc = None
     try:
