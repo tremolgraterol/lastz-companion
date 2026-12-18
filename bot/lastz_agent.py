@@ -503,6 +503,9 @@ return table.concat(out, '\n')
         print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
         claim_every = max(1, int(round(interval / chat_interval)))
+        history = {room: collections.deque(maxlen=12) for room in rooms}
+        last_sent = {}      # room -> ts del ultimo mensaje auto-enviado
+        AUTO_COOLDOWN = 120  # min 2 min entre respuestas auto por sala
         tick = 0
         try:
             while True:
@@ -512,16 +515,24 @@ return table.concat(out, '\n')
                 for room in rooms:
                     lasts[room], msgs = self.chat_new(lasts[room], room)
                     for sender, text in msgs:
-                        if sender == me:
+                        if sender != me:
+                            print('[%s] %s: %s' % (room, sender, text), flush=True)
+                        history[room].append((sender, text))
+                        if sender == me or chat == 'off':
                             continue
-                        print('[%s] %s: %s' % (room, sender, text), flush=True)
-                        if chat == 'off':
-                            continue
-                        ans = responder(text, sender)
+                        ans = responder(text, sender, context=history[room])
                         if ans:
                             if chat == 'auto':
+                                if time.time() - last_sent.get(room, 0) < AUTO_COOLDOWN:
+                                    print('[auto-cooldown@%s] %s (no enviado)'
+                                          % (room, ans), flush=True)
+                                    continue
                                 print('[chat->%s] %s' % (room, ans), flush=True)
-                                print(' ', self.chat_send(ans, room), flush=True)
+                                r = self.chat_send(ans, room)
+                                print(' ', r, flush=True)
+                                if not r.startswith('ERR'):
+                                    last_sent[room] = time.time()
+                                    history[room].append((me, ans))
                             else:
                                 print('[sugerido@%s] %s' % (room, ans), flush=True)
                 # --- presencia: transiciones on/off ---
@@ -669,33 +680,42 @@ import collections, csv, datetime
 LMS = os.path.expanduser(r'~\.lmstudio\bin\lms.exe')
 LMS_MODEL = 'qwen/qwen3.5-9b'
 
+def _load_game_knowledge():
+    """Conocimiento del juego editable sin tocar codigo (game_knowledge.md)."""
+    try:
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         'game_knowledge.md')
+        return open(p, encoding='utf-8').read()
+    except Exception:
+        return ''
+
+
 LLM_SYSTEM = (
     "Eres un jugador veterano de Last Z: Survival Shooter en una alianza. "
     "Respondes preguntas del chat de alianza como un colega, NO como un asistente. "
     "REGLAS: maximo 1-2 frases cortas, mismo idioma de la pregunta, tono casual de jugador. "
     "Sin emojis excesivos, sin 'como IA', sin disclaimers. "
     "NUNCA te presentes ni digas un nombre (eres un colega mas, punto). "
-    "Si no sabes, la pregunta no es del juego, o es un mensaje suelto sin "
-    "contexto claro, responde exactamente: NO_RESPONDER\n"
-    "DATOS DEL JUEGO:\n"
-    "- donar tech alianza: Alianza > Tecnologia > donar recursos (20/dia), NUNCA con diamantes\n"
-    "- ayuda: Alianza > Ayuda, prioriza peticiones naranjas\n"
-    "- arena: 5 victorias/dia, refresh gratis para buscar rivales debiles\n"
-    "- radar: cada 8h; guardar domingo/jueves, reclamar lunes/viernes para Alliance Duel\n"
-    "- furylord: 4 ataques/dia, activar buff ataque + faccion con bonus 50%\n"
-    "- fuel: 100 de Katrina a 00:00, mas 100 a 08:00 y 20:00 hora Apocalipsis; regen para bajo 150\n"
-    "- recursos: 4 minas ocupadas siempre, mayor nivel mejor\n"
-    "- SVS/guerra: escudo antes de dormir, tropas fuera de ciudad\n"
-    "- tropas: entrenar siempre tier maximo\n"
-    "- codigos: lastzguides.com/codes, canjear en Gift Center con UID\n"
-    "- research: Peace Shield y Urgent Rescue primero\n"
-    "- HQ: subir HQ antes que otra cosa\n"
+    "Se te da el chat reciente como contexto: responde coherente con la "
+    "conversacion en curso; si la pregunta ya fue respondida por otro, NO_RESPONDER. "
+    "SOLO respondes usando el CONOCIMIENTO DEL JUEGO de abajo — se neutral: "
+    "si la respuesta no esta ahi, si el tema no es del juego, o si es "
+    "politica/controversia/fuera de contexto, responde exactamente: NO_RESPONDER\n"
+    "CONOCIMIENTO DEL JUEGO:\n" + _load_game_knowledge() +
+    "\nRECUERDA: badges solo MIERCOLES (Duel dia3), speedups entrenar solo "
+    "VIERNES (dia5), speedups construir solo MARTES (dia2), vehiculo solo "
+    "LUNES (dia1), heroes solo JUEVES (dia4), combate SABADO (dia6). "
+    "RESPONDE EN EL MISMO IDIOMA DE LA PREGUNTA."
 )
 
 
-def llm_answer(text, sender, timeout=40):
+def llm_answer(text, sender, context=None, timeout=40):
     """Consulta el LLM local (LM Studio via lms CLI). None si inseguro/error."""
-    prompt = '%s pregunta en el chat: %s' % (sender, text)
+    ctx = ''
+    if context:
+        lines = ['%s: %s' % (s, t) for s, t in list(context)[-10:]]
+        ctx = 'Chat reciente:\n%s\n\n' % '\n'.join(lines)
+    prompt = '%s%s pregunta: %s' % (ctx, sender, text)
     try:
         p = subprocess.run(
             [LMS, 'chat', LMS_MODEL, '-s', LLM_SYSTEM, '-p', prompt,
@@ -720,7 +740,7 @@ def llm_answer(text, sender, timeout=40):
     return out
 
 
-def responder(text, sender):
+def responder(text, sender, context=None):
     """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
     t = text.lower().strip()
     # un "?" suelto o mensaje de 1-2 palabras sin contexto -> silencio
@@ -734,7 +754,7 @@ def responder(text, sender):
     for pat, ans in KB:
         if _re.search(pat, t):
             return ans
-    return llm_answer(text, sender)
+    return llm_answer(text, sender, context=context)
 
 
 def _sessions(events, t_end):

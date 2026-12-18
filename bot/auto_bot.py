@@ -52,7 +52,8 @@ def main():
                     print('[auto] %s detectado -> arrancando watch' % GAME, flush=True)
                     proc = subprocess.Popen(
                         [sys.executable, '-u',
-                         os.path.join(HERE, 'lastz_agent.py'), 'watch', WATCH_INTERVAL],
+                         os.path.join(HERE, 'lastz_agent.py'), 'watch', WATCH_INTERVAL,
+                         '--auto'],
                         cwd=HERE)
             else:
                 if proc is not None and proc.poll() is None:
