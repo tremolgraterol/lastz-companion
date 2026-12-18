@@ -24,7 +24,7 @@ inside the game process: no clicks, no macros, no OCR.
 | **`daily`** | Full daily routine: tech donations, ally help, mail (18 groups), quests, activities, gifts, VIP, battle pass, PVE, base resource collection, radar events |
 | **`watch`** | 24/7 daemon: every 45s new help requests · finished radars · mail · gifts · closes reward popups. Only acts when there's real work |
 | **`auto_bot`** | Watches for `Survival.exe` → starts/stops the daemon by itself. With `.vbs` in `shell:startup` you never think about it |
-| **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game-mechanics questions (rule base + local LLM) |
+| **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
 | **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR** |
 | **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
@@ -124,18 +124,30 @@ bot/
   agent/            Frida agent (index.ts + compiled agent.js)
   auto_bot.*        process-watching / Windows-startup autostart
   game_api.md       verified internal API (LLM skill + docs)
+  game_knowledge.md game knowledge for the chatbot (editable, no code)
 ranking/            weekly officer scoring, reports, CSV history
 tools/              loose utilities
 ```
 
 ## Chatbot
 
-- Only answers **questions** — never hogs the chat.
-- Local rule base first; otherwise local LLM via `lms chat`
-  (LM Studio, `qwen/qwen3.5-9b`). Stays silent when unsure.
-- Replies ≤220 chars, player tone, never outs itself.
+- **Knowledge**: [`bot/game_knowledge.md`](bot/game_knowledge.md) — everything
+  the bot knows about the game (HQ, research, heroes, Alliance Duel day-by-day,
+  arena, Furylord, SVS, radar, bounty, F2P), distilled from the community
+  guide. **Edit the file, don't touch code** — the next watch start picks it up.
+- **Neutral by design**: the LLM may only answer from that document. Off-game
+  topics, politics, anything not covered → silence (`NO_RESPONDER`).
+- **Context-aware**: the last 12 messages per room are fed to the model, so
+  replies follow the live conversation and it won't repeat what another
+  member already answered.
+- **VS daily briefing**: in `--auto` mode, one message per day (from 8am)
+  tells the alliance what today's Duel day scores — fixed text, no LLM.
+- Only answers **questions**, 120s cooldown per room in auto, replies
+  ≤220 chars, player tone, never outs itself.
 - Modes: `suggest` (proposes a reply), `--auto` (answers on its own),
-  `--nochat` (daemon without chats).
+  `--nochat` (daemon without chats). `auto_bot` launches with `--auto`.
+- Local LLM via `lms chat` (LM Studio, `qwen/qwen3.5-9b`); a small rule base
+  (KB) answers the most common patterns without the model.
 
 ## Contributing
 

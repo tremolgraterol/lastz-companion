@@ -24,7 +24,7 @@ proceso del juego: sin clics, sin macros, sin OCR.
 | **`daily`** | Rutina diaria completa: donaciones tech, ayuda a aliados, correo (18 grupos), quests, actividad, regalos, VIP, pase, PVE, recolección de recursos, radares |
 | **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · cierra popups de recompensa. Solo actúa cuando hay trabajo |
 | **`auto_bot`** | Detecta `Survival.exe` → arranca/para el daemon solo. Con `.vbs` en `shell:startup` ni lo piensas |
-| **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas de mecánicas (KB + LLM local) |
+| **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
 | **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR** |
 | **`presencia`** | Observador de conexiones: quién se conecta y cuándo → mapa de zonas horarias de tu alianza, solapamiento contigo, actividad por día |
@@ -125,18 +125,32 @@ bot/
   agent/            agente Frida (index.ts + agent.js compilado)
   auto_bot.*        auto-arranque por proceso / inicio de Windows
   game_api.md       API interna verificada (skill del LLM + docs)
+  game_knowledge.md conocimiento del juego para el chatbot (editable)
 ranking/            baremo semanal de cargos, informes, historial CSV
 tools/              utilidades sueltas
 ```
 
 ## Chatbot
 
-- Solo responde **preguntas** — nunca monopoliza el chat.
-- Primero una base de reglas local; si no, LLM local vía `lms chat`
-  (LM Studio, `qwen/qwen3.5-9b`). Si no está seguro, guarda silencio.
-- Respuestas ≤220 chars, tono de jugador, nunca se delata.
+- **Conocimiento**: [`bot/game_knowledge.md`](bot/game_knowledge.md) — todo lo
+  que el bot sabe del juego (HQ, investigación, héroes, Alliance Duel día a
+  día, arena, Furylord, SVS, radar, bounty, F2P), destilado de la guía de la
+  comunidad. **Editas el archivo, no el código** — el próximo arranque del
+  watch lo toma.
+- **Neutral por diseño**: el LLM solo puede responder con ese documento.
+  Temas fuera del juego, política, lo que no esté cubierto → silencio
+  (`NO_RESPONDER`).
+- **Consciente del contexto**: los últimos 12 mensajes por sala alimentan al
+  modelo — responde coherente con la conversación y no repite lo que otro
+  aliado ya contestó.
+- **Briefing diario del VS**: en modo `--auto`, un mensaje al día (desde las
+  8h) dice a la alianza qué puntúa hoy el Duel — texto fijo, sin LLM.
+- Solo responde **preguntas**, cooldown de 120s por sala en auto, respuestas
+  ≤220 chars, tono de jugador, nunca se delata.
 - Modos: `suggest` (te propone la respuesta), `--auto` (responde solo),
-  `--nochat` (daemon sin chats).
+  `--nochat` (daemon sin chats). `auto_bot` arranca con `--auto`.
+- LLM local vía `lms chat` (LM Studio, `qwen/qwen3.5-9b`); una base de reglas
+  (KB) cubre los patrones comunes sin usar el modelo.
 
 ## Contribuir
 
