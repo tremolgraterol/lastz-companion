@@ -157,6 +157,7 @@ class LastZAgent:
         self._nonce = 0
         self._pending = None
         self._last_reattach = 0.0
+        self._suspect_cycles = 0
 
     def attach(self):
         dev = frida.get_local_device()
@@ -517,16 +518,29 @@ return table.concat(out, '\n')
                 # --- presencia: transiciones on/off ---
                 snap = self._presence_snapshot()
                 if snap and snap != presence:
-                    for uid, (name, on) in snap.items():
-                        prev = presence.get(uid)
-                        if prev is None or prev[1] != on:
-                            ev = 'conecto' if on else 'desconecto'
-                            self._presence_log(uid, name, ev)
-                            print('[presencia] %s %s (%d online)'
-                                  % (name, ev,
-                                     sum(1 for _, o in snap.values() if o)),
-                                  flush=True)
-                    presence = snap
+                    # artefacto de relogin: allianceMembers llega con todos
+                    # offline momentaneamente -> no loguear offs masivos.
+                    # Pero si persiste ~2min es un apagon real -> aceptarlo.
+                    n_off = sum(1 for uid, (nm, on) in snap.items()
+                                if not on
+                                and presence.get(uid, (nm, False))[1])
+                    if n_off >= 7 and self._suspect_cycles < 8:
+                        self._suspect_cycles += 1
+                        print('[presencia] %d offs a la vez — snapshot de '
+                              'relogin ignorado (%d)' % (n_off,
+                              self._suspect_cycles), flush=True)
+                    else:
+                        self._suspect_cycles = 0
+                        for uid, (name, on) in snap.items():
+                            prev = presence.get(uid)
+                            if prev is None or prev[1] != on:
+                                ev = 'conecto' if on else 'desconecto'
+                                self._presence_log(uid, name, ev)
+                                print('[presencia] %s %s (%d online)'
+                                      % (name, ev, sum(
+                                          1 for _, o in snap.values() if o)),
+                                      flush=True)
+                        presence = snap
                 # --- claims ---
                 if tick % claim_every == 0:
                     r = self.exec(LUA_HELPALL)
