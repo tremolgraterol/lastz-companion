@@ -624,6 +624,11 @@ return table.concat(out, '\n')
                             print('[watch] moneda alianza: %s%s' % (
                                 p, (' (+%d)' % (int(p) - prev))
                                 if isinstance(prev, int) else ''), flush=True)
+                    # donacion tech: 1 por ciclo — useNum recarga cada ~18min,
+                    # asi se van gastando solas durante el dia
+                    rd = self.exec(LUA_DONATE_ONE)
+                    if rd.startswith('donada'):
+                        print('[watch] %s' % rd, flush=True)
                     r2 = self.exec(LUA_RADAR_CLAIM)
                     if r2.startswith('reclamando'):
                         print('[watch] radar: %s' % r2, flush=True)
