@@ -66,15 +66,33 @@ end)
 return 'boton='..r1..' por_id='..#ids..' sent='..tostring(ok2)..' helpNum='..tostring(m.helpNum)
 """
 
+# Dona una carga por ciclo: primero las gratis (useNum), luego con oro
+# (al.science.donate.gold — capturado por sniffer; args extra de la UI son
+# posiciones de animacion y se omiten). El tope diario en diamantes viene
+# de config.json donate_gold_cap (goldNum=coste por donacion, tipicamente
+# 4 -> 500 dia = 125 donaciones). Contador real: maxGoldNum-useGoldNum.
 LUA_DONATE_ONE = r"""
 local sci = DataCenter.AllianceScienceDataManager
-if sci.useNum <= 0 then return 'agotado' end
-SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)
+local gold_cap = GOLD_CAP_PLACEHOLDER
 local t = (sci.alScienceList or {})[sci.recommendId] or {}
 local pct = tonumber(t.needPro) and tonumber(t.needPro) > 0
   and math.floor(tonumber(t.currentPro or 0) / tonumber(t.needPro) * 100) or 0
-return string.format('donada tech=%s (%d%%) restantes=%s',
-  tostring(sci.recommendId), pct, tostring(sci.useNum))
+if sci.useNum > 0 then
+  SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)
+  return string.format('donada tech=%s (%d%%) restantes=%s',
+    tostring(sci.recommendId), pct, tostring(sci.useNum))
+end
+-- gratis agotadas: con oro hasta el tope diario
+-- useGoldNum cuenta DONACIONES (999999999->...); diamantes = count*goldNum
+local coste = tonumber(t.goldNum) or 4
+local usadas = tonumber(sci.maxGoldNum) - tonumber(sci.useGoldNum)
+local gastado = usadas * coste
+if gold_cap <= 0 or gastado + coste > gold_cap then
+  return string.format('agotado (oro hoy=%d/%d)', gastado, gold_cap)
+end
+SFSNetwork.SendMessage('al.science.donate.gold', sci.recommendId)
+return string.format('donada-oro tech=%s (%d%%) oro=%d/%d',
+  tostring(sci.recommendId), pct, gastado + coste, gold_cap)
 """
 
 LUA_MAIL_FETCH = "SFSNetwork.SendMessage(MsgDefines.MailGetMutiV4, 0, 50, '0') return 'lista pedida'"
@@ -365,9 +383,13 @@ class LastZAgent:
 
     # ---- acciones de alto nivel ----
 
+    def _donate_lua(self):
+        return LUA_DONATE_ONE.replace(
+            'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
+
     def donate_all(self):
         for i in range(25):
-            r = self.exec(LUA_DONATE_ONE, timeout=15)
+            r = self.exec(self._donate_lua(), timeout=15)
             print(f'  donate[{i+1}]: {r}', flush=True)
             if 'agotado' in r or r.startswith('ERR'):
                 break
@@ -689,7 +711,7 @@ return table.concat(out, '\n')
                                 if isinstance(prev, int) else ''), flush=True)
                     # donacion tech: 1 por ciclo — useNum recarga cada ~18min,
                     # asi se van gastando solas durante el dia
-                    rd = self.exec(LUA_DONATE_ONE)
+                    rd = self.exec(self._donate_lua())
                     if rd.startswith('donada'):
                         tid = ''
                         if 'tech=' in rd:
@@ -843,6 +865,7 @@ def _load_config():
         'llm_model': 'qwen/qwen3.5-9b', 'chat_mode': 'suggest',
         'vs_briefing': True, 'auto_cooldown_sec': 120,
         'chat_rooms': ['alliance', 'r4r5'],
+        'donate_gold_cap': 500,
     }
     try:
         p = os.path.join(os.path.dirname(os.path.abspath(__file__)),

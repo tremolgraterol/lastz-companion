@@ -21,6 +21,7 @@ DEFAULTS = {
     'vs_briefing': True,
     'auto_cooldown_sec': 120,
     'chat_rooms': ['alliance', 'r4r5'],
+    'donate_gold_cap': 500,
 }
 MODE_LABELS = {
     'suggest': 'suggest — sugiere en consola (no envia)',
@@ -50,6 +51,7 @@ class App(tk.Tk):
         self.var_llm = tk.BooleanVar(value=cfg['llm_enabled'])
         self.var_vs = tk.BooleanVar(value=cfg['vs_briefing'])
         self.var_cool = tk.IntVar(value=cfg['auto_cooldown_sec'])
+        self.var_goldcap = tk.IntVar(value=cfg['donate_gold_cap'])
         self.var_rooms = tk.StringVar(value=', '.join(cfg['chat_rooms']))
         label_to_mode = {v: k for k, v in MODE_LABELS.items()}
         cur = MODE_LABELS.get(cfg['chat_mode'], MODE_LABELS['suggest'])
@@ -79,10 +81,15 @@ class App(tk.Tk):
         ttk.Label(f, text='Salas de chat:').grid(row=4, column=0, sticky='w')
         ttk.Entry(f, textvariable=self.var_rooms, width=42).grid(row=4, column=1)
 
+        ttk.Label(f, text='Tope donación con diamantes/día:').grid(
+            row=5, column=0, sticky='w')
+        ttk.Spinbox(f, textvariable=self.var_goldcap, from_=0, to=100000,
+                    increment=50, width=8).grid(row=5, column=1, sticky='w')
+
         ttk.Checkbutton(f, text='LLM habilitado (responder preguntas)',
-                        variable=self.var_llm).grid(row=5, column=0, columnspan=3, sticky='w')
+                        variable=self.var_llm).grid(row=6, column=0, columnspan=3, sticky='w')
         ttk.Checkbutton(f, text='Briefing diario del VS en el chat',
-                        variable=self.var_vs).grid(row=6, column=0, columnspan=3, sticky='w')
+                        variable=self.var_vs).grid(row=7, column=0, columnspan=3, sticky='w')
 
         btns = ttk.Frame(self)
         btns.pack(fill='x', **pad)
@@ -127,6 +134,7 @@ class App(tk.Tk):
             'vs_briefing': bool(self.var_vs.get()),
             'auto_cooldown_sec': int(self.var_cool.get()),
             'chat_rooms': [r.strip() for r in self.var_rooms.get().split(',') if r.strip()],
+            'donate_gold_cap': int(self.var_goldcap.get()),
         }
 
     def _save(self):
