@@ -1231,13 +1231,24 @@ def responder(text, sender, context=None):
                                         'how', 'what', 'who', 'where', 'when', 'anyone'))
     if not is_q:
         return None
+    # preguntas de termino ("que es X", "whats X", "was ist X") -> glosario
+    # via LLM primero: el KB da consejos genericos, no definiciones.
+    is_term = bool(_re.search(
+        r'(que es|que son|que significa|significa|whats|what is|what s|'
+        r'what are|was ist|sta je|mi az)', t))
+    llm_tried = False
+    if is_term and CFG.get('llm_enabled', True):
+        llm_tried = True
+        ans = llm_answer(text, sender, context=context)
+        if ans:
+            return ans
     problema = bool(_PROBLEM.search(t))
     lang = _detect_lang(text)
     for pat, ans in KB:
         # KB es texto fijo en espanol: solo sirve si la pregunta es en es
         if _re.search(pat, t) and not problema and lang == 'espanol':
             return ans
-    if not CFG.get('llm_enabled', True):
+    if not CFG.get('llm_enabled', True) or llm_tried:
         return None
     return llm_answer(text, sender, context=context)
 

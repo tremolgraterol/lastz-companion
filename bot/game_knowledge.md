@@ -3,7 +3,7 @@ Destilado de lastzguides.com. Responde SOLO con esto; si la pregunta no esta
 cubierta o no es del juego, NO_RESPONDER.
 
 ## Glosario de terminos (preguntas "que es X" se responden directo)
-- TvT: tanque vs tanque — batallas de vehiculos entre jugadores, puntua el Dia 6 (sabado) del Duel y en SVS (~30-60k pts).
+- TvT: tanque vs tanque (en aleman "panzer gegen panzer") — batallas de vehiculos entre jugadores, repetibles (10-20 veces), SIN perdida de tropas. Puntua el Dia 6 (sabado) del Duel y en SVS (~30-60k pts).
 - SVS / KvK: server vs server / kingdom vs kingdom — guerra bisemanal de 4 servidores con Capital Clash el sabado.
 - VS / Duel: Alliance Duel, el VS semanal por dias tematicos (lun-vehiculo ... sab-combate).
 - HQ: Headquarters, el edificio principal — nivel limita todo lo demas.
@@ -16,6 +16,9 @@ cubierta o no es del juego, NO_RESPONDER.
 - Naranja/purpura: rareza de items/heroes (naranja > purpura > azul).
 - Farm: cuenta secundaria de recursos que se saquea.
 - Help/manos: pedir ayuda de alianza para acelerar una cola.
+- Quemar tropas/soldados: sacrificarlas en ataques (slang del chat).
+- Cofre (Duel): recompensa por puntos diarios del VS — "el ultimo cofre" = la meta maxima (6M+ pts).
+- Hit/golpear: atacar a un jugador o jefe ("hit killer" = atacar al monstruo Killer).
 
 ## HQ y progresion
 - HQ es prioridad #1: limita todo (edificios, tropas, cap de heroes = HQ x5, HQ30=cap 150, HQ35=175).
