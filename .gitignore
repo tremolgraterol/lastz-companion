@@ -9,3 +9,4 @@ nul
 AGENTS.md
 ranking/*.csv
 ranking/presencia_log.csv
+ranking/.watch_state.json

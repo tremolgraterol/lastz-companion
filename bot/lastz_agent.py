@@ -481,6 +481,25 @@ return table.concat(out, '\n')
             w.writerow([datetime.datetime.now().isoformat(timespec='seconds'),
                         uid, name, evento])
 
+    _WATCH_STATE = os.path.join(_here, '..', 'ranking',
+                                '.watch_state.json')
+
+    def _watch_state_load(self):
+        try:
+            s = json.load(open(self._WATCH_STATE, encoding='utf-8'))
+            if s.get('date') != str(datetime.date.today()):
+                s = {}      # otro dia -> estado limpio
+            return s
+        except Exception:
+            return {}
+
+    def _watch_state_save(self, s):
+        try:
+            s['date'] = str(datetime.date.today())
+            json.dump(s, open(self._WATCH_STATE, 'w', encoding='utf-8'))
+        except Exception:
+            pass
+
     def watch(self, interval=45, chat='suggest', chat_interval=15,
               rooms=('alliance', 'r4r5')):
         """Daemon unico (evita colisiones de canal):
@@ -503,8 +522,10 @@ return table.concat(out, '\n')
         print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
         claim_every = max(1, int(round(interval / chat_interval)))
-        last_vs_date = None
-        last_alert_date = None
+        # estado persistido: un reinicio no repite briefing/alertas del dia
+        state = self._watch_state_load()
+        last_vs_date = state.get('vs_date')
+        last_alert_ts = state.get('alert_ts', 0)
         history = {room: collections.deque(maxlen=12) for room in rooms}
         last_sent = {}      # room -> ts del ultimo mensaje auto-enviado
         AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
@@ -566,21 +587,25 @@ return table.concat(out, '\n')
                 # --- briefing VS diario (una vez al dia, desde las 8h) ---
                 if chat == 'auto' and CFG.get('vs_briefing', True):
                     now = datetime.datetime.now()
-                    if now.date() != last_vs_date and now.hour >= 8:
+                    if str(now.date()) != last_vs_date and now.hour >= 8:
                         tip = VS_TIPS.get(now.weekday())
                         if tip:
                             r = self.chat_send(tip, 'alliance')
                             if not r.startswith('ERR'):
-                                last_vs_date = now.date()
+                                last_vs_date = str(now.date())
+                                state['vs_date'] = last_vs_date
+                                self._watch_state_save(state)
                                 print('[vs->alliance] %s' % tip, flush=True)
-                    # alertas puntuales (ej. escudo antes del reset)
+                    # alertas programadas (ej. escudo cada 2h el viernes)
                     al = VS_ALERTS.get(now.weekday())
-                    if (al and now.date() != last_alert_date
-                            and al[0] <= now.hour < al[1]):
-                        r = self.chat_send(al[2], 'alliance')
+                    if (al and al[0] <= now.hour < al[1]
+                            and time.time() - last_alert_ts >= al[2] * 3600):
+                        r = self.chat_send(al[3], 'alliance')
                         if not r.startswith('ERR'):
-                            last_alert_date = now.date()
-                            print('[alert->alliance] %s' % al[2],
+                            last_alert_ts = time.time()
+                            state['alert_ts'] = last_alert_ts
+                            self._watch_state_save(state)
+                            print('[alert->alliance] %s' % al[3],
                                   flush=True)
                 # --- claims ---
                 if tick % claim_every == 0:
@@ -708,12 +733,12 @@ VS_TIPS = {
     6: "Domingo de preparación: guarda el radar para mañana (Día 1 Vehículo), carga fuel y deja cofres de componentes sin abrir.",
 }
 
-# alertas puntuales: dia_semana -> (hora_desde, hora_hasta, mensaje)
-# la ventana evita mensajes tardios (ej. si el reset ya paso)
+# alertas programadas: dia_semana -> (hora_desde, hora_hasta, cada_n_horas, mensaje)
 VS_ALERTS = {
-    4: (21, 22, "Ojo equipo: coloca escudo ANTES del reset — mañana es Día 6 "
-                "Combate (Enemy Buster). Invasión: tropas fuera en rallies o "
-                "minas, nada de poder en ciudad."),
+    # viernes: recordatorio de escudo cada 2h desde las 08h hasta el reset (~22h)
+    4: (8, 22, 2, "Ojo equipo: coloca escudo ANTES del reset — mañana es Día 6 "
+                  "Combate (Enemy Buster). Invasión: tropas fuera en rallies o "
+                  "minas, nada de poder en ciudad."),
 }
 
 def _load_config():
