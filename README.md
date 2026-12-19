@@ -22,7 +22,7 @@ inside the game process: no clicks, no macros, no OCR.
 | | |
 |---|---|
 | **`daily`** | Full daily routine: tech donations, ally help, mail (18 groups), quests, activities, gifts, VIP, battle pass, PVE, base resource collection, radar events |
-| **`watch`** | 24/7 daemon: every 45s new help requests · finished radars · mail · gifts · **hospital batch heal** · closes reward popups. Queues react **on events** (push-handler hooks, <1s); 60s fallback sweep |
+| **`watch`** | 24/7 daemon: every 45s new help requests · finished radars · mail · gifts · **hospital batch heal** · closes reward popups · **official news** (posts new items to chat — gift codes included). Queues react **on events** (push-handler hooks, <1s); 60s fallback sweep |
 | **`auto_bot`** | Watches for `Survival.exe` → starts/stops the daemon by itself. With `.vbs` in `shell:startup` you never think about it |
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
@@ -57,6 +57,7 @@ python -u lastz_agent.py rank              # export the 4 tabs to ranking/histor
 python -u lastz_agent.py presencia         # presence report
 python -u lastz_agent.py chat [r4r5] [n]   # read chat
 python -u lastz_agent.py say [r4r5] <txt>  # write to chat
+python -u lastz_agent.py news [--msg]      # official news feed
 python -u lastz_agent.py do "<task>"       # LLM generates + runs Lua
 python -u lastz_agent.py exec "<lua>"      # arbitrary Lua (power users)
 python -u lastz_agent.py send <MsgDefines> # arbitrary network message

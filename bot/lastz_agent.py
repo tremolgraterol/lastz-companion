@@ -12,6 +12,7 @@ Uso:
   python -u lastz_agent.py chat [room] [n]   # lee ultimos n msgs (rooms: alliance, r4r5)
   python -u lastz_agent.py say [room] <txt>  # envia al chat (def alliance)
   python -u lastz_agent.py chatbot [--auto]  # vigila alliance+r4r5, sugiere o responde
+  python -u lastz_agent.py news [--msg]      # feed oficial de noticias (codes incl.)
   python -u lastz_agent.py exec "..." # ejecuta Lua arbitrario en el juego
   python -u lastz_agent.py do "..."   # LLM genera+ejecuta Lua (usa game_api.md)
   python -u lastz_agent.py serve      # sesion interactiva (lua por stdin)
@@ -817,6 +818,35 @@ return table.concat(out, '\n')
         except Exception:
             pass
 
+    def _news_check(self, state, chat):
+        """Vigila el centro de noticias oficial (feed JSON, sin exec al juego).
+        1a pasada = baseline silencioso; despues publica items nuevos —
+        los posts de codigo llevan el gift code extraido del cuerpo."""
+        d = _news_fetch()
+        if not d:
+            return
+        items = (d.get('latest_content') or []) + \
+            (d.get('version_announce') or [])
+        if 'news_seen' not in state:
+            state['news_seen'] = [i.get('id') for i in items
+                                  if i.get('id')][-50:]
+            self._watch_state_save(state)
+            print('[news] baseline: %d items' % len(state['news_seen']),
+                  flush=True)
+            return
+        seen = set(state['news_seen'])
+        new = [i for i in items if i.get('id') and i['id'] not in seen]
+        for it in new:
+            seen.add(it['id'])
+            msg = _news_message(it, _news_fetch(it['id']))
+            print('[news] %s' % msg, flush=True)
+            if chat == 'auto':
+                r = self.chat_send(msg, 'alliance')
+                print(' ', r, flush=True)
+        if new:
+            state['news_seen'] = list(seen)[-60:]
+            self._watch_state_save(state)
+
     def watch(self, interval=45, chat='suggest', chat_interval=15,
               rooms=('alliance', 'r4r5')):
         """Daemon unico (evita colisiones de canal):
@@ -846,6 +876,8 @@ return table.concat(out, '\n')
         state = self._watch_state_load()
         last_vs_date = state.get('vs_date')
         last_alert_ts = state.get('alert_ts', 0)
+        if CFG.get('news_watch', True):
+            self._news_check(state, chat)   # baseline (o atraso al reiniciar)
         history = {room: collections.deque(maxlen=12) for room in rooms}
         last_sent = {}      # room -> ts del ultimo mensaje auto-enviado
         AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
@@ -927,6 +959,9 @@ return table.concat(out, '\n')
                             self._watch_state_save(state)
                             print('[alert->alliance] %s' % al[3],
                                   flush=True)
+                # --- noticias oficiales: cada ~8min (HTTP, no exec) ---
+                if CFG.get('news_watch', True) and tick % 32 == 0:
+                    self._news_check(state, chat)
                 # --- colas: red de seguridad cada 4 ticks (~60s) ---
                 # Los hooks push cubren el caso instantaneo; esto cubre
                 # colas ya terminadas al relogin (no emiten push) y
@@ -1081,6 +1116,7 @@ KB = [
 import re as _re
 import subprocess
 import collections, csv, datetime, json
+import urllib.request, urllib.parse
 
 VS_TIPS = {
     0: "VS Día 1 (Vehículo): abre cofres de componentes y chips hoy, usa llaves doradas y reclama el radar que guardaste ayer.",
@@ -1141,6 +1177,42 @@ def _load_game_knowledge():
         return open(p, encoding='utf-8').read()
     except Exception:
         return ''
+
+
+# ---- Noticias oficiales (last-z.com news center) ----
+# El sitio es SPA pero el feed es JSON plano — mismo endpoint que usa la web.
+NEWS_URL = 'https://store.last-z.com/getsite_new.php'
+
+def _news_fetch(article_id=None, timeout=15):
+    """GET del feed oficial. Sin id = lista; con id = detalle del articulo."""
+    try:
+        q = {'lang': 'es'}
+        if article_id:
+            q['id'] = article_id
+        url = NEWS_URL + '?' + urllib.parse.urlencode(q)
+        req = urllib.request.Request(
+            url, headers={'User-Agent': 'Mozilla/5.0'})
+        return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
+    except Exception:
+        return None
+
+def _news_message(item, detail):
+    """Texto a postear para una noticia nueva. Los posts de codigo
+    destacan el gift code + caducidad; el resto va con titulo."""
+    title = (item.get('title') or '').strip()
+    content = ((detail or {}).get('content') or '')
+    m = _re.search(r'c[oó]digo\s*:\s*([A-Za-z0-9]+)', content, _re.I)
+    if m:
+        msg = 'Gift code: %s — canjea en last-z.com/giftCenter' % m.group(1)
+        exp = _re.search(r'-\s*(\d{1,2} de \w+)', content)
+        if exp:
+            msg += ' (hasta %s)' % exp.group(1)
+        return msg[:300]
+    first = content.split('\n')[0].strip() if content else ''
+    msg = 'News oficial: %s' % title
+    if first and first.lower() != title.lower():
+        msg += ' — %s' % first
+    return msg[:300]
 
 
 LLM_SYSTEM_PRE = (
@@ -1472,6 +1544,20 @@ def main():
         print(agent.chat_send(' '.join(args[1:]), room))
     elif cmd == 'chatbot':
         agent.chatbot(auto='--auto' in args, interval=15)
+    elif cmd == 'news':
+        d = _news_fetch()
+        if not d:
+            print('ERR feed no responde')
+        else:
+            items = (d.get('latest_content') or []) + \
+                (d.get('version_announce') or [])
+            for it in items[:10]:
+                print('%s | %s' % (it.get('createTime', '')[:10],
+                                   it.get('title')))
+            if '--msg' in args and items:
+                it = items[0]
+                print('--- mensaje que postearia ---')
+                print(_news_message(it, _news_fetch(it['id'])))
     elif cmd == 'watch':
         iv = int(args[1]) if len(args) > 1 and args[1].isdigit() else 45
         chat = 'auto' if '--auto' in args else ('off' if '--nochat' in args else 'suggest')
