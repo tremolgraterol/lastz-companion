@@ -504,6 +504,7 @@ return table.concat(out, '\n')
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
         claim_every = max(1, int(round(interval / chat_interval)))
         last_vs_date = None
+        last_alert_date = None
         history = {room: collections.deque(maxlen=12) for room in rooms}
         last_sent = {}      # room -> ts del ultimo mensaje auto-enviado
         AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
@@ -572,6 +573,15 @@ return table.concat(out, '\n')
                             if not r.startswith('ERR'):
                                 last_vs_date = now.date()
                                 print('[vs->alliance] %s' % tip, flush=True)
+                    # alertas puntuales (ej. escudo antes del reset)
+                    al = VS_ALERTS.get(now.weekday())
+                    if (al and now.date() != last_alert_date
+                            and al[0] <= now.hour < al[1]):
+                        r = self.chat_send(al[2], 'alliance')
+                        if not r.startswith('ERR'):
+                            last_alert_date = now.date()
+                            print('[alert->alliance] %s' % al[2],
+                                  flush=True)
                 # --- claims ---
                 if tick % claim_every == 0:
                     r = self.exec(LUA_HELPALL)
@@ -696,6 +706,14 @@ VS_TIPS = {
     4: "VS Día 5 (Crecimiento): entrena tropas, usa speedups de cualquier tipo y reclama el radar guardado de ayer.",
     5: "VS Día 6 (Combate): a matar tropas enemigas, TvT y bounties naranjas. Hoy hay teleport gratis cross-server.",
     6: "Domingo de preparación: guarda el radar para mañana (Día 1 Vehículo), carga fuel y deja cofres de componentes sin abrir.",
+}
+
+# alertas puntuales: dia_semana -> (hora_desde, hora_hasta, mensaje)
+# la ventana evita mensajes tardios (ej. si el reset ya paso)
+VS_ALERTS = {
+    4: (19, 20, "Ojo equipo: coloca escudo ANTES del reset — mañana es Día 6 "
+                "Combate (Enemy Buster). Invasión: tropas fuera en rallies o "
+                "minas, nada de poder en ciudad."),
 }
 
 def _load_config():
