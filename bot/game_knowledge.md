@@ -145,7 +145,13 @@ cubierta o no es del juego, NO_RESPONDER.
 - Sitio oficial del juego: https://last-z.com/#/es/home
 - Para descargar el juego (instalador PC): https://bucket.last-z.com/LastZ_Setup_70.exe — dar este link si preguntan donde descargarlo.
 - Guias de referencia: https://lastzguides.com
-- Codigos de regalo: https://lastzguides.com/es/codes.html -> canjear en Gift Center con UID.
+- Codigos de regalo: https://lastzguides.com/es/codes.html
+
+## Gift codes (codigos de regalo)
+- NO hay calendario fijo: salen ~2-3 por semana con hitos, fiestas y anuncios (mas en fechas especiales). Caducan en dias — canjear rapido.
+- Donde los publican: Facebook oficial (mas frecuente), Discord oficial, YouTube, eventos dentro del juego.
+- Canje: NO dentro del juego — en https://last-z.com/giftCenter con tu UID (Avatar -> Settings -> Copy ID). Recompensa llega al buzon en minutos.
+- Si falla: codigo caducado, ya usado (1 por cuenta), UID mal copiado o typo en mayusculas.
 
 ## Rutina diaria
 - Trucks, 5 arenas, ayudar aliados, misiones diarias, bounty, radar, minimo 3 Full Preparedness, 4 ataques Furylord.
