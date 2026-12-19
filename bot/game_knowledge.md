@@ -7,7 +7,8 @@ cubierta o no es del juego, NO_RESPONDER.
 - SVS / KvK: server vs server / kingdom vs kingdom — guerra bisemanal de 4 servidores con Capital Clash el sabado.
 - VS / Duel: Alliance Duel, el VS semanal por dias tematicos (lun-vehiculo ... sab-combate).
 - HQ: Headquarters, el edificio principal — nivel limita todo lo demas.
-- T9/T10: tiers de tropas; T10 es el tope, sale tras Army Building (Lab25).
+- T1-T10: tiers de tropas; T10 es el tope, sale tras Army Building (Lab25).
+- F1/F2/F3: formaciones — slots de marcha pre-armadas (heroes + tropas) que se despliegan en el mapa.
 - Badge: moneda de investigacion, se gastan solo el miercoles.
 - Rally: ataque grupal coordinado contra un objetivo (ciudad enemiga, jefe).
 - March: una marcha = una tropa desplegada en el mapa (recoger, atacar, reforzar).

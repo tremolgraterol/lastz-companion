@@ -1143,7 +1143,7 @@ def _load_game_knowledge():
         return ''
 
 
-LLM_SYSTEM = (
+LLM_SYSTEM_PRE = (
     "Eres un jugador veterano de Last Z: Survival Shooter en una alianza. "
     "Respondes preguntas del chat de alianza como un colega, NO como un asistente. "
     "REGLAS: maximo 1-2 frases cortas, mismo idioma de la pregunta, tono casual de jugador. "
@@ -1157,7 +1157,9 @@ LLM_SYSTEM = (
     "SOLO respondes usando el CONOCIMIENTO DEL JUEGO de abajo — se neutral: "
     "si la respuesta no esta ahi, si el tema no es del juego, o si es "
     "politica/controversia/fuera de contexto, responde exactamente: NO_RESPONDER\n"
-    "CONOCIMIENTO DEL JUEGO:\n" + _load_game_knowledge() +
+    "CONOCIMIENTO DEL JUEGO:\n"
+)
+LLM_SYSTEM_POST = (
     "\nRECUERDA: badges solo MIERCOLES (Duel dia3), speedups entrenar solo "
     "VIERNES (dia5), speedups construir solo MARTES (dia2), vehiculo solo "
     "LUNES (dia1), heroes solo JUEVES (dia4), combate SABADO (dia6). "
@@ -1189,9 +1191,12 @@ def llm_answer(text, sender, context=None, timeout=60):
     lang = _detect_lang(text)
     prompt = ('%s%s pregunta: %s\nRESPONDE EN %s.'
               % (ctx, sender, text, lang.upper()))
+    # el conocimiento se lee FRESCO por llamada: editar game_knowledge.md
+    # no requiere reiniciar el watch
+    system = LLM_SYSTEM_PRE + _load_game_knowledge() + LLM_SYSTEM_POST
     try:
         p = subprocess.run(
-            [LMS, 'chat', LMS_MODEL, '-s', LLM_SYSTEM, '-p', prompt,
+            [LMS, 'chat', LMS_MODEL, '-s', system, '-p', prompt,
              '--reasoning', 'off', '-y'],
             capture_output=True, text=True, timeout=timeout,
             encoding='utf-8', errors='replace')
