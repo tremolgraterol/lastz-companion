@@ -70,7 +70,11 @@ LUA_DONATE_ONE = r"""
 local sci = DataCenter.AllianceScienceDataManager
 if sci.useNum <= 0 then return 'agotado' end
 SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)
-return 'donada (restantes='..tostring(sci.useNum)..')'
+local t = (sci.alScienceList or {})[sci.recommendId] or {}
+local pct = tonumber(t.needPro) and tonumber(t.needPro) > 0
+  and math.floor(tonumber(t.currentPro or 0) / tonumber(t.needPro) * 100) or 0
+return string.format('donada tech=%s (%d%%) restantes=%s',
+  tostring(sci.recommendId), pct, tostring(sci.useNum))
 """
 
 LUA_MAIL_FETCH = "SFSNetwork.SendMessage(MsgDefines.MailGetMutiV4, 0, 50, '0') return 'lista pedida'"

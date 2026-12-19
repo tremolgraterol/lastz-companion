@@ -25,7 +25,18 @@ local ok, err = pcall(SFSNetwork.SendMessage, MsgDefines.<NOMBRE>, <params...>)
 
 ### AllianceScienceDataManager (donacion tech)
 - `useNum` (restantes hoy), `maxNum` (=20), `recommendId` (tech recomendada)
+- `refreshTimeBlock` = 1080000 ms (18 min) — cada carga de donacion se recarga
+  cada ~18min; `timePoint` = timestamp del proximo tick de recarga
 - Donar: `SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)`
+- `alScienceList` (id->tech): campos `scienceId`, `curLevel`, `state`
+  (1=investigando), `star` (1=★ marcada como recomendada por R4/R5 —
+  coincide con `recommendId`), `currentPro`/`needPro` (progreso de fondos),
+  `resNum`, `research_consume`
+- ids: `2xx` = tab Lucha, `1xx`/`3xx` = otros tabs.
+  2060100 = **Kit de reparacion** (tab Lucha, recomendada dic-2026)
+- Donar sube `AllianceShopDataManager.alliancePoint` (pool de la alianza);
+  NO acredita `accPoint` (moneda personal de tienda) — esa sale de abrir
+  regalos de alianza (verificado: acc 8840 sin cambio tras donar)
 
 ### AllianceHelpDataManager (ayudas)
 - `otherHelpInfoList` (uuid->helpData, las que PUEDES ayudar): campos
