@@ -239,6 +239,84 @@ end
 return table.concat(out, ';')
 """
 
+# Hooks EVENT-DRIVEN sobre los push de colas (reaccion ~0s, cero polling):
+#   push.queue.update -> QueueFinishHandle: cobra + encola lote hospital
+#   push.queue.add    -> UpdateQueueData: pide ayuda en colas nuevas
+# Dedup por uuid en _G: la cola sigue IsEnd/unhelped hasta que el server
+# procesa — sin dedup reenviariamos el mismo mensaje en cada push.
+LUA_HOOK_QUEUES = r"""
+if _G.__qhook_v1 then return 'ya instalado' end
+_G.__qhook_v1 = true
+local qd = DataCenter.QueueDataManager
+local qdt = getmetatable(qd).__index
+_G.__fin_sent = {}
+_G.__help_sent = {}
+_G.__queue_onchange = function()
+  local ok, err = pcall(function()
+    local hlp = DataCenter.AllianceHelpDataManager
+    local hlpt = getmetatable(hlp).__index
+    local allQ = qd:GetAllQueue()
+    local hosp_fin = false
+    for _,q in pairs(allQ or {}) do
+      local real = q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0
+      if real then
+        local uk = tostring(q.uuid)
+        if q.IsEnd and q:IsEnd() then
+          if not _G.__fin_sent[uk] then
+            _G.__fin_sent[uk] = true
+            pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
+            if tonumber(q.type) == 3 then hosp_fin = true end
+            print('[EVQ] cola '..tostring(q.type)..' fin -> queue.finish')
+          end
+        elseif tonumber(q.state) == 2 and tonumber(q.isHelped) == 0
+               and not _G.__help_sent[uk] then
+          _G.__help_sent[uk] = true
+          pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+          print('[EVQ] ayuda pedida cola '..tostring(q.type))
+        end
+      end
+    end
+    if hosp_fin then
+      local hosp = DataCenter.HospitalManager
+      if hosp:IsHaveInjuredSolider() then
+        local arr, total = {}, 0
+        local batch = {[107207]=100, [107107]=32, [107007]=42}
+        for id,h in pairs(hosp.allHospital or {}) do
+          local d = tonumber(h.dead) or 0
+          if d > 0 then
+            local n = math.min(d, batch[tonumber(id)] or 50)
+            arr[tonumber(id)] = n
+            total = total + n
+          end
+        end
+        if total > 0 then
+          pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
+          print('[EVQ] hospital: curando='..total)
+        end
+      end
+    end
+  end)
+  if not ok then print('[EVQ] err '..tostring(err)) end
+end
+if type(qdt.QueueFinishHandle) == 'function' then
+  local ofin = qdt.QueueFinishHandle
+  qdt.QueueFinishHandle = function(self, ...)
+    local r = ofin(self, ...)
+    pcall(_G.__queue_onchange)
+    return r
+  end
+end
+if type(qdt.UpdateQueueData) == 'function' then
+  local oupd = qdt.UpdateQueueData
+  qdt.UpdateQueueData = function(self, ...)
+    local r = oupd(self, ...)
+    pcall(_G.__queue_onchange)
+    return r
+  end
+end
+return 'hooks colas ON'
+"""
+
 LUA_MAIL_FETCH = "SFSNetwork.SendMessage(MsgDefines.MailGetMutiV4, 0, 50, '0') return 'lista pedida'"
 
 # Reclama todo el correo: el mailList plano es legacy (vacio). El sistema V4
@@ -756,6 +834,8 @@ return table.concat(out, '\n')
             lasts[room] = int(r) if r.isdigit() else 0
         print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
+        print('[watch] hooks colas: %s' % self.exec(LUA_HOOK_QUEUES),
+              flush=True)
         claim_every = max(1, int(round(interval / chat_interval)))
         # estado persistido: un reinicio no repite briefing/alertas del dia
         state = self._watch_state_load()
