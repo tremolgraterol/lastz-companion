@@ -170,10 +170,27 @@ if gn > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
 end
 emit('gift', gn)
--- 6. hospital: cobra cola + encola lote + pide ayuda
+-- 6. boton "manos estrechadas": pide ayuda para TODAS las colas corriendo
+--    sin help. SendCallHelp = metodo real de la UI (despacha por helpType;
+--    Queue=1 usa uuid+itemId de la cola). VERIFICADO: isHelped 0->1.
+local hlp = DataCenter.AllianceHelpDataManager
+local hlpt = getmetatable(hlp).__index
+local qd = DataCenter.QueueDataManager
+local okQ, allQ = pcall(function() return qd:GetAllQueue() end)
+local pedidas = 0
+if okQ and allQ then
+  for _,q in pairs(allQ) do
+    if tonumber(q.state) == 2 and tonumber(q.isHelped) == 0
+       and q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0 then
+      pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+      pedidas = pedidas + 1
+    end
+  end
+end
+emit('cola_help', pedidas)
+-- 7. hospital: cobra cola + encola lote
 local hosp = DataCenter.HospitalManager
 if hosp:IsHaveInjuredSolider() then
-  local qd = DataCenter.QueueDataManager
   local q = qd:GetQueueByType(NewQueueType.Hospital)
   if q and q.uuid and q.IsEnd and q:IsEnd() then
     pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
@@ -194,13 +211,8 @@ if hosp:IsHaveInjuredSolider() then
     pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
     emit('hosp', 'curando='..total)
   end
-  local q2 = qd:GetQueueByType(NewQueueType.Hospital)
-  if q2 and q2.uuid and tonumber(q2.isHelped) == 0 then
-    pcall(SFSNetwork.SendMessage, 'al.call.help', q2.uuid, 1, 3, '1;0')
-    emit('hosp_help', 1)
-  end
 end
--- 7. cierra popups de recompensa
+-- 8. cierra popups de recompensa
 local um = UIManager.Instance
 local umt = getmetatable(um).__index
 local names = {'UIPresentGetRewardView','UIGiftPackageRewardGet','UIRewardBox',
@@ -313,11 +325,13 @@ for id,h in pairs(hm.allHospital or {}) do
     total = total + n
   end
 end
+local hlp = DataCenter.AllianceHelpDataManager
+local hlpt = getmetatable(hlp).__index
 if total == 0 then
   -- sin lote nuevo: aun asi pedir ayuda si la cola corre y no esta pedida
   local help = ''
   if q and q.uuid and tonumber(q.isHelped) == 0 then
-    pcall(SFSNetwork.SendMessage, 'al.call.help', q.uuid, 1, 3, '1;0')
+    pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
     help = ' help_pedida'
   end
   return string.format('cola ocupada o sin espera (espera=%d cobrada=%d)%s', espera, cobrada, help)
@@ -327,7 +341,7 @@ local ok,e = pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
 local q2 = qd:GetQueueByType(NewQueueType.Hospital)
 local helped = 0
 if q2 and q2.uuid then
-  pcall(SFSNetwork.SendMessage, 'al.call.help', q2.uuid, 1, 3, '1;0')
+  pcall(hlpt.SendCallHelp, hlp, q2.uuid, 1, q2.itemId)
   helped = 1
 end
 return string.format('curando=%d espera=%d cobrada=%d help=%d sent=%s', total, espera, cobrada, helped, tostring(ok))
@@ -854,12 +868,13 @@ return table.concat(out, '\n')
                     if kv.get('gift', '0') != '0':
                         print('[watch] gift: reclamados=%s' % kv['gift'],
                               flush=True)
+                    if kv.get('cola_help', '0') != '0':
+                        print('[watch] ayuda colas: %s pedidas'
+                              % kv['cola_help'], flush=True)
                     if kv.get('hosp'):
                         print('[watch] hospital: %s' % kv['hosp'], flush=True)
                     if kv.get('hosp_cobra'):
                         print('[watch] hospital: cola cobrada', flush=True)
-                    if kv.get('hosp_help'):
-                        print('[watch] hospital: ayuda pedida', flush=True)
                     if kv.get('popup', '0') != '0':
                         print('[watch] popup: cerradas=%s' % kv['popup'],
                               flush=True)

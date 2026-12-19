@@ -222,9 +222,21 @@ silenciosamente por el server antes de capturar el real.
 | # | Mensaje | Params | Efecto |
 |---|---------|--------|--------|
 | 1 | `hospital.cure` | `{arr={[armyId]=healNum,...}, gold=0}` | Encola lote — `arr` es **mapa id→num**, no array de objetos |
-| 2 | `al.call.help` | `q.uuid, 1, 3, '1;0'` | Pide ayuda de alianza para la cola |
+| 2 | `al.call.help` | `q.uuid, 1, q.type, q.itemId` | Pide ayuda de alianza para la cola |
 | 3 | `queue.ccd.m.new` | `{isGold=0, qUUID=q.uuid, itemIDs='200241;6'}` | Acelera cola con items — opcional, el bot no lo usa |
 | 4 | `queue.finish` | `{uuid=q.uuid}` | Cobra la cola terminada |
+
+**Mejor vía para pedir ayuda** (botón "manos estrechadas") ✅ —
+`AllianceHelpDataManager.SendCallHelp(m, uuid, helpType, itemId)` via
+`getmetatable(m).__index`: despacha internamente por `AllianceHelpType`
+(`Building=0, Queue=1, FIX_BUILDING=2, None=-1`) — para colas usa
+`q.uuid, 1, q.type… ` corrigiendo el `al.call.help` crudo que solo pegaba
+en hospital. Iterar `GetAllQueue()` con `state==2` e `isHelped==0`
+(y `funcUuid ~= 0` — descarta slots vacíos).
+
+⚠️ `al.call.help` crudo: `PutLong uuid, PutInt type(=1 Queue), PutInt qType,
+PutUtfString itemId` — `itemId` es campo DE LA COLA (`'107107;140;0'` en
+tropas), no constante `'1;0'`.
 
 ⚠️ **Trampa principal:** `uuid` ≠ `funcUuid`. Los mensajes 2-4 van con `uuid`.
 Enviar `funcUuid` falla en silencio.
