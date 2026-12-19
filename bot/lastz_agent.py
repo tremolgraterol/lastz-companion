@@ -155,11 +155,12 @@ local hm = DataCenter.HospitalManager
 if not hm:IsHaveInjuredSolider() then return 'sin heridos' end
 local batch = {['107207']=100, ['107107']=32, ['107007']=42}
 -- cobrar cola terminada primero (si quedo IsEnd sin cobrar)
+-- OJO: la cola tiene uuid Y funcUuid — el mensaje capturado usa 'uuid'
 local qd = DataCenter.QueueDataManager
 local q = qd:GetQueueByType(NewQueueType.Hospital)
 local cobrada = 0
-if q and q.funcUuid and q.IsEnd and q:IsEnd() then
-  pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.funcUuid})
+if q and q.uuid and q.IsEnd and q:IsEnd() then
+  pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
   cobrada = 1
 end
 local arr = {}
@@ -175,13 +176,23 @@ for id,h in pairs(hm.allHospital or {}) do
   end
 end
 if total == 0 then
-  return string.format('cola ocupada o sin espera (espera=%d cobrada=%d)', espera, cobrada)
+  -- sin lote nuevo: aun asi pedir ayuda si la cola corre y no esta pedida
+  local help = ''
+  if q and q.uuid and tonumber(q.isHelped) == 0 then
+    pcall(SFSNetwork.SendMessage, 'al.call.help', q.uuid, 1, 3, '1;0')
+    help = ' help_pedida'
+  end
+  return string.format('cola ocupada o sin espera (espera=%d cobrada=%d)%s', espera, cobrada, help)
 end
 local ok,e = pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
-if q and q.funcUuid then
-  pcall(SFSNetwork.SendMessage, 'al.call.help', q.funcUuid, 1, 3, '1;0')
+-- re-leer la cola: el cure pudo crear/renovar uuid
+local q2 = qd:GetQueueByType(NewQueueType.Hospital)
+local helped = 0
+if q2 and q2.uuid then
+  pcall(SFSNetwork.SendMessage, 'al.call.help', q2.uuid, 1, 3, '1;0')
+  helped = 1
 end
-return string.format('curando=%d espera=%d cobrada=%d sent=%s', total, espera, cobrada, tostring(ok))
+return string.format('curando=%d espera=%d cobrada=%d help=%d sent=%s', total, espera, cobrada, helped, tostring(ok))
 """
 
 # Reclama recompensas de eventos de radar terminados (state=1=FINISHED).
