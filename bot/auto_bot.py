@@ -53,6 +53,14 @@ def game_running():
 def main():
     single_instance()
     print('[auto] vigilando proceso %s — arrancare el bot cuando lo vea' % GAME, flush=True)
+    # monitor de red: corre siempre (diagnostica caidas aunque el juego este cerrado)
+    netmon = subprocess.Popen(
+        [sys.executable, '-u', os.path.join(HERE, 'net_monitor.py')],
+        cwd=HERE,
+        stdout=open(os.path.join(os.environ['TEMP'], 'lastz_netmon.log'), 'a',
+                  encoding='utf-8'),
+        stderr=subprocess.STDOUT)
+    print('[auto] net_monitor activo (log: %%TEMP%%\\lastz_netmon.log)', flush=True)
     proc = None
     try:
         while True:
@@ -75,10 +83,19 @@ def main():
                     except Exception:
                         proc.kill()
                     proc = None
+            if netmon.poll() is not None:
+                print('[auto] net_monitor caido -> relanzando', flush=True)
+                netmon = subprocess.Popen(
+                    [sys.executable, '-u', os.path.join(HERE, 'net_monitor.py')],
+                    cwd=HERE,
+                    stdout=open(os.path.join(os.environ['TEMP'],
+                                'lastz_netmon.log'), 'a', encoding='utf-8'),
+                    stderr=subprocess.STDOUT)
             time.sleep(INTERVAL)
     except KeyboardInterrupt:
         if proc and proc.poll() is None:
             proc.terminate()
+        netmon.terminate()
         print('\n[auto] detenido', flush=True)
 
 
