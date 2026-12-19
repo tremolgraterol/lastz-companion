@@ -922,19 +922,23 @@ return table.concat(out, '\n')
                             self._watch_state_save(state)
                             print('[alert->alliance] %s' % al[3],
                                   flush=True)
-                # --- colas: ciclo rapido cada tick (cobra/pide-ayuda/cura) ---
-                qrep = self.exec(LUA_WATCH_QUEUES)
-                qkv = dict(p.split('=', 1) for p in qrep.split(';')
-                           if '=' in p)
-                if qkv.get('fin', '0') != '0':
-                    print('[watch] colas cobradas: %s' % qkv['fin'],
-                          flush=True)
-                if qkv.get('help', '0') != '0':
-                    print('[watch] ayuda colas: %s pedidas' % qkv['help'],
-                          flush=True)
-                if qkv.get('cure', '0') != '0':
-                    print('[watch] hospital: curando=%s' % qkv['cure'],
-                          flush=True)
+                # --- colas: red de seguridad cada 4 ticks (~60s) ---
+                # Los hooks push cubren el caso instantaneo; esto cubre
+                # colas ya terminadas al relogin (no emiten push) y
+                # reintentos de ayuda que el dedup marco pero el server rechazo.
+                if tick % 4 == 0:
+                    qrep = self.exec(LUA_WATCH_QUEUES)
+                    qkv = dict(p.split('=', 1) for p in qrep.split(';')
+                               if '=' in p)
+                    if qkv.get('fin', '0') != '0':
+                        print('[watch] colas cobradas: %s' % qkv['fin'],
+                              flush=True)
+                    if qkv.get('help', '0') != '0':
+                        print('[watch] ayuda colas: %s pedidas'
+                              % qkv['help'], flush=True)
+                    if qkv.get('cure', '0') != '0':
+                        print('[watch] hospital: curando=%s' % qkv['cure'],
+                              flush=True)
                 # --- claims consolidados: 1 exec -> reporte 'k=v;k=v' ---
                 if tick % claim_every == 0:
                     rep = self.exec(self._claims_lua())
