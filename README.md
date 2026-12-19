@@ -154,7 +154,8 @@ tools/              loose utilities
 - **Knowledge**: [`bot/game_knowledge.md`](bot/game_knowledge.md) — everything
   the bot knows about the game (HQ, research, heroes, Alliance Duel day-by-day,
   arena, Furylord, SVS, radar, bounty, F2P), distilled from the community
-  guide. **Edit the file, don't touch code** — the next watch start picks it up.
+  guide. **Edit the file, don't touch code** — it reloads on every LLM
+  call, no restart needed.
 - **Neutral by design**: the LLM may only answer from that document. Off-game
   topics, politics, anything not covered → silence (`NO_RESPONDER`).
 - **Context-aware**: the last 12 messages per room are fed to the model, so
@@ -163,7 +164,7 @@ tools/              loose utilities
 - **VS daily briefing**: in `--auto` mode, one message per day (from 8am)
   tells the alliance what today's Duel day scores — fixed text, no LLM.
 - Only answers **questions**, 120s cooldown per room in auto, replies
-  ≤220 chars, player tone, never outs itself.
+  ≤350 chars, player tone, never outs itself.
 - Modes: `suggest` (proposes a reply), `--auto` (answers on its own),
   `--nochat` (daemon without chats). `auto_bot` reads `chat_mode` from
   `config.json` at every launch.
@@ -181,6 +182,12 @@ tools/              loose utilities
 3. If stable, expose it as a `LUA_*` command + `daily`/`watch` step.
 
 Known gaps: arena (5 wins), bounty, idle rewards, fuel claims.
+
+## Game links
+
+- **Official site**: https://last-z.com/#/es/home
+- **PC installer download**: https://bucket.last-z.com/LastZ_Setup_70.exe
+- Reference guides: https://lastzguides.com
 
 ## License
 

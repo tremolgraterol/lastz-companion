@@ -156,8 +156,8 @@ tools/              utilidades sueltas
 - **Conocimiento**: [`bot/game_knowledge.md`](bot/game_knowledge.md) — todo lo
   que el bot sabe del juego (HQ, investigación, héroes, Alliance Duel día a
   día, arena, Furylord, SVS, radar, bounty, F2P), destilado de la guía de la
-  comunidad. **Editas el archivo, no el código** — el próximo arranque del
-  watch lo toma.
+  comunidad. **Editas el archivo, no el código** — lo recarga en cada
+  consulta al LLM, sin reiniciar nada.
 - **Neutral por diseño**: el LLM solo puede responder con ese documento.
   Temas fuera del juego, política, lo que no esté cubierto → silencio
   (`NO_RESPONDER`).
@@ -167,7 +167,7 @@ tools/              utilidades sueltas
 - **Briefing diario del VS**: en modo `--auto`, un mensaje al día (desde las
   8h) dice a la alianza qué puntúa hoy el Duel — texto fijo, sin LLM.
 - Solo responde **preguntas**, cooldown de 120s por sala en auto, respuestas
-  ≤220 chars, tono de jugador, nunca se delata.
+  ≤350 chars, tono de jugador, nunca se delata.
 - Modos: `suggest` (te propone la respuesta), `--auto` (responde solo),
   `--nochat` (daemon sin chats). `auto_bot` lee `chat_mode` de `config.json`
   en cada arranque.
@@ -186,6 +186,12 @@ tools/              utilidades sueltas
 3. Si es estable, expónlo como comando `LUA_*` + entrada al `daily`/`watch`.
 
 Pendiente conocido: arena (5 victorias), bounty, idle rewards, fuel claims.
+
+## Enlaces del juego
+
+- **Sitio oficial**: https://last-z.com/#/es/home
+- **Descarga del instalador (PC)**: https://bucket.last-z.com/LastZ_Setup_70.exe
+- Guías de referencia: https://lastzguides.com
 
 ## Licencia
 
