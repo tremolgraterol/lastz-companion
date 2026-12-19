@@ -92,6 +92,22 @@ python -u ../ranking/informe_jueves.py # baremo + correo.txt + informe.png
 Genera `poder/matanzas/diario/semanal.csv` + `miembros_todos.csv` con valores
 exactos (los nombres CJK que el OCR fallaba salen perfectos).
 
+### `heal` — curación automática del hospital
+
+Mantiene el hospital trabajando 24/7 por lotes, sin tocar la UI:
+
+```
+cola lista?   → queue.finish        (cobra las tropas curadas)
+heal == 0?    → hospital.cure {arr} (siguiente lote: 100/32/42 ≈ cola de 2h)
+cola nueva    → al.call.help        (pide ayuda de alianza para acelerarla)
+```
+
+El schema real de `hospital.cure` se capturó con un sniffer de
+`SFSNetwork.SendMessage` durante un click manual en la UI — `arr` es un
+**mapa armyId → cantidad**, no un array de objetos (la trampa que bloqueó
+~15 intentos a ciegas). No gasta items de aceleración: la cola corre sus
+~2h naturales. Detalle y trampas en [`bot/game_api.md`](bot/game_api.md) §6.
+
 ## Cómo funciona por dentro
 
 ```

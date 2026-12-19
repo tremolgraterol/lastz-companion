@@ -92,6 +92,22 @@ python -u ../ranking/informe_jueves.py # scoring + correo.txt + informe.png
 Generates `poder/matanzas/diario/semanal.csv` + `miembros_todos.csv` with exact
 values (CJK names the OCR used to fail come out perfectly).
 
+### `heal` — hospital auto-heal
+
+Keeps the hospital busy 24/7 in batches, no UI involved:
+
+```
+queue done?   → queue.finish        (collect healed troops)
+heal == 0?    → hospital.cure {arr} (next batch: 100/32/42 per army ≈ 2h queue)
+new queue     → al.call.help        (requests alliance help to speed it)
+```
+
+The real `hospital.cure` schema was captured by sniffing
+`SFSNetwork.SendMessage` during a manual UI click — `arr` is an
+**armyId → count map**, not an object array (the pitfall that blocked ~15
+blind guesses). No speed-up items are spent: batches ride the natural ~2h
+queue. Details + pitfalls in [`bot/game_api.md`](bot/game_api.md) §6.
+
 ## How it works inside
 
 ```
