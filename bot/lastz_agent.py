@@ -185,11 +185,10 @@ emit('popup', closed)
 return table.concat(out, ';')
 """
 
-# Ciclo de colas RAPIDO — corre cada tick del watch (15s), no con los claims.
-# Cobra TODAS las colas terminadas (queue.finish), pide ayuda para colas
-# corriendo sin help (SendCallHelp = metodo real del boton "manos"), y
-# encola el siguiente lote de curacion si la cola de hospital quedo libre.
-# Asi el turnaround fin->cobra->cura->pide ayuda tarda <=15s, no 45s.
+# Barrido de colas — RED DE SEGURIDAD cada 4 ticks (~60s); el camino normal
+# lo cubren los hooks de push (LUA_HOOK_QUEUES, reaccion ~0s). Esto cubre:
+# colas ya terminadas ANTES del login (no emiten push), y ayudas cuyo
+# SendCallHelp el server rechazo (uuid ya marcado en __help_sent).
 LUA_WATCH_QUEUES = r"""
 local out = {}
 local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
@@ -244,16 +243,18 @@ return table.concat(out, ';')
 #   push.queue.add    -> UpdateQueueData: pide ayuda en colas nuevas
 # Dedup por uuid en _G: la cola sigue IsEnd/unhelped hasta que el server
 # procesa — sin dedup reenviariamos el mismo mensaje en cada push.
+# Idempotente: siempre refresca __queue_onchange (los wrappers la buscan
+# en _G en cada llamada); envuelve los metodos solo la primera vez.
 LUA_HOOK_QUEUES = r"""
-if _G.__qhook_v1 then return 'ya instalado' end
-_G.__qhook_v1 = true
-local qd = DataCenter.QueueDataManager
-local qdt = getmetatable(qd).__index
-_G.__fin_sent = {}
-_G.__help_sent = {}
+local qdt = getmetatable(DataCenter.QueueDataManager).__index
+_G.__fin_sent = _G.__fin_sent or {}
+_G.__help_sent = _G.__help_sent or {}
 _G.__queue_onchange = function()
+  if _G.__qhook_busy then return end          -- reentrancia: SendCallHelp
+  _G.__qhook_busy = true                       -- puede disparar otro push
   local ok, err = pcall(function()
-    local hlp = DataCenter.AllianceHelpDataManager
+    local qd = DataCenter.QueueDataManager     -- fresco: el manager puede
+    local hlp = DataCenter.AllianceHelpDataManager  -- recrearse en relogin
     local hlpt = getmetatable(hlp).__index
     local allQ = qd:GetAllQueue()
     local hosp_fin = false
@@ -296,8 +297,11 @@ _G.__queue_onchange = function()
       end
     end
   end)
+  _G.__qhook_busy = false
   if not ok then print('[EVQ] err '..tostring(err)) end
 end
+if _G.__qhook_v1 then return 'logica actualizada' end
+_G.__qhook_v1 = true
 if type(qdt.QueueFinishHandle) == 'function' then
   local ofin = qdt.QueueFinishHandle
   qdt.QueueFinishHandle = function(self, ...)
@@ -816,7 +820,8 @@ return table.concat(out, '\n')
     def watch(self, interval=45, chat='suggest', chat_interval=15,
               rooms=('alliance', 'r4r5')):
         """Daemon unico (evita colisiones de canal):
-        - cada `interval` s: ayudas, radar, correo, regalos
+        - cada `interval` s: ayudas, radar, correo, regalos (claims consolidados)
+        - hooks push de colas + barrido de colas cada 4 ticks (60s)
         - cada `chat_interval` s: lee chats nuevos; chat='suggest' sugiere,
           chat='auto' responde, chat='off' solo imprime."""
         me = 'Tr3w0L'
