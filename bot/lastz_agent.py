@@ -170,49 +170,7 @@ if gn > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
 end
 emit('gift', gn)
--- 6. boton "manos estrechadas": pide ayuda para TODAS las colas corriendo
---    sin help. SendCallHelp = metodo real de la UI (despacha por helpType;
---    Queue=1 usa uuid+itemId de la cola). VERIFICADO: isHelped 0->1.
-local hlp = DataCenter.AllianceHelpDataManager
-local hlpt = getmetatable(hlp).__index
-local qd = DataCenter.QueueDataManager
-local okQ, allQ = pcall(function() return qd:GetAllQueue() end)
-local pedidas = 0
-if okQ and allQ then
-  for _,q in pairs(allQ) do
-    if tonumber(q.state) == 2 and tonumber(q.isHelped) == 0
-       and q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0 then
-      pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
-      pedidas = pedidas + 1
-    end
-  end
-end
-emit('cola_help', pedidas)
--- 7. hospital: cobra cola + encola lote
-local hosp = DataCenter.HospitalManager
-if hosp:IsHaveInjuredSolider() then
-  local q = qd:GetQueueByType(NewQueueType.Hospital)
-  if q and q.uuid and q.IsEnd and q:IsEnd() then
-    pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
-    emit('hosp_cobra', 1)
-  end
-  local arr = {}
-  local batch = {[107207]=100, [107107]=32, [107007]=42}
-  local total = 0
-  for id,h in pairs(hosp.allHospital or {}) do
-    local d = tonumber(h.dead) or 0
-    if d > 0 and (tonumber(h.heal) or 0) == 0 then
-      local n = math.min(d, batch[tonumber(id)] or 50)
-      arr[tonumber(id)] = n
-      total = total + n
-    end
-  end
-  if total > 0 then
-    pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
-    emit('hosp', 'curando='..total)
-  end
-end
--- 8. cierra popups de recompensa
+-- 6. cierra popups de recompensa
 local um = UIManager.Instance
 local umt = getmetatable(um).__index
 local names = {'UIPresentGetRewardView','UIGiftPackageRewardGet','UIRewardBox',
@@ -224,6 +182,60 @@ for _,wn in ipairs(names) do
   if ok and w then pcall(umt.DestroyWindow, um, wn) closed = closed + 1 end
 end
 emit('popup', closed)
+return table.concat(out, ';')
+"""
+
+# Ciclo de colas RAPIDO — corre cada tick del watch (15s), no con los claims.
+# Cobra TODAS las colas terminadas (queue.finish), pide ayuda para colas
+# corriendo sin help (SendCallHelp = metodo real del boton "manos"), y
+# encola el siguiente lote de curacion si la cola de hospital quedo libre.
+# Asi el turnaround fin->cobra->cura->pide ayuda tarda <=15s, no 45s.
+LUA_WATCH_QUEUES = r"""
+local out = {}
+local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
+local qd = DataCenter.QueueDataManager
+local hlp = DataCenter.AllianceHelpDataManager
+local hlpt = getmetatable(hlp).__index
+local okQ, allQ = pcall(function() return qd:GetAllQueue() end)
+local cobradas, pedidas, hosp_fin = 0, 0, false
+if okQ and allQ then
+  for _,q in pairs(allQ) do
+    local real = q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0
+    if real then
+      local ended = q.IsEnd and q:IsEnd()
+      if ended then
+        pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
+        cobradas = cobradas + 1
+        if tonumber(q.type) == 3 then hosp_fin = true end
+      elseif tonumber(q.state) == 2 and tonumber(q.isHelped) == 0 then
+        pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+        pedidas = pedidas + 1
+      end
+    end
+  end
+end
+emit('fin', cobradas)
+emit('help', pedidas)
+-- hospital: encola lote si hay heridos y ningun army curando.
+-- Si acabamos de cobrar la cola (hosp_fin) 'heal' aun trae los valores
+-- del lote cobrado — el server los resetea async; se cura igual.
+local hosp = DataCenter.HospitalManager
+if hosp:IsHaveInjuredSolider() then
+  local arr, total = {}, 0
+  local batch = {[107207]=100, [107107]=32, [107007]=42}
+  for id,h in pairs(hosp.allHospital or {}) do
+    local d = tonumber(h.dead) or 0
+    if d > 0 and (hosp_fin or (tonumber(h.heal) or 0) == 0) then
+      local n = math.min(d, batch[tonumber(id)] or 50)
+      arr[tonumber(id)] = n
+      total = total + n
+    end
+  end
+  if total > 0 then
+    pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
+    emit('cure', total)
+  end
+end
 return table.concat(out, ';')
 """
 
@@ -830,6 +842,19 @@ return table.concat(out, '\n')
                             self._watch_state_save(state)
                             print('[alert->alliance] %s' % al[3],
                                   flush=True)
+                # --- colas: ciclo rapido cada tick (cobra/pide-ayuda/cura) ---
+                qrep = self.exec(LUA_WATCH_QUEUES)
+                qkv = dict(p.split('=', 1) for p in qrep.split(';')
+                           if '=' in p)
+                if qkv.get('fin', '0') != '0':
+                    print('[watch] colas cobradas: %s' % qkv['fin'],
+                          flush=True)
+                if qkv.get('help', '0') != '0':
+                    print('[watch] ayuda colas: %s pedidas' % qkv['help'],
+                          flush=True)
+                if qkv.get('cure', '0') != '0':
+                    print('[watch] hospital: curando=%s' % qkv['cure'],
+                          flush=True)
                 # --- claims consolidados: 1 exec -> reporte 'k=v;k=v' ---
                 if tick % claim_every == 0:
                     rep = self.exec(self._claims_lua())
@@ -868,13 +893,6 @@ return table.concat(out, '\n')
                     if kv.get('gift', '0') != '0':
                         print('[watch] gift: reclamados=%s' % kv['gift'],
                               flush=True)
-                    if kv.get('cola_help', '0') != '0':
-                        print('[watch] ayuda colas: %s pedidas'
-                              % kv['cola_help'], flush=True)
-                    if kv.get('hosp'):
-                        print('[watch] hospital: %s' % kv['hosp'], flush=True)
-                    if kv.get('hosp_cobra'):
-                        print('[watch] hospital: cola cobrada', flush=True)
                     if kv.get('popup', '0') != '0':
                         print('[watch] popup: cerradas=%s' % kv['popup'],
                               flush=True)
