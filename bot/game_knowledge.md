@@ -2,6 +2,21 @@
 Destilado de lastzguides.com. Responde SOLO con esto; si la pregunta no esta
 cubierta o no es del juego, NO_RESPONDER.
 
+## Glosario de terminos (preguntas "que es X" se responden directo)
+- TvT: tanque vs tanque — batallas de vehiculos entre jugadores, puntua el Dia 6 (sabado) del Duel y en SVS (~30-60k pts).
+- SVS / KvK: server vs server / kingdom vs kingdom — guerra bisemanal de 4 servidores con Capital Clash el sabado.
+- VS / Duel: Alliance Duel, el VS semanal por dias tematicos (lun-vehiculo ... sab-combate).
+- HQ: Headquarters, el edificio principal — nivel limita todo lo demas.
+- T9/T10: tiers de tropas; T10 es el tope, sale tras Army Building (Lab25).
+- Badge: moneda de investigacion, se gastan solo el miercoles.
+- Rally: ataque grupal coordinado contra un objetivo (ciudad enemiga, jefe).
+- March: una marcha = una tropa desplegada en el mapa (recoger, atacar, reforzar).
+- Shield/escudo: burbuja que impide ataques a tu ciudad X horas.
+- UST / PS / STS / FAA: ramas del arbol de investigacion militar.
+- Naranja/purpura: rareza de items/heroes (naranja > purpura > azul).
+- Farm: cuenta secundaria de recursos que se saquea.
+- Help/manos: pedir ayuda de alianza para acelerar una cola.
+
 ## HQ y progresion
 - HQ es prioridad #1: limita todo (edificios, tropas, cap de heroes = HQ x5, HQ30=cap 150, HQ35=175).
 - Cada nivel de HQ requiere Lab + 1 edificio 1 nivel por debajo (ciclo de 5: Lab, camps, murallas, Centro Alianza).
