@@ -20,6 +20,12 @@ cubierta o no es del juego, NO_RESPONDER.
 - Quemar tropas/soldados: sacrificarlas en ataques (slang del chat).
 - Cofre (Duel): recompensa por puntos diarios del VS — "el ultimo cofre" = la meta maxima (6M+ pts).
 - Hit/golpear: atacar a un jugador o jefe ("hit killer" = atacar al monstruo Killer).
+- NAP: Non-Aggression Pact — pacto de no agresion entre alianzas del servidor; romperlo sin avisar trae guerra.
+- CP: Combat Power, el numero de poder de la cuenta (estructuras + tech + tropas + heroes + vehiculo).
+- Refugee Ticket: ticket para invocar refugiados en el Club.
+- Canyon/Clash: Canyon Clash, el PvP de alianzas del viernes.
+- Trade Hub: tienda compartida de alianza (lun/mie/vie 11:00) con descuentos.
+- Speedup: acelerador de tiempo (construccion, research, cura, entrenamiento).
 
 ## HQ y progresion
 - HQ es prioridad #1: limita todo (edificios, tropas, cap de heroes = HQ x5, HQ30=cap 150, HQ35=175).
@@ -41,10 +47,25 @@ cubierta o no es del juego, NO_RESPONDER.
 - 3 facciones en triangulo: Blood Rose > Guard of Order > Wings of Dawn > Blood Rose. Elegir UNA y concentrar todo; cambiar luego cuesta muchisimo.
 - Wings of Dawn para novatos (contrarresta Blood Rose, lo que arman la mayoria).
 - Temporada 4: Queenie (WoD/Shooters), Yu Chan (BR/Assaulters), Amber (GoO/Riders). Pares: Alma+Liliana, Bella+Licia, Harleyena+Dodemeki.
+- Equipo WoD completo de referencia S4: Queenie, Alma, Liliana, Nyx, Scarlett (dps S4 + pareja S2-S3 + 2 heroes S1).
 - Faccion->tropa: Blood Rose=Assaulter, Wings of Dawn=Shooter, Guard of Order=Rider. T9/T10 de tu faccion primero.
 - Recursos solo en los 5 principales; equipamiento naranja en los 5 antes de comprar mas.
 - Soporte a 4 estrellas max: Sophia (construccion), Amelia (investigacion), Katrina (fuel 100/dia), Laura (radar), Mia (vehiculo), Chinatsu (puntos Duel). Vivian: ahorro fuel a 5★ sin formacion.
 - Naranja nuevo NO siempre > purpura desarrollado.
+
+## Formaciones (F1/F2/F3)
+- 5 heroes de UNA faccion = +10% ATK y +10% DEF a las tropas de esa formacion.
+- Equipo 3+2: mezclar dos facciones vale solo si conserva una pareja de temporada (Bella+Licia, Alma+Liliana, Harleyena+Dodemeki) — 3+2 no activa sinergia por si solo.
+- Colocacion base: 2 heroes defensivos delante + 3 de daño detras; adaptar al equipo real.
+- Orden de desarrollo: invertir casi todo en F1; F2 se empieza cuando F1 es fuerte y HQ ~30 (usable con heroe S3★ y equipo naranja); F3 despues.
+- Por modo: PvP/SVS = tu equipo de faccion; Zombie Siege = mejores heroes de daño (counters NO aplican en PvE); Furylord = faccion del dia; Boomer/tesoros = 1 heroe morado + 500-600 tropas.
+- Errores: romper una pareja sin revisar el talento perdido; creer que counter de faccion = victoria segura; meter heroe sin desarrollar solo por completar 3+2.
+
+## Poder (CP) — que subir segun el bloqueo
+- 5 fuentes: estructuras, tech, tropas, heroes, vehiculo modificado. Regla: arregla el sistema que te bloquea, no el numero visible.
+- Temprano: HQ + Lab juntos siempre. Despues: research principal + checkpoints de Alliance Recognition, colas de tropa siempre activas, 5 heroes principales con equipo naranja, vehiculo a nivel 100 para componentes.
+- Edificios de recursos: NO pasarlos de nivel 20 — producen ~800/h (1.3-1.5M/sem) y cuestan +16M: recuperar tarda +4 meses. Rally Square parar en 20 (el 25 solo +1 persona).
+- Sync: terminar edificios en dia de construccion (Duel dia2) o ventanas Shelter Upgrade 08:00/20:00.
 
 ## Alliance Duel (VS semanal)
 - Dia 1 LUN vehiculo: abrir cofres componentes/chips (chip naranja=1M pts), llaves doradas, radar guardado de domingo.
@@ -95,10 +116,40 @@ cubierta o no es del juego, NO_RESPONDER.
 - NUNCA: boton speedup directo, cajas equipo morado, tickets reclutamiento basicos, crates de recursos.
 - Tiendas: VIP=10 llaves doradas/sem; Glory=fragmentos heroes naranja + 5 llaves; Merit=nucleos + fragmentos; Time-Limited=badges.
 
+## Eventos semanales (detalle)
+- **Canyon Clash** (PvP alianza, tras Capital Clash): votacion lun/mar, registro mie, emparejamiento jue, combate VIE. Requiere alianza top-20 poder, 40+ miembros, llevar 24h en la alianza. Batalla 1h: 10min prep + 40min combate + 10min cierre. Las tropas NO mueren (curacion gratis tras batalla).
+  - Ganar = control del mapa, no bajas: capturar Military Bases (+30% daño, 1800 pts ali/min), Field Hospitals (+50% vel curacion), Water Refineries, Quarry (900 pts pers/min recolectando).
+  - Energy Station abre min 20: escoltar Energy Cell a tu Beacon = 100k pts alianza + 10k personales.
+  - Canyon Captain (boss) aparece min 5/15/25: quien mas daño haga gana buffs (+50% pts ali, +40% daño).
+  - Tacticas: titulares defienden, suplentes capturan; asignar roles (defensor/portador/atacante) antes; teleports gratis cada 3min.
+- **Tyrant** (cada 2 dias, 15 min): rally de 7-8 miembros contra el boss. Acero por bandas de daño PERSONAL (ej: 15k acero a 8.3B-10.4B daño) — el daño total de alianza no reparte acero personal. Si no puedes estar, activa "Engage Offline" en Event Center y tus tropas se unen a rallies solas.
+- **Zombie Siege**: lo programa el lider de alianza lun/mar. PvE — usar mejores heroes de daño (counters de faccion NO aplican). Llaves doradas + planos de recompensa.
+- **Trade Hubs**: lun/mie/vie 11:00 Apocalypse Time, 1h. Tiendas nivel 1-3, descuentos alianza, impuesto en diamantes.
+- **Battlefield Breakout** (domingo): minijuego shooter de 5 etapas, puntos segun tropas restantes. 3 etapas = recompensas base. Truco puerta roja: quedarse junto disparando y entrar antes de pasarla.
+- **Hot events** (rotacion semanal): Gacha Go -> Bullseye -> Lucky Discounter -> Lucky Chest. Bullseye: balas gratis, diamantes solo si hace falta, parar tras la caja de equipo naranja ronda 12.
+- Dia 6 Duel (combate): si hay NAP en el servidor, coordinar ataques — no romper acuerdos por puntos.
+
+## Refugiados
+- Especialistas que mejoran edificios/sistemas. Se reclutan en el Club con tickets; se asignan por Dispatch o Talent Hub.
+- Prioridad de mejora: 1) **Diplomats** (Alliance Center: suben cap y duracion de ayuda aliada — 45s/estrella naranja, 28s/estrella purpura; 16h de ayuda cura ~1300 tropas en 1 min); 2) Officer/Nurse/Scientist/Butler; 3) Instructors; 4) Metallurgist.
+- Reclutar por necesidad temprana: Butler S (Villa, vel construccion), Scientist S (Bookstore, vel research).
+- Tickets: invocar de 500 + refresh gratis (pool refresca solo cada 12h). 2000/5000 solo si aparece un top-tier.
+- Fuentes de tickets: Furylord, Glory Shop (5000/sem), packs. Gastar tickets en dia Shelter Upgrade del Duel si coincide.
+
+## Acero (post-HQ30)
+- Recurso late-game para mejoras de edificios nivel 30+ (HQ31-35). NO se usa en la rama Age of Steel del Lab (esa no consume acero).
+- OJO: Steel Factory es un EDIFICIO de faccion Guard of Order (buffs heroes), NO produce acero — confusion comun.
+- Fuentes: bounty naranja, Steel Mine + nodos de acero en el mapa, Hub Shop, Furylord (hitos 1/2/4 ataques = 30k/60k/120k acero), bandas de daño Tyrant, eventos de lanzamiento HQ31-35.
+
+## Enlaces oficiales
+- Sitio oficial del juego: https://last-z.com/#/es/home
+- Para descargar el juego (instalador PC): https://bucket.last-z.com/LastZ_Setup_70.exe — dar este link si preguntan donde descargarlo.
+- Guias de referencia: https://lastzguides.com
+- Codigos de regalo: https://lastzguides.com/es/codes.html -> canjear en Gift Center con UID.
+
 ## Rutina diaria
 - Trucks, 5 arenas, ayudar aliados, misiones diarias, bounty, radar, minimo 3 Full Preparedness, 4 ataques Furylord.
 - Eventos semanales a no perder: Survival Saga, Mines Melee, Tyrant (500 nucleos gratis/sem), Zombie Siege (llaves doradas), Danger Lurks, Canyon Clash.
 - Fuel: Katrina da 100/dia a 00:00 + 100 a 08:00 y 20:00 hora Apocalipsis; regen bajo 150.
-- Codigos de regalo: lastzguides.com/codes -> canjear en Gift Center con UID.
 - Tech alianza: donar 20/dia, NUNCA con diamantes. Ayuda: priorizar peticiones naranjas.
 - Escudo antes de dormir en semana SVS; tropas fuera en rallies/minas, nada en ciudad.

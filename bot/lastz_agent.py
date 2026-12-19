@@ -1210,7 +1210,7 @@ def llm_answer(text, sender, context=None, timeout=60):
     out = _re.sub(r'<think>.*?</think>', '', out, flags=_re.S).strip()
     out = out.strip('"`\' ')
     out = _re.sub(r'\s+', ' ', out)
-    if not out or len(out) < 5 or len(out) > 220:
+    if not out or len(out) < 5 or len(out) > 350:
         return None
     # seguridad: nunca repetir datos sensibles ni marcar como bot
     if any(b in out.lower() for b in ('soy un bot', 'como ia', 'soy una ia', 'no soy humano')):
