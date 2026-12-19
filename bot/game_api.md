@@ -123,6 +123,11 @@ local ok, err = pcall(SFSNetwork.SendMessage, MsgDefines.<NOMBRE>, <params...>)
   `UIPresentGetRewardView`, `UIGiftPackageRewardGet`, `UIRewardBox`
 - Cerrar: `pcall(mt.DestroyWindow, um, 'UIPresentGetRewardView')`
 - `_G.UIWindowNames` — enum de nombres de ventana (string->string)
+- Hospital/repair: `UI_SUBuildRepair`, `UIHospitalView`, `UIHospitalMainView`
+  aparecen nil en `otherWindows` incluso con la ventana abierta — el nombre
+  registrado real no se identifico; la vista usa `UIHospitalView:DOHospitalCure`
+  (boton Curar) y `UIHospitalCtrl`. Si se necesita el objeto ventana, enumerar
+  `UIManager.Instance.otherWindows` con el panel abierto.
 
 ## Patrones
 
@@ -132,6 +137,11 @@ local ok, err = pcall(SFSNetwork.SendMessage, MsgDefines.<NOMBRE>, <params...>)
   las tablas de params, nunca reparsear.
 - Iterar seguro: `for k,v in pairs(t or {})`.
 - Chequear existencia: `local ok,e = pcall(m.Metodo, m, args)` y reportar e.
+- Sniffer de sends: si un mensaje se envia sin error pero el server lo ignora
+  (~15 formatos fallidos con hospital.cure), wrappear SFSNetwork.SendMessage
+  grabando args en `_G.__sniff_log` (buffer persistente — los print solo llegan
+  con agente attachado). Hacer la accion a mano en la UI y leer el buffer con
+  exec. Asi se capturo el formato real de hospital.cure.
 
 ## Hospital (VERIFICADO — formato capturado con sniffer de SendMessage)
 
