@@ -95,6 +95,126 @@ return string.format('donada-oro tech=%s (%d%%) oro=%d/%d',
   tostring(sci.recommendId), pct, gastado + coste, gold_cap)
 """
 
+# Ciclo de claims CONSOLIDADO — un solo exec devuelve 'k=v;k=v'.
+# Misma logica que los bloques sueltos (verificados); Python imprime
+# solo los cambios notables. ~7 round-trips -> 1 por ciclo.
+LUA_WATCH_CLAIMS = r"""
+local out = {}
+local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
+-- 1. ayuda a aliados
+local hm = DataCenter.AllianceHelpDataManager
+local hmt = getmetatable(hm).__index
+pcall(hmt.OnHelpAll, hm)
+local ids = {}
+for k,e in pairs(hm.otherHelpInfoList or {}) do ids[#ids+1] = e.helpId end
+for _,hid in ipairs(ids) do
+  pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
+end
+emit('help', #ids)
+emit('helpNum', hm.helpNum)
+emit('acc', DataCenter.AllianceShopDataManager.accPoint)
+-- 2. donacion tech (gratis -> oro con tope)
+local sci = DataCenter.AllianceScienceDataManager
+local gold_cap = GOLD_CAP_PLACEHOLDER
+local t = (sci.alScienceList or {})[sci.recommendId] or {}
+local pct = tonumber(t.needPro) and tonumber(t.needPro) > 0
+  and math.floor(tonumber(t.currentPro or 0) / tonumber(t.needPro) * 100) or 0
+if sci.useNum > 0 then
+  SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)
+  emit('donate', string.format('donada tech=%s (%d%%) rest=%s',
+    tostring(sci.recommendId), pct, tostring(sci.useNum)))
+else
+  local coste = tonumber(t.goldNum) or 4
+  local usadas = tonumber(sci.maxGoldNum) - tonumber(sci.useGoldNum)
+  local gastado = usadas * coste
+  if gold_cap > 0 and gastado + coste <= gold_cap then
+    SFSNetwork.SendMessage('al.science.donate.gold', sci.recommendId)
+    emit('donate', string.format('donada-oro tech=%s (%d%%) oro=%d/%d',
+      tostring(sci.recommendId), pct, gastado + coste, gold_cap))
+  end
+end
+emit('tech', sci.recommendId)
+-- 3. radar: reclama terminados
+local rm = DataCenter.RadarCenterDataManager
+local uuids = {}
+for k,e in pairs(rm.events or {}) do
+  if e.state == 1 then uuids[#uuids+1] = e.uuid end
+end
+if #uuids > 0 then
+  pcall(SFSNetwork.SendMessage, MsgDefines.BatchDetectEventRewardReceive, uuids)
+end
+emit('radar', #uuids)
+-- 4. correo: solo si hay no-leidos (gate barato)
+local f = DataCenter.MailFacade
+local gm = f._groupManager
+local gmt = getmetatable(gm).__index
+local un = 0
+for gid = 1, 18 do
+  local ok, g = pcall(gmt.GetGroup, gm, gid)
+  if ok and g then un = un + (tonumber(g.unreadCount) or 0) end
+end
+if un > 0 then
+  local rmm = f._rewardManager
+  local rmt = getmetatable(rmm).__index
+  pcall(rmt.SetAllReward, rmm, true)
+  local done = 0
+  for gid = 1, 18 do
+    if pcall(rmt.ReadAndRewardGroup, rmm, gid) then done = done + 1 end
+  end
+  emit('mail', 'unread='..un..' grupos='..done)
+end
+-- 5. regalos alianza
+local gm2 = DataCenter.AllianceGiftDataManager
+local gn = tonumber(gm2.giftNum) or 0
+if gn > 0 then
+  pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
+end
+emit('gift', gn)
+-- 6. hospital: cobra cola + encola lote + pide ayuda
+local hosp = DataCenter.HospitalManager
+if hosp:IsHaveInjuredSolider() then
+  local qd = DataCenter.QueueDataManager
+  local q = qd:GetQueueByType(NewQueueType.Hospital)
+  if q and q.uuid and q.IsEnd and q:IsEnd() then
+    pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
+    emit('hosp_cobra', 1)
+  end
+  local arr = {}
+  local batch = {[107207]=100, [107107]=32, [107007]=42}
+  local total = 0
+  for id,h in pairs(hosp.allHospital or {}) do
+    local d = tonumber(h.dead) or 0
+    if d > 0 and (tonumber(h.heal) or 0) == 0 then
+      local n = math.min(d, batch[tonumber(id)] or 50)
+      arr[tonumber(id)] = n
+      total = total + n
+    end
+  end
+  if total > 0 then
+    pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
+    emit('hosp', 'curando='..total)
+  end
+  local q2 = qd:GetQueueByType(NewQueueType.Hospital)
+  if q2 and q2.uuid and tonumber(q2.isHelped) == 0 then
+    pcall(SFSNetwork.SendMessage, 'al.call.help', q2.uuid, 1, 3, '1;0')
+    emit('hosp_help', 1)
+  end
+end
+-- 7. cierra popups de recompensa
+local um = UIManager.Instance
+local umt = getmetatable(um).__index
+local names = {'UIPresentGetRewardView','UIGiftPackageRewardGet','UIRewardBox',
+               'UIHalloweenRewardTip','UIFishRewardGet','UICommonReward',
+               'UICommonRewardGet','UIRewardGetAnimation'}
+local closed = 0
+for _,wn in ipairs(names) do
+  local ok,w = pcall(umt.GetWindow, um, wn)
+  if ok and w then pcall(umt.DestroyWindow, um, wn) closed = closed + 1 end
+end
+emit('popup', closed)
+return table.concat(out, ';')
+"""
+
 LUA_MAIL_FETCH = "SFSNetwork.SendMessage(MsgDefines.MailGetMutiV4, 0, 50, '0') return 'lista pedida'"
 
 # Reclama todo el correo: el mailList plano es legacy (vacio). El sistema V4
@@ -385,6 +505,10 @@ class LastZAgent:
 
     def _donate_lua(self):
         return LUA_DONATE_ONE.replace(
+            'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
+
+    def _claims_lua(self):
+        return LUA_WATCH_CLAIMS.replace(
             'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
 
     def donate_all(self):
@@ -692,57 +816,53 @@ return table.concat(out, '\n')
                             self._watch_state_save(state)
                             print('[alert->alliance] %s' % al[3],
                                   flush=True)
-                # --- claims ---
+                # --- claims consolidados: 1 exec -> reporte 'k=v;k=v' ---
                 if tick % claim_every == 0:
-                    r = self.exec(LUA_HELPALL)
-                    if 'por_id=0' not in r or 'helpNum=0' not in r:
-                        print('[watch] help: %s' % r, flush=True)
-                    # delta de moneda alianza tras ayudar (verifica el credito)
-                    if 'helpNum=0' not in r:
-                        p = self.exec(
-                            'return tostring(DataCenter.AllianceShopDataManager'
-                            '.accPoint)')
-                        if p.isdigit():
-                            prev = state.get('acc_point')
-                            state['acc_point'] = int(p)
+                    rep = self.exec(self._claims_lua())
+                    kv = dict(p.split('=', 1) for p in rep.split(';')
+                              if '=' in p)
+                    if kv.get('help', '0') != '0':
+                        print('[watch] help: %s ayudadas' % kv['help'],
+                              flush=True)
+                    acc = kv.get('acc')
+                    if acc and acc.isdigit() and kv.get('helpNum') != '0':
+                        prev = state.get('acc_point')
+                        if prev != int(acc):
+                            state['acc_point'] = int(acc)
                             self._watch_state_save(state)
                             print('[watch] moneda alianza: %s%s' % (
-                                p, (' (+%d)' % (int(p) - prev))
+                                acc, (' (+%d)' % (int(acc) - prev))
                                 if isinstance(prev, int) else ''), flush=True)
-                    # donacion tech: 1 por ciclo — useNum recarga cada ~18min,
-                    # asi se van gastando solas durante el dia
-                    rd = self.exec(self._donate_lua())
-                    if rd.startswith('donada'):
-                        tid = ''
-                        if 'tech=' in rd:
-                            tid = rd.split('tech=')[1].split(' ')[0]
+                    don = kv.get('donate')
+                    if don:
+                        tid = kv.get('tech', '')
                         tname = _tech_names().get(tid)
                         tag = tname or ('id nuevo — dime el nombre'
                                         if tid else '')
-                        print('[watch] %s | %s' % (rd, tag), flush=True)
+                        print('[watch] %s | %s' % (don, tag), flush=True)
                         if tid and tid != state.get('tech_seen'):
                             state['tech_seen'] = tid
                             self._watch_state_save(state)
                             print('[watch] tech marcada: %s%s' % (
                                 tid, ' (%s)' % tname if tname else ''),
                                 flush=True)
-                    r2 = self.exec(LUA_RADAR_CLAIM)
-                    if r2.startswith('reclamando'):
-                        print('[watch] radar: %s' % r2, flush=True)
-                    r3 = self.exec(LUA_MAIL_CLAIM)
-                    if not r3.startswith('pend=0'):
-                        print('[watch] mail: %s' % r3, flush=True)
-                    r4 = self.exec(LUA_GIFT_CHECK)
-                    if not r4.startswith('sin'):
-                        print('[watch] gift: %s' % r4, flush=True)
-                    r6 = self.exec(LUA_HEAL)
-                    if r6.startswith('curando='):
-                        print('[watch] hospital: %s' % r6, flush=True)
-                    # cierra popups de recompensa que puedan haber quedado
-                    time.sleep(2)
-                    r5 = self.exec(LUA_DISMISS_REWARD)
-                    if not r5.startswith('cerradas=0'):
-                        print('[watch] popup: %s' % r5, flush=True)
+                    if kv.get('radar', '0') != '0':
+                        print('[watch] radar: reclamando=%s' % kv['radar'],
+                              flush=True)
+                    if kv.get('mail'):
+                        print('[watch] mail: %s' % kv['mail'], flush=True)
+                    if kv.get('gift', '0') != '0':
+                        print('[watch] gift: reclamados=%s' % kv['gift'],
+                              flush=True)
+                    if kv.get('hosp'):
+                        print('[watch] hospital: %s' % kv['hosp'], flush=True)
+                    if kv.get('hosp_cobra'):
+                        print('[watch] hospital: cola cobrada', flush=True)
+                    if kv.get('hosp_help'):
+                        print('[watch] hospital: ayuda pedida', flush=True)
+                    if kv.get('popup', '0') != '0':
+                        print('[watch] popup: cerradas=%s' % kv['popup'],
+                              flush=True)
         except KeyboardInterrupt:
             print('[watch] detenido', flush=True)
 
