@@ -132,3 +132,27 @@ local ok, err = pcall(SFSNetwork.SendMessage, MsgDefines.<NOMBRE>, <params...>)
   las tablas de params, nunca reparsear.
 - Iterar seguro: `for k,v in pairs(t or {})`.
 - Chequear existencia: `local ok,e = pcall(m.Metodo, m, args)` y reportar e.
+
+## Hospital (VERIFICADO — formato capturado con sniffer de SendMessage)
+
+- `DataCenter.HospitalManager`:
+  `IsHaveInjuredSolider()`, `GetHospitalCount()` (dentro), `GetHospitalMaxCount()`,
+  `allHospital` = {armyId={dead=esperando_cura, heal=en_tratamiento}},
+  `CheckSendFinish()`, `helpNum` (ayudas pendientes del lote)
+- Cola: `DataCenter.QueueDataManager:GetQueueByType(NewQueueType.Hospital)` (type=3)
+  campos: `uuid` (el que usan los mensajes!), `funcUuid` (otro uuid — NO usar),
+  `isHelped` (0/1 ayuda ya pedida), `IsEnd()`, `startTime`, `endTime`
+  (~2h natural para lotes 100/32/42)
+- Flujo real (capturado al pulsar "curar"):
+  ```
+  hospital.cure  {arr={[armyId]=healNum, ...}, gold=0}   <- arr = MAPA id->num, no array
+  al.call.help   uuid, 1, 3, '1;0'                        <- pedir ayuda alianza a la cola
+  queue.ccd.m.new {isGold=0, qUUID=uuid, itemIDs='200241;6'}  <- acelerar con items (opcional)
+  queue.finish   {uuid=uuid}                              <- cobrar cola terminada
+  ```
+- `python -u lastz_agent.py heal` — comando: cobra cola si IsEnd, envia hospital.cure
+  con lotes {107207=100,107107=32,107007=42} por ejercito con heal==0, pide ayuda.
+  Integrado al ciclo del watch. ERROR COMUN: usar funcUuid — los mensajes van con uuid.
+- Fuentes: `lua_all/slg/HospitalManager.luac`, `net/HospitalCureMessage.luac`
+  (OnCreate itera `param` por pairs -> PutUtfString armyId + PutInt healNum +
+  gold/hospitalType/itemIDs), `ui_other_5/UIHospitalView.luac` (DOHospitalCure)
