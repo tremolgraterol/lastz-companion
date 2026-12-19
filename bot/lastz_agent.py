@@ -13,6 +13,7 @@ Uso:
   python -u lastz_agent.py say [room] <txt>  # envia al chat (def alliance)
   python -u lastz_agent.py chatbot [--auto]  # vigila alliance+r4r5, sugiere o responde
   python -u lastz_agent.py news [--msg]      # feed oficial de noticias (codes incl.)
+  python -u lastz_agent.py announce <txt>    # publica en el tablon Anuncio (R4+)
   python -u lastz_agent.py exec "..." # ejecuta Lua arbitrario en el juego
   python -u lastz_agent.py do "..."   # LLM genera+ejecuta Lua (usa game_api.md)
   python -u lastz_agent.py serve      # sesion interactiva (lua por stdin)
@@ -650,6 +651,15 @@ class LastZAgent:
                "return tostring(ok)..' '..tostring(e)") % (self._room_lua(room), _lua_literal(text))
         return self.exec(lua)
 
+    def announce(self, text):
+        """Publica en el tablon Anuncio de la alianza (R4+).
+        Via real del boton 'publicar Anuncio' -> anuncio de texto:
+        AllianceAnnouncementManager:SendUpdateAllianceNotice({type,content})."""
+        lua = ("local m=DataCenter.AllianceAnnouncementManager "
+               "local ok,e=pcall(m.SendUpdateAllianceNotice,m,{type=0,content=%s}) "
+               "return tostring(ok)..' '..tostring(e)") % _lua_literal(text)
+        return self.exec(lua)
+
     def chat_read(self, n=10, room='alliance'):
         lua = ("local rd=ChatInterface.getRoomData(%s) "
                "local out={} "
@@ -841,7 +851,7 @@ return table.concat(out, '\n')
             msg = _news_message(it, _news_fetch(it['id']))
             print('[news] %s' % msg, flush=True)
             if chat == 'auto':
-                r = self.chat_send(msg, 'alliance')
+                r = self.announce(msg)
                 print(' ', r, flush=True)
         if new:
             state['news_seen'] = list(seen)[-60:]
@@ -1558,6 +1568,8 @@ def main():
                 it = items[0]
                 print('--- mensaje que postearia ---')
                 print(_news_message(it, _news_fetch(it['id'])))
+    elif cmd == 'announce':
+        print(agent.announce(' '.join(args[1:])))
     elif cmd == 'watch':
         iv = int(args[1]) if len(args) > 1 and args[1].isdigit() else 45
         chat = 'auto' if '--auto' in args else ('off' if '--nochat' in args else 'suggest')
