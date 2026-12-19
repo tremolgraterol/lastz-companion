@@ -22,7 +22,7 @@ inside the game process: no clicks, no macros, no OCR.
 | | |
 |---|---|
 | **`daily`** | Full daily routine: tech donations, ally help, mail (18 groups), quests, activities, gifts, VIP, battle pass, PVE, base resource collection, radar events |
-| **`watch`** | 24/7 daemon: every 45s new help requests · finished radars · mail · gifts · **hospital batch heal** · closes reward popups. Only acts when there's real work |
+| **`watch`** | 24/7 daemon: every 45s new help requests · finished radars · mail · gifts · **hospital batch heal** · closes reward popups. Queues react **on events** (push-handler hooks, <1s); 60s fallback sweep |
 | **`auto_bot`** | Watches for `Survival.exe` → starts/stops the daemon by itself. With `.vbs` in `shell:startup` you never think about it |
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
@@ -94,12 +94,14 @@ values (CJK names the OCR used to fail come out perfectly).
 
 ### `heal` — hospital auto-heal
 
-Keeps the hospital busy 24/7 in batches, no UI involved:
+Keeps the hospital busy 24/7 in batches, no UI involved. The cycle is
+driven by **event hooks** on the game's push handlers (sub-second reaction
+when a queue finishes or a new one appears), with a 60s fallback sweep:
 
 ```
-queue done?   → queue.finish        (collect healed troops)
+queue ends?   → queue.finish        (collect healed troops)
 heal == 0?    → hospital.cure {arr} (next batch: 100/32/42 per army ≈ 2h queue)
-new queue     → al.call.help        (requests alliance help to speed it)
+new queue     → SendCallHelp        (requests alliance help to speed it)
 ```
 
 The real `hospital.cure` schema was captured by sniffing

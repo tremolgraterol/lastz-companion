@@ -22,7 +22,7 @@ proceso del juego: sin clics, sin macros, sin OCR.
 | | |
 |---|---|
 | **`daily`** | Rutina diaria completa: donaciones tech, ayuda a aliados, correo (18 grupos), quests, actividad, regalos, VIP, pase, PVE, recolección de recursos, radares |
-| **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · **cura heridos del hospital por lotes (~2h)** · cierra popups de recompensa. Solo actúa cuando hay trabajo |
+| **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · **cura heridos del hospital por lotes (~2h)** · cierra popups de recompensa. Colas reaccionan **por eventos** (hooks en push handlers, <1s); barrido de respaldo a 60s |
 | **`auto_bot`** | Detecta `Survival.exe` → arranca/para el daemon solo. Con `.vbs` en `shell:startup` ni lo piensas |
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
@@ -94,12 +94,15 @@ exactos (los nombres CJK que el OCR fallaba salen perfectos).
 
 ### `heal` — curación automática del hospital
 
-Mantiene el hospital trabajando 24/7 por lotes, sin tocar la UI:
+Mantiene el hospital trabajando 24/7 por lotes, sin tocar la UI. El ciclo
+lo disparan **hooks de eventos** en los handlers de push del juego
+(reacción <1s cuando la cola termina o aparece una nueva), con un barrido
+de respaldo cada 60s:
 
 ```
-cola lista?   → queue.finish        (cobra las tropas curadas)
+cola termina? → queue.finish        (cobra las tropas curadas)
 heal == 0?    → hospital.cure {arr} (siguiente lote: 100/32/42 ≈ cola de 2h)
-cola nueva    → al.call.help        (pide ayuda de alianza para acelerarla)
+cola nueva    → SendCallHelp        (pide ayuda de alianza para acelerarla)
 ```
 
 El schema real de `hospital.cure` se capturó con un sniffer de

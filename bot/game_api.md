@@ -241,7 +241,30 @@ tropas), no constante `'1;0'`.
 ⚠️ **Trampa principal:** `uuid` ≠ `funcUuid`. Los mensajes 2-4 van con `uuid`.
 Enviar `funcUuid` falla en silencio.
 
-### 6.4 Comando
+### 6.4 Push de colas — reacción por eventos
+
+Los pushes de cola llegan por `SFSNetwork.HandleMessage` →
+`MsgDefines.<Nombre>.HandleMessage` → método del manager:
+
+| Push | Handler en `QueueDataManager` | Significado |
+|------|-------------------------------|-------------|
+| `push.queue.update` | `QueueFinishHandle` | La cola **terminó** → pendiente de cobro |
+| `push.queue.add` | `UpdateQueueData` | Cola nueva creada (aparece con `isHelped=0`) |
+| `push.queue.del` | `DeleteQueueByUuid` | Cola eliminada (tras cobrar) |
+
+El `watch` instala hooks (`LUA_HOOK_QUEUES`, `_G.__qhook_v1`) que envuelven
+`QueueFinishHandle` y `UpdateQueueData` — tras llamar al original ejecutan
+`__queue_onchange`: cobra toda cola `IsEnd` (`queue.finish`), encola el
+lote de hospital y pide ayuda en colas `isHelped==0` (`SendCallHelp`).
+Cadena completa termina→cobra→cura→pide-ayuda en <1s, sin polling.
+
+⚠️ **Dedup imprescindible** (`_G.__fin_sent`/`__help_sent` por uuid): la
+cola sigue `IsEnd`/`isHelped==0` hasta que el server procesa — sin dedup
+cada push reenviaría el mensaje. Caso no cubierto por hooks: colas ya
+terminadas **antes del login** llegan por respuesta `get.*`, no por push
+— las cubre el barrido de respaldo (`LUA_WATCH_QUEUES`, cada 60s).
+
+### 6.5 Comando
 
 ```bash
 python -u lastz_agent.py heal
@@ -249,9 +272,9 @@ python -u lastz_agent.py heal
 
 Lógica (`LUA_HEAL`): cobra la cola si `IsEnd` → construye `arr` con lotes
 `{107207=100, 107107=32, 107007=42}` por ejército con `heal==0` → envía
-`hospital.cure` → re-lee la cola y envía `al.call.help`. Integrado al ciclo
-del `watch` (~45s). Si la cola corre sin `isHelped`, la pide aunque no haya
-lote nuevo.
+`hospital.cure` → re-lee la cola y envía `al.call.help`. En el `watch` el
+ciclo lo disparan los hooks de push (§6.4); el barrido de 60s queda de
+respaldo. Si la cola corre sin `isHelped`, la pide aunque no haya lote nuevo.
 
 **Fuentes** — `lua_all/slg/HospitalManager.luac`,
 `net/HospitalCureMessage.luac` (`OnCreate` itera `param` por `pairs` →
@@ -405,3 +428,51 @@ end
 Los `print` en cambio solo llegan por el canal dbg mientras hay un agente
 attachado — por eso el buffer en `_G`. Se limpia al reiniciar el juego.
 Así se capturó `hospital.cure` tras ~15 formatos fallidos.
+
+### Sniffer de entrada (`_G.__sniff_in`)
+
+Simétrico al anterior pero sobre el **dispatcher de entrada** — captura los
+nombres de mensajes que empuja el server (para descubrir qué push corresponde
+a un evento):
+
+```lua
+_G.__sniff_in = {buf={}, n=0}
+local orig = SFSNetwork.HandleMessage
+SFSNetwork.HandleMessage = function(...)
+  local e = _G.__sniff_in
+  e.n = e.n + 1
+  e.buf[e.n] = tostring(select(1, ...))   -- arg1 = nombre del mensaje
+  if e.n > 300 then e.n = 0 end           -- circular
+  return orig(...)
+end
+-- leer: exec "return table.concat(_G.__sniff_in.buf,' ')"
+```
+
+Tráfico real observado: `push.al.help.new`, `push.al.help.update.batch`,
+`push.queue.*`, `push.building.info`, `user.res.syn.new.batch`,
+`push.item.add`, `push.achievement.update`, `push.all.notice`…
+
+### Hooks en handlers de push (reacción por eventos)
+
+Para reaccionar a un evento del server sin polling: envolver el método del
+manager que el `*Message.HandleMessage` invoca (nombre visible en strings
+del `.luac` decompilado), llamar al original y actuar después:
+
+```lua
+local qdt = getmetatable(DataCenter.QueueDataManager).__index
+local ofin = qdt.QueueFinishHandle
+qdt.QueueFinishHandle = function(self, ...)
+  local r = ofin(self, ...)        -- el juego actualiza sus datos primero
+  pcall(_G.__queue_onchange)       -- nuestra lógica, siempre pcall
+  return r
+end
+```
+
+Reglas: (1) el hook vive en la tabla de clase → afecta a todas las
+instancias y **persiste en `_G` entre detaches** (el juego lo limpia al
+reiniciar; reinstalar con flag `_G.__hook_vN`); (2) `pcall` siempre — un
+error dentro rompería el handler real del juego; (3) **dedup por uuid** —
+el estado del manager no refleja el efecto del mensaje enviado hasta que
+el server responde, así que sin dedup cada push reenviaría; (4) las
+respuestas `get.*` del login **no** pasan por estos handlers — un estado
+preexistente necesita un barrido de respaldo.
