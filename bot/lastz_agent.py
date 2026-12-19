@@ -612,6 +612,18 @@ return table.concat(out, '\n')
                     r = self.exec(LUA_HELPALL)
                     if 'por_id=0' not in r or 'helpNum=0' not in r:
                         print('[watch] help: %s' % r, flush=True)
+                    # delta de moneda alianza tras ayudar (verifica el credito)
+                    if 'helpNum=0' not in r:
+                        p = self.exec(
+                            'return tostring(DataCenter.AllianceShopDataManager'
+                            '.accPoint)')
+                        if p.isdigit():
+                            prev = state.get('acc_point')
+                            state['acc_point'] = int(p)
+                            self._watch_state_save(state)
+                            print('[watch] moneda alianza: %s%s' % (
+                                p, (' (+%d)' % (int(p) - prev))
+                                if isinstance(prev, int) else ''), flush=True)
                     r2 = self.exec(LUA_RADAR_CLAIM)
                     if r2.startswith('reclamando'):
                         print('[watch] radar: %s' % r2, flush=True)
