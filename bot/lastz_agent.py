@@ -711,7 +711,7 @@ VS_TIPS = {
 # alertas puntuales: dia_semana -> (hora_desde, hora_hasta, mensaje)
 # la ventana evita mensajes tardios (ej. si el reset ya paso)
 VS_ALERTS = {
-    4: (19, 20, "Ojo equipo: coloca escudo ANTES del reset — mañana es Día 6 "
+    4: (21, 22, "Ojo equipo: coloca escudo ANTES del reset — mañana es Día 6 "
                 "Combate (Enemy Buster). Invasión: tropas fuera en rallies o "
                 "minas, nada de poder en ciudad."),
 }
