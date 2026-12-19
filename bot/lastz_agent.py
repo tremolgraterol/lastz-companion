@@ -477,13 +477,20 @@ return table.concat(out, '\n')
 
     def _presence_log(self, uid, name, evento):
         import csv, datetime
-        new = not os.path.exists(self.PRESENCE_LOG)
-        with open(self.PRESENCE_LOG, 'a', newline='', encoding='utf-8-sig') as f:
-            w = csv.writer(f)
-            if new:
-                w.writerow(['ts', 'uid', 'nombre', 'evento'])
-            w.writerow([datetime.datetime.now().isoformat(timespec='seconds'),
-                        uid, name, evento])
+        try:
+            new = not os.path.exists(self.PRESENCE_LOG)
+            with open(self.PRESENCE_LOG, 'a', newline='', encoding='utf-8-sig') as f:
+                w = csv.writer(f)
+                if new:
+                    w.writerow(['ts', 'uid', 'nombre', 'evento'])
+                w.writerow([datetime.datetime.now().isoformat(timespec='seconds'),
+                            uid, name, evento])
+        except PermissionError:
+            # archivo abierto en Excel/editor — no matar el watch por el log
+            if not getattr(self, '_pres_log_warned', False):
+                self._pres_log_warned = True
+                print('[presencia] log bloqueado (abierto en otro programa?)',
+                      flush=True)
 
     _WATCH_STATE = os.path.join(_here, '..', 'ranking',
                                 '.watch_state.json')
@@ -632,7 +639,19 @@ return table.concat(out, '\n')
                     # asi se van gastando solas durante el dia
                     rd = self.exec(LUA_DONATE_ONE)
                     if rd.startswith('donada'):
-                        print('[watch] %s' % rd, flush=True)
+                        tid = ''
+                        if 'tech=' in rd:
+                            tid = rd.split('tech=')[1].split(' ')[0]
+                        tname = _tech_names().get(tid)
+                        tag = tname or ('id nuevo — dime el nombre'
+                                        if tid else '')
+                        print('[watch] %s | %s' % (rd, tag), flush=True)
+                        if tid and tid != state.get('tech_seen'):
+                            state['tech_seen'] = tid
+                            self._watch_state_save(state)
+                            print('[watch] tech marcada: %s%s' % (
+                                tid, ' (%s)' % tname if tname else ''),
+                                flush=True)
                     r2 = self.exec(LUA_RADAR_CLAIM)
                     if r2.startswith('reclamando'):
                         print('[watch] radar: %s' % r2, flush=True)
@@ -783,6 +802,16 @@ def _load_config():
 CFG = _load_config()
 LMS = os.path.expanduser(CFG['lms_path'])
 LMS_MODEL = CFG['llm_model']
+
+TECH_NAMES_FILE = os.path.join(_here, 'tech_names.json')
+
+def _tech_names():
+    """id(str) -> nombre legible de la tech de alianza. Editable sin codigo;
+    si aparece un recommendId nuevo el watch lo reporta para nombrarlo."""
+    try:
+        return json.load(open(TECH_NAMES_FILE, encoding='utf-8'))
+    except Exception:
+        return {}
 
 def _load_game_knowledge():
     """Conocimiento del juego editable sin tocar codigo (game_knowledge.md)."""
