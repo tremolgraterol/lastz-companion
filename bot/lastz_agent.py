@@ -831,6 +831,9 @@ LLM_SYSTEM = (
     "NUNCA te presentes ni digas un nombre (eres un colega mas, punto). "
     "Se te da el chat reciente como contexto: responde coherente con la "
     "conversacion en curso; si la pregunta ya fue respondida por otro, NO_RESPONDER. "
+    "Si preguntan QUE ESTA PASANDO ahora (algo no funciona, no se puede, bug, "
+    "evento en curso), responde solo con lo que el contexto ya explico; si nadie "
+    "lo explico aun, NO_RESPONDER — nunca inventes la causa. "
     "SOLO respondes usando el CONOCIMIENTO DEL JUEGO de abajo — se neutral: "
     "si la respuesta no esta ahi, si el tema no es del juego, o si es "
     "politica/controversia/fuera de contexto, responde exactamente: NO_RESPONDER\n"
@@ -842,13 +845,30 @@ LLM_SYSTEM = (
 )
 
 
-def llm_answer(text, sender, context=None, timeout=40):
+def _detect_lang(text):
+    """Heuristica ligera para el hint de idioma al LLM (la alianza habla
+    es/en/zh/sr/hu). El modelo puede equivocarse con latinos — el hint lo ancla."""
+    if _re.search(r'[一-鿿一-鿿぀-ヿ가-힯]', text):
+        return 'chino/japones/coreano'
+    t = ' %s ' % text.lower()
+    if _re.search(r'[šđčćž]|\b(da li|neko|hvala|nije|sta|sve|mogu|tako)\b', t):
+        return 'serbio/croata'
+    if _re.search(r'[őű]|\b(nem|reggel|tudok|miert|tortent|ejszaka)\b', t):
+        return 'hungaro'
+    if _re.search(r'\b(the|what|how|when|where|who|why|can|can t|anyone|you|are)\b', t):
+        return 'ingles'
+    return 'espanol'
+
+
+def llm_answer(text, sender, context=None, timeout=60):
     """Consulta el LLM local (LM Studio via lms CLI). None si inseguro/error."""
     ctx = ''
     if context:
         lines = ['%s: %s' % (s, t) for s, t in list(context)[-10:]]
         ctx = 'Chat reciente:\n%s\n\n' % '\n'.join(lines)
-    prompt = '%s%s pregunta: %s' % (ctx, sender, text)
+    lang = _detect_lang(text)
+    prompt = ('%s%s pregunta: %s\nRESPONDE EN %s.'
+              % (ctx, sender, text, lang.upper()))
     try:
         p = subprocess.run(
             [LMS, 'chat', LMS_MODEL, '-s', LLM_SYSTEM, '-p', prompt,
@@ -873,6 +893,13 @@ def llm_answer(text, sender, context=None, timeout=40):
     return out
 
 
+# Marcadores de "reporte de problema" (cualquier idioma del chat): si el
+# mensaje dice que algo no funciona/no se puede, el KB fijo no aplica —
+# la respuesta correcta depende del momento, la decide el LLM con contexto.
+_PROBLEM = _re.compile(
+    r"(no funciona|no puedo|not work|doesn.?t work|can.?t |cannot|"
+    r"ne radi|nije|nem |bug|falla|error|roto|broken|blocad)")
+
 def responder(text, sender, context=None):
     """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
     t = text.lower().strip()
@@ -884,8 +911,11 @@ def responder(text, sender, context=None):
                                         'how', 'what', 'who', 'where', 'when', 'anyone'))
     if not is_q:
         return None
+    problema = bool(_PROBLEM.search(t))
+    lang = _detect_lang(text)
     for pat, ans in KB:
-        if _re.search(pat, t):
+        # KB es texto fijo en espanol: solo sirve si la pregunta es en es
+        if _re.search(pat, t) and not problema and lang == 'espanol':
             return ans
     if not CFG.get('llm_enabled', True):
         return None
