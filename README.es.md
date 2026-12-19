@@ -22,7 +22,7 @@ proceso del juego: sin clics, sin macros, sin OCR.
 | | |
 |---|---|
 | **`daily`** | Rutina diaria completa: donaciones tech, ayuda a aliados, correo (18 grupos), quests, actividad, regalos, VIP, pase, PVE, recolección de recursos, radares |
-| **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · cierra popups de recompensa. Solo actúa cuando hay trabajo |
+| **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · **cura heridos del hospital por lotes (~2h)** · cierra popups de recompensa. Solo actúa cuando hay trabajo |
 | **`auto_bot`** | Detecta `Survival.exe` → arranca/para el daemon solo. Con `.vbs` en `shell:startup` ni lo piensas |
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
@@ -52,7 +52,7 @@ python -u auto_bot.py                 # o: arranca el watch al detectar el juego
 python -u lastz_agent.py daily             # rutina diaria completa
 python -u lastz_agent.py watch [--auto|--nochat] [seg]
 python -u lastz_agent.py status            # donaciones / correos / pendientes
-python -u lastz_agent.py donate | helpall | mail | radar | gift
+python -u lastz_agent.py donate | helpall | mail | radar | gift | heal
 python -u lastz_agent.py rank              # exporta las 4 tablas a ranking/historial/
 python -u lastz_agent.py presencia         # informe del observador de conexiones
 python -u lastz_agent.py chat [r4r5] [n]   # leer chat
