@@ -82,5 +82,34 @@ def main():
         print('\n[auto] detenido', flush=True)
 
 
+LOG = os.path.join(os.environ['TEMP'], 'lastz_auto_bot.log')
+
+
+def _log(msg):
+    """Diagnostico a archivo — pythonw no muestra nada cuando falla."""
+    try:
+        with open(LOG, 'a', encoding='utf-8') as f:
+            f.write('%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), msg))
+    except Exception:
+        pass
+
+
+class _Tee:
+    def __init__(self, s):
+        self.s = s
+    def write(self, d):
+        self.s.write(d)
+        _log(d.rstrip())
+        return len(d)
+    def flush(self):
+        self.s.flush()
+
+
 if __name__ == '__main__':
-    main()
+    sys.stdout = sys.stderr = _Tee(sys.stdout)
+    try:
+        main()
+    except Exception:
+        import traceback
+        _log(traceback.format_exc())
+        raise
