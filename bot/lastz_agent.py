@@ -143,6 +143,47 @@ end
 return 'cerradas='..closed
 """
 
+# Hospital: formato real capturado por sniffer al pulsar "curar" en la UI:
+#   hospital.cure {arr={armyId=healNum,...}, gold=0}  (arr = mapa armyId->cantidad)
+#   al.call.help qUUID,1,3,'1;0'  (pide ayuda de alianza a la cola nueva)
+#   queue.ccd.m.new {isGold=0,qUUID,itemIDs='200241;6'}  (acelera con items)
+#   queue.finish {uuid=qUUID}  (cobra la cola terminada)
+# Lotes por defecto replican la seleccion del usuario (~2h de cola).
+HEAL_BATCH = {'107207': 100, '107107': 32, '107007': 42}
+LUA_HEAL = r"""
+local hm = DataCenter.HospitalManager
+if not hm:IsHaveInjuredSolider() then return 'sin heridos' end
+local batch = {['107207']=100, ['107107']=32, ['107007']=42}
+-- cobrar cola terminada primero (si quedo IsEnd sin cobrar)
+local qd = DataCenter.QueueDataManager
+local q = qd:GetQueueByType(NewQueueType.Hospital)
+local cobrada = 0
+if q and q.funcUuid and q.IsEnd and q:IsEnd() then
+  pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.funcUuid})
+  cobrada = 1
+end
+local arr = {}
+local total, espera = 0, 0
+for id,h in pairs(hm.allHospital or {}) do
+  local d = tonumber(h.dead) or 0
+  local cur = tonumber(h.heal) or 0
+  espera = espera + d
+  if d > 0 and cur == 0 then
+    local n = math.min(d, batch[tostring(id)] or 50)
+    arr[tonumber(id)] = n
+    total = total + n
+  end
+end
+if total == 0 then
+  return string.format('cola ocupada o sin espera (espera=%d cobrada=%d)', espera, cobrada)
+end
+local ok,e = pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
+if q and q.funcUuid then
+  pcall(SFSNetwork.SendMessage, 'al.call.help', q.funcUuid, 1, 3, '1;0')
+end
+return string.format('curando=%d espera=%d cobrada=%d sent=%s', total, espera, cobrada, tostring(ok))
+"""
+
 # Reclama recompensas de eventos de radar terminados (state=1=FINISHED).
 # El mensaje construye el SFSArray interno — pasar tabla Lua de uuids.
 LUA_RADAR_CLAIM = r"""
@@ -661,6 +702,9 @@ return table.concat(out, '\n')
                     r4 = self.exec(LUA_GIFT_CHECK)
                     if not r4.startswith('sin'):
                         print('[watch] gift: %s' % r4, flush=True)
+                    r6 = self.exec(LUA_HEAL)
+                    if r6.startswith('curando='):
+                        print('[watch] hospital: %s' % r6, flush=True)
                     # cierra popups de recompensa que puedan haber quedado
                     time.sleep(2)
                     r5 = self.exec(LUA_DISMISS_REWARD)
@@ -1118,6 +1162,8 @@ def main():
         print(agent.exec(LUA_RADAR_CLAIM))
     elif cmd == 'gift':
         print(agent.send('AllianceReceiveAllGift'))
+    elif cmd == 'heal':
+        print(agent.exec(LUA_HEAL))
     elif cmd == 'daily':
         agent.daily()
     elif cmd == 'send':
