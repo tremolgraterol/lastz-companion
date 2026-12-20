@@ -136,16 +136,30 @@ else
   end
 end
 emit('tech', sci.recommendId)
--- 3. radar: reclama terminados
+-- 3. radar: reclama terminados + ayudas (type=19)
 local rm = DataCenter.RadarCenterDataManager
+local etm = DataCenter.DetectEventTemplateManager
 local uuids = {}
+local ayudas = 0
 for k,e in pairs(rm.events or {}) do
-  if e.state == 1 then uuids[#uuids+1] = e.uuid end
+  if e.state == 1 then
+    uuids[#uuids+1] = e.uuid
+  elseif tonumber(e.state) == 0 then
+    -- eventos de ayuda a aliado: la UI envia help.start + help.end con
+    -- el uuid del evento (capturado por sniffer). type=19 = ayuda.
+    local t = etm:GetDetectEventTemplate(tonumber(e.eventId) or 0)
+    if t and tonumber(t.type) == 19 then
+      pcall(SFSNetwork.SendMessage, 'detect.event.help.start', e.uuid)
+      pcall(SFSNetwork.SendMessage, 'detect.event.help.end', e.uuid)
+      ayudas = ayudas + 1
+    end
+  end
 end
 if #uuids > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.BatchDetectEventRewardReceive, uuids)
 end
 emit('radar', #uuids)
+emit('radarhelp', ayudas)
 -- 4. correo: solo si hay no-leidos (gate barato)
 local f = DataCenter.MailFacade
 local gm = f._groupManager
@@ -204,6 +218,14 @@ if tpend > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.DailyQuestGetAllReward)
 end
 emit('tasks', tpend)
+-- 5d. recursos de la base — IsHaveResource es el gate real del juego
+-- (burbujas sobre edificios); UseNewResBatchCollect VERIFICADO.
+local bmr = DataCenter.BuildManager
+local okH, hasRes = pcall(function() return bmr:IsHaveResource() end)
+if okH and hasRes then
+  pcall(function() bmr:UseNewResBatchCollect() end)
+  emit('res', 1)
+end
 -- NOTA: el cierre de popups NO va aqui — los sends son async y el
 -- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
 -- llega despues de este exec. El watch corre LUA_DISMISS_REWARD al
@@ -561,15 +583,26 @@ return string.format('curando=%d espera=%d cobrada=%d help=%d su=%d sent=%s', to
 # El mensaje construye el SFSArray interno — pasar tabla Lua de uuids.
 LUA_RADAR_CLAIM = r"""
 local m = DataCenter.RadarCenterDataManager
+local etm = DataCenter.DetectEventTemplateManager
 local uuids = {}
-local doing = 0
+local doing, ayudas = 0, 0
 for k,e in pairs(m.events or {}) do
   if e.state == 1 then uuids[#uuids+1] = e.uuid
-  elseif e.state == 0 then doing = doing + 1 end
+  elseif e.state == 0 then
+    doing = doing + 1
+    local t = etm:GetDetectEventTemplate(tonumber(e.eventId) or 0)
+    if t and tonumber(t.type) == 19 then
+      pcall(SFSNetwork.SendMessage, 'detect.event.help.start', e.uuid)
+      pcall(SFSNetwork.SendMessage, 'detect.event.help.end', e.uuid)
+      ayudas = ayudas + 1
+    end
+  end
 end
-if #uuids == 0 then return 'sin radares listos (en_curso='..doing..')' end
-local ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.BatchDetectEventRewardReceive, uuids)
-return 'reclamando='..#uuids..' en_curso='..doing..' sent='..tostring(ok)..' '..tostring(err)
+local ok,err = true,''
+if #uuids > 0 then
+  ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.BatchDetectEventRewardReceive, uuids)
+end
+return 'reclamando='..#uuids..' ayudas='..ayudas..' en_curso='..doing..' sent='..tostring(ok)..' '..tostring(err)
 """
 
 
@@ -1162,6 +1195,12 @@ return table.concat(out, '\n')
                     if kv.get('fxskill', '0') != '0':
                         print('[watch] hero-fx: usados=%s (fuel/recursos)'
                               % kv['fxskill'], flush=True)
+                    if kv.get('res', '0') != '0':
+                        print('[watch] recursos base: recolectados',
+                              flush=True)
+                    if kv.get('radarhelp', '0') != '0':
+                        print('[watch] radar: ayudas enviadas=%s'
+                              % kv['radarhelp'], flush=True)
                     if kv.get('tasks', '0') != '0':
                         print('[watch] tareas: reclamadas=%s' % kv['tasks'],
                               flush=True)
