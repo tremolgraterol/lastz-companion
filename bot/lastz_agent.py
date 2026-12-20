@@ -29,7 +29,7 @@ AGENT_JS = os.path.join(_here, 'agent', 'agent.js')
 if not os.path.exists(AGENT_JS):  # fallback al workspace de desarrollo
     AGENT_JS = os.path.join(_here, '..', '..', 'il2cpp_tools', 'agent.js')
 GAME_PROC = 'Survival.exe'
-CMD_FILE = os.path.join(os.environ['TEMP'], 'lastz_bot_cmd_v9.lua')
+CMD_FILE = os.path.join(os.environ['TEMP'], 'lastz_bot_cmd_v10.lua')
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 

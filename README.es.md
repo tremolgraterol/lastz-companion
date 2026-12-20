@@ -182,7 +182,7 @@ El schema real de `hospital.cure` se capturó con un sniffer de
 
 ```
 Python (lastz_agent.py)
-   │  escribe %TEMP%\lastz_bot_cmd_v9.lua  (comando + nonce)
+   │  escribe %TEMP%\lastz_bot_cmd_v10.lua  (comando + nonce)
    ▼
 Listener Lua en UpdateBeat  (main thread, cada ~0.5s)
    │  File.Exists/ReadAllText/Delete → load() → ejecuta

@@ -181,7 +181,7 @@ queue. Details + pitfalls in [`bot/game_api.md`](bot/game_api.md) §6.
 
 ```
 Python (lastz_agent.py)
-   │  writes %TEMP%\lastz_bot_cmd_v9.lua  (command + nonce)
+   │  writes %TEMP%\lastz_bot_cmd_v10.lua  (command + nonce)
    ▼
 Lua listener on UpdateBeat  (main thread, every ~0.5s)
    │  File.Exists/ReadAllText/Delete → load() → executes
