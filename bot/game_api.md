@@ -103,9 +103,14 @@ Ids: `2xx` = tab Lucha · `1xx`/`3xx` = otros tabs.
 
 | Mensaje | Estado | Nota |
 |---------|--------|------|
-| `AllianceRenderHelp` + `helpId` | ✅ | Flujo real del botón — vacía `otherHelpInfoList` |
-| `getmetatable(m).__index.OnHelpAll(m)` | ✅ | Handler real del botón "ayudar a todos" |
-| `AlHelpAll` | ❌ | Auto-help premium — sin efecto sin tarjeta mensual |
+| `AllianceRenderHelp` + `helpId` | ✅ | Ayuda una solicitud por `helpId` |
+| `al.help.all` + `ts_ms` | ✅ | **Wire real de la "manito"** (sniffer): un mensaje ayuda a TODOS — `ts` = epoch ms como watermark |
+| `getmetatable(m).__index.OnHelpAll(m)` | ✅ | Handler local del botón "ayudar a todos" |
+| `UpdateHelpInfoList` (push) | — | Actualiza `otherHelpInfoList`; el watch la envuelve (`__hhook_v2`) para ayudar en <1s |
+| `AlHelpAll` (`MsgDefines`) | ❌ | Auto-help premium — sin efecto sin tarjeta mensual |
+
+Nota: `al.help.all` (literal, con `ts_ms`) es lo que emite el botón manual —
+distinto del `AlHelpAll` de `MsgDefines` (auto-help de la tarjeta mensual).
 
 ### 3.3 `AllianceGiftDataManager` — regalos
 

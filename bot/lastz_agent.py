@@ -107,6 +107,9 @@ local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
 local hm = DataCenter.AllianceHelpDataManager
 local hmt = getmetatable(hm).__index
 pcall(hmt.OnHelpAll, hm)
+-- wire real del boton 'manito' (capturado por sniffer): un solo mensaje
+-- ayuda a TODOS los pendientes con timestamp como watermark
+pcall(SFSNetwork.SendMessage, 'al.help.all', os.time() * 1000)
 local ids = {}
 for k,e in pairs(hm.otherHelpInfoList or {}) do
   local hid = e.helpId
@@ -663,7 +666,6 @@ if not _G.__hhook_v2 then
       pcall(function()
         local hm = DataCenter.AllianceHelpDataManager
         local ht = getmetatable(hm).__index
-        pcall(ht.OnHelpAll, hm)
         local n = 0
         for k,e in pairs(hm.otherHelpInfoList or {}) do
           local hid = e.helpId
@@ -673,7 +675,11 @@ if not _G.__hhook_v2 then
             n = n + 1
           end
         end
-        if n > 0 then print('[EVH] ayudas instantaneas='..n) end
+        if n > 0 then
+          pcall(ht.OnHelpAll, hm)
+          pcall(SFSNetwork.SendMessage, 'al.help.all', os.time() * 1000)
+          print('[EVH] ayudas instantaneas='..n)
+        end
       end)
       return r
     end
