@@ -3,6 +3,7 @@ __pycache__/
 captures/
 ranking/historial/
 *.png
+!img/*.png
 nul
 
 # datos privados de alianza (no publicar)
