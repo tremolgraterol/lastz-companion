@@ -20,7 +20,11 @@ of its publisher; no game assets are used here.</sub>
 ![LLM](https://img.shields.io/badge/LLM-local%20(LM%20Studio)-6B4FBB)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-🇪🇸 [Versión en español](README.es.md)
+🌐 **English** · [Español](README.es.md) · [Português](README.pt.md) ·
+[Tiếng Việt](README.vi.md) · [Türkçe](README.tr.md) ·
+[Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) ·
+[Français](README.fr.md) · [Русский](README.ru.md) ·
+[한국어](README.ko.md) · [](README.ja.md) · [](README.zh-CN.md)
 
 ---
 
