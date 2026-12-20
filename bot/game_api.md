@@ -354,6 +354,32 @@ Todos ✅ envían como `SFSNetwork.SendMessage(MsgDefines.X)` sin params:
 - `ItemManager`, `ArenaManager`, `HeroBountyDataManager`
   (`StartHeroBountyTask`), `MonthCardNewManager`
 
+### 9.1 Combustible / skills de efecto de héroe — `HeroEffectSkillManager` ✅
+
+Capturado con sniffer al pulsar la burbuja sobre el edificio:
+`use.hero.effect.skill <effectId> <num>` (p. ej. `30301 100.0` = fuel).
+
+| Campo de `dataDict[effectId]` | Significado |
+|------------------------------|-------------|
+| `heroId`, `skillId` | Héroe dueño y su skill |
+| `num` | Cantidad reclamable — **num>0 = hay claim pendiente** |
+| `rest` (`GetRestNum`) | Usos que quedan |
+| `time` | Timestamp del último uso |
+| `costNum` | `INT_MAX` siempre (sin coste real) |
+
+```lua
+local m = DataCenter.HeroEffectSkillManager
+for id, d in pairs(m.dataDict) do
+  if m:CanUse(id) and (tonumber(d.num) or 0) > 0 then
+    pcall(function() m:Use(id) end)   -- chequea almacén + envía solo
+  end
+end
+```
+
+⚠️ `num=0` con `CanUse=true` = buff ya activo — `m:Use` envía pero el
+server lo ignora (rest no baja). Filtrar por `num>0` o el watch spamea
+sends vacíos cada tick.
+
 ---
 
 ## 10. UIManager

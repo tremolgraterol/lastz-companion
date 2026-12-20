@@ -172,6 +172,18 @@ if gn > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
 end
 emit('gift', gn)
+-- 5b. skills de efecto de heroe (combustible/energia/recursos) — la burbuja
+--     del edificio envia use.hero.effect.skill; m:Use() arma los args solo.
+--     num>0 = cantidad reclamable; num=0 = buff ya activo (server lo ignora)
+local hes = DataCenter.HeroEffectSkillManager
+local fx = 0
+for id, d in pairs(hes.dataDict or {}) do
+  if hes:CanUse(id) and (tonumber(d.num) or 0) > 0 then
+    pcall(function() hes:Use(id) end)
+    fx = fx + 1
+  end
+end
+emit('fxskill', fx)
 -- NOTA: el cierre de popups NO va aqui — los sends son async y el
 -- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
 -- llega despues de este exec. El watch corre LUA_DISMISS_REWARD al
@@ -1035,6 +1047,9 @@ return table.concat(out, '\n')
                     if kv.get('gift', '0') != '0':
                         print('[watch] gift: reclamados=%s' % kv['gift'],
                               flush=True)
+                    if kv.get('fxskill', '0') != '0':
+                        print('[watch] hero-fx: usados=%s (fuel/recursos)'
+                              % kv['fxskill'], flush=True)
                 # --- cerrar popups de recompensa: cada tick ---
                 # Los sends de claims/colas son ASYNC: el modal
                 # (UICommonRewardPopUp) lo abre la respuesta del server
@@ -1077,11 +1092,16 @@ return table.concat(out, '\n')
         print(' ', self.send('PveTaskRewardGetAll'), flush=True)
         print('== 7/9 radares (claim terminados) ==', flush=True)
         print(' ', self.exec(LUA_RADAR_CLAIM), flush=True)
-        print('== 8/9 recoleccion de recursos ==', flush=True)
+        print('== 8/9 recoleccion de recursos + combustible ==', flush=True)
         print(' ', self.exec(
             "local m=DataCenter.BuildManager "
             "local ok,e=pcall(function() return m:UseNewResBatchCollect() end) "
-            "return 'collect='..tostring(ok)..' '..tostring(e)"), flush=True)
+            "local hes=DataCenter.HeroEffectSkillManager local fx=0 "
+            "for id,d in pairs(hes.dataDict or {}) do "
+            "if hes:CanUse(id) and (tonumber(d.num) or 0)>0 then "
+            "pcall(function() hes:Use(id) end) fx=fx+1 end end "
+            "return 'collect='..tostring(ok)..' '..tostring(e)..' hero-fx='..fx"),
+            flush=True)
         print('== 9/9 cerrar popups + estado final ==', flush=True)
         time.sleep(2)   # el modal lo abre la respuesta async del server
         print(' ', self.exec(LUA_DISMISS_REWARD), flush=True)
