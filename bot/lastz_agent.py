@@ -234,10 +234,11 @@ if tpend > 0 then
 end
 emit('tasks', tpend)
 -- 5d. recursos de la base — IsHaveResource es el gate real del juego
--- (burbujas sobre edificios); UseNewResBatchCollect VERIFICADO.
+-- (burbujas sobre edificios); UseNewResBatchCollect VERIFICADO. Cadencia
+-- horaria: las burbujas se llenan por produccion, no tiene sentido antes.
 local bmr = DataCenter.BuildManager
 local okH, hasRes = pcall(function() return bmr:IsHaveResource() end)
-if okH and hasRes then
+if okH and hasRes and RES_GATE_PLACEHOLDER then
   pcall(function() bmr:UseNewResBatchCollect() end)
   emit('res', 1)
 end
@@ -853,11 +854,15 @@ class LastZAgent:
             'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
 
     def _claims_lua(self):
+        res_ok = (time.time() - getattr(self, '_res_last', 0)
+                  >= CFG.get('res_collect_secs', 3600))
         return (LUA_WATCH_CLAIMS
                 .replace('GOLD_CAP_PLACEHOLDER',
                          str(int(CFG.get('donate_gold_cap', 0))))
                 .replace('RADAR_SAVE_PLACEHOLDER',
-                         'true' if self._radar_save_day() else 'false'))
+                         'true' if self._radar_save_day() else 'false')
+                .replace('RES_GATE_PLACEHOLDER',
+                         'true' if res_ok else 'false'))
 
     def _game_now(self):
         """Hora DEL JUEGO (hora Apocalipsis ~UTC) — NO la hora local.
@@ -1348,6 +1353,7 @@ return table.concat(out, '\n')
                         print('[watch] hero-fx: usados=%s (fuel/recursos)'
                               % kv['fxskill'], flush=True)
                     if kv.get('res', '0') != '0':
+                        self._res_last = time.time()
                         print('[watch] recursos base: recolectados',
                               flush=True)
                     if kv.get('radarhelp', '0') != '0':
