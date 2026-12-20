@@ -23,6 +23,7 @@ DEFAULTS = {
     'chat_rooms': ['alliance', 'r4r5'],
     'donate_gold_cap': 500,
     'lang': 'auto',
+    'heal_speedup': True,
 }
 LANGS = ['auto', 'es', 'en', 'pt', 'vi', 'tr', 'ru', 'de', 'fr', 'id']
 MODE_LABELS = {
@@ -52,6 +53,7 @@ class App(tk.Tk):
         self.var_model = tk.StringVar(value=cfg['llm_model'])
         self.var_llm = tk.BooleanVar(value=cfg['llm_enabled'])
         self.var_vs = tk.BooleanVar(value=cfg['vs_briefing'])
+        self.var_healsu = tk.BooleanVar(value=cfg.get('heal_speedup', True))
         self.var_cool = tk.IntVar(value=cfg['auto_cooldown_sec'])
         self.var_goldcap = tk.IntVar(value=cfg['donate_gold_cap'])
         self.var_rooms = tk.StringVar(value=', '.join(cfg['chat_rooms']))
@@ -99,6 +101,8 @@ class App(tk.Tk):
                         variable=self.var_llm).grid(row=7, column=0, columnspan=3, sticky='w')
         ttk.Checkbutton(f, text='Briefing diario del VS en el chat',
                         variable=self.var_vs).grid(row=8, column=0, columnspan=3, sticky='w')
+        ttk.Checkbutton(f, text='Acelerar curas del hospital con speedups',
+                        variable=self.var_healsu).grid(row=9, column=0, columnspan=3, sticky='w')
 
         btns = ttk.Frame(self)
         btns.pack(fill='x', **pad)
@@ -145,6 +149,7 @@ class App(tk.Tk):
             'chat_rooms': [r.strip() for r in self.var_rooms.get().split(',') if r.strip()],
             'donate_gold_cap': int(self.var_goldcap.get()),
             'lang': self.var_lang.get(),
+            'heal_speedup': bool(self.var_healsu.get()),
         }
 
     def _save(self):

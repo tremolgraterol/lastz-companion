@@ -223,7 +223,7 @@ silenciosamente por el server antes de capturar el real.
 |---|---------|--------|--------|
 | 1 | `hospital.cure` | `{arr={[armyId]=healNum,...}, gold=0}` | Encola lote — `arr` es **mapa id→num**, no array de objetos |
 | 2 | `al.call.help` | `q.uuid, 1, q.type, q.itemId` | Pide ayuda de alianza para la cola |
-| 3 | `queue.ccd.m.new` | `{isGold=0, qUUID=q.uuid, itemIDs='200241;6'}` | Acelera cola con items — opcional, el bot no lo usa |
+| 3 | `queue.ccd.m.new` | `{isGold=0, qUUID=q.uuid, itemIDs='200241;6'}` | Acelera cola con items — ✅ usado por el bot |
 | 4 | `queue.finish` | `{uuid=q.uuid}` | Cobra la cola terminada |
 
 **Mejor vía para pedir ayuda** (botón "manos estrechadas") ✅ —
@@ -275,6 +275,31 @@ Lógica (`LUA_HEAL`): cobra la cola si `IsEnd` → construye `arr` con lotes
 `hospital.cure` → re-lee la cola y envía `al.call.help`. En el `watch` el
 ciclo lo disparan los hooks de push (§6.4); el barrido de 60s queda de
 respaldo. Si la cola corre sin `isHelped`, la pide aunque no haya lote nuevo.
+
+### 6.6 Speedups de cola — `queue.ccd.m.new` ✅ (sniffer)
+
+La UI envía `{isGold=0, qUUID=<uuid>, itemIDs='<id>;<n>'}` — un par id;n
+por send. El bot lo aplica en curas (`_G.__su_apply`, `LUA_SU_FN`):
+inventario en `ItemData.ItemInfos` (campo `count`), tiempo por item en
+`ItemTemplateManager:GetItemTemplate(id).para1` (`'5;m'`, `'8;h'`, `'1;d'`)
+y **categoría en `type2`**.
+
+| type2 | familia | denominaciones |
+|-------|---------|----------------|
+| 1 | 200200-207 | 1m→5d |
+| 3 | 200230-235 | 1m→8h |
+| 4 | 200240-246 | 1m→8h — **curas** (verificado en vivo) |
+| 6 | 200220-227 | 1m→5d |
+| 7 | 200210-217 | 1m→5d |
+
+⚠️ **El server RECHAZA en silencio un type2 que no aplica** a la cola
+(probado: type2=3 sobre cola hospital = send ok, cero efecto, item
+intacto). Solo usar el type2 capturado por sniffer para cada tipo de cola.
+
+Algoritmo greedy: grandes→chicos, `floor(rest/sec)`, resto <90s no gasta
+salvo que el item menor cierre la cola. Dedup `_G.__su_sent` por uuid.
+Gate: `heal_speedup` en config.json (default true). Verificado: item
+real consumido, `endTime` de la cola bajó ~10min.
 
 **Fuentes** — `lua_all/slg/HospitalManager.luac`,
 `net/HospitalCureMessage.luac` (`OnCreate` itera `param` por `pairs` →

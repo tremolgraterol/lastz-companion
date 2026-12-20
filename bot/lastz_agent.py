@@ -211,18 +211,68 @@ emit('tasks', tpend)
 return table.concat(out, ';')
 """
 
+# Speedups de cola — formato capturado por sniffer al pulsar "acelerar":
+#   queue.ccd.m.new {isGold=0, qUUID=<uuid>, itemIDs='<id>;<n>'}
+# El server RECHAZA en silencio items de type2 incorrecto (probado:
+# type2=3 sobre cola de hospital = sin efecto, item intacto). El type2
+# del template marca la categoria: curas=4 (familia 200240-246).
+# Greedy grande->chico cubriendo el tiempo restante; <90s no se gasta.
+LUA_SU_FN = r"""
+_G.__su_apply = function(q, t2)
+  local tm = DataCenter.ItemTemplateManager
+  local inv = {}
+  for k,v in pairs(DataCenter.ItemData.ItemInfos or {}) do
+    if type(v)=='table' and v.itemId then
+      local t = tm:GetItemTemplate(tonumber(v.itemId) or 0)
+      if t and tonumber(t.type2) == t2 then
+        local n = tonumber(v.count) or 0
+        local val,u = tostring(t.para1 or ''):match('(%d+);(%a)')
+        local sec = (tonumber(val) or 0) * ({s=1,m=60,h=3600,d=86400})[u or 's']
+        if n > 0 and sec > 0 then
+          inv[#inv+1] = {id=tonumber(v.itemId), n=n, sec=sec}
+        end
+      end
+    end
+  end
+  table.sort(inv, function(a,b) return a.sec > b.sec end)
+  local rem = (tonumber(q.endTime) or 0) - math.floor(os.time()*1000)
+  local used = 0
+  for _,it in ipairs(inv) do
+    if rem <= 90000 then break end
+    local n = math.min(it.n, math.floor(rem/1000/it.sec))
+    if n > 0 then
+      pcall(SFSNetwork.SendMessage, 'queue.ccd.m.new',
+            {isGold=0, qUUID=q.uuid, itemIDs=tostring(it.id)..';'..n})
+      rem = rem - n*it.sec*1000
+      used = used + n
+    end
+  end
+  -- si queda un resto chico que el item menor cubre, cerrar la cola
+  if rem > 0 and rem <= 90000 then
+    local sm = inv[#inv]
+    if sm and rem <= sm.sec*1000 and sm.n > 0 then
+      pcall(SFSNetwork.SendMessage, 'queue.ccd.m.new',
+            {isGold=0, qUUID=q.uuid, itemIDs=tostring(sm.id)..';1'})
+      used = used + 1
+    end
+  end
+  return used
+end
+_G.__su_sent = _G.__su_sent or {}
+"""
+
 # Barrido de colas — RED DE SEGURIDAD cada 4 ticks (~60s); el camino normal
 # lo cubren los hooks de push (LUA_HOOK_QUEUES, reaccion ~0s). Esto cubre:
 # colas ya terminadas ANTES del login (no emiten push), y ayudas cuyo
 # SendCallHelp el server rechazo (uuid ya marcado en __help_sent).
-LUA_WATCH_QUEUES = r"""
+LUA_WATCH_QUEUES = LUA_SU_FN + r"""
 local out = {}
 local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
 local qd = DataCenter.QueueDataManager
 local hlp = DataCenter.AllianceHelpDataManager
 local hlpt = getmetatable(hlp).__index
 local okQ, allQ = pcall(function() return qd:GetAllQueue() end)
-local cobradas, pedidas, hosp_fin = 0, 0, false
+local cobradas, pedidas, hosp_fin, spdup = 0, 0, false, 0
 if okQ and allQ then
   for _,q in pairs(allQ) do
     local real = q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0
@@ -232,15 +282,24 @@ if okQ and allQ then
         pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
         cobradas = cobradas + 1
         if tonumber(q.type) == 3 then hosp_fin = true end
-      elseif tonumber(q.state) == 2 and tonumber(q.isHelped) == 0 then
-        pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
-        pedidas = pedidas + 1
+      elseif tonumber(q.state) == 2 then
+        if tonumber(q.isHelped) == 0 then
+          pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+          pedidas = pedidas + 1
+        end
+        -- speedups en cola de curas (type2=4) — dedup por uuid
+        if tonumber(q.type) == 3 and HEAL_SU_PLACEHOLDER
+           and not _G.__su_sent[tostring(q.uuid)] then
+          _G.__su_sent[tostring(q.uuid)] = true
+          spdup = spdup + _G.__su_apply(q, 4)
+        end
       end
     end
   end
 end
 emit('fin', cobradas)
 emit('help', pedidas)
+emit('spdup', spdup)
 -- hospital: encola lote si hay heridos y ningun army curando.
 -- Si acabamos de cobrar la cola (hosp_fin) 'heal' aun trae los valores
 -- del lote cobrado — el server los resetea async; se cura igual.
@@ -271,7 +330,7 @@ return table.concat(out, ';')
 # procesa — sin dedup reenviariamos el mismo mensaje en cada push.
 # Idempotente: siempre refresca __queue_onchange (los wrappers la buscan
 # en _G en cada llamada); envuelve los metodos solo la primera vez.
-LUA_HOOK_QUEUES = r"""
+LUA_HOOK_QUEUES = LUA_SU_FN + r"""
 local qdt = getmetatable(DataCenter.QueueDataManager).__index
 _G.__fin_sent = _G.__fin_sent or {}
 _G.__help_sent = _G.__help_sent or {}
@@ -295,11 +354,20 @@ _G.__queue_onchange = function()
             if tonumber(q.type) == 3 then hosp_fin = true end
             print('[EVQ] cola '..tostring(q.type)..' fin -> queue.finish')
           end
-        elseif tonumber(q.state) == 2 and tonumber(q.isHelped) == 0
-               and not _G.__help_sent[uk] then
-          _G.__help_sent[uk] = true
-          pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
-          print('[EVQ] ayuda pedida cola '..tostring(q.type))
+        elseif tonumber(q.state) == 2 then
+          if tonumber(q.isHelped) == 0 and not _G.__help_sent[uk] then
+            _G.__help_sent[uk] = true
+            pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+            print('[EVQ] ayuda pedida cola '..tostring(q.type))
+          end
+          if tonumber(q.type) == 3 and HEAL_SU_PLACEHOLDER
+             and not _G.__su_sent[uk] then
+            _G.__su_sent[uk] = true
+            local nsu = _G.__su_apply(q, 4)
+            if nsu > 0 then
+              print('[EVQ] speedups cura: '..nsu..' items')
+            end
+          end
         end
       end
     end
@@ -430,7 +498,7 @@ return 'cerradas='..tostring(#closed)..(#closed > 0
 #   queue.finish {uuid=qUUID}  (cobra la cola terminada)
 # Lotes por defecto replican la seleccion del usuario (~2h de cola).
 HEAL_BATCH = {'107207': 100, '107107': 32, '107007': 42}
-LUA_HEAL = r"""
+LUA_HEAL = LUA_SU_FN + r"""
 local hm = DataCenter.HospitalManager
 if not hm:IsHaveInjuredSolider() then return 'sin heridos' end
 local batch = {['107207']=100, ['107107']=32, ['107007']=42}
@@ -464,17 +532,29 @@ if total == 0 then
     pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
     help = ' help_pedida'
   end
-  return string.format('cola ocupada o sin espera (espera=%d cobrada=%d)%s', espera, cobrada, help)
+  local su0 = 0
+  if q and q.uuid and tonumber(q.state) == 2 and HEAL_SU_PLACEHOLDER
+     and not (q.IsEnd and q:IsEnd())
+     and not _G.__su_sent[tostring(q.uuid)] then
+    _G.__su_sent[tostring(q.uuid)] = true
+    su0 = _G.__su_apply(q, 4)
+  end
+  return string.format('cola ocupada o sin espera (espera=%d cobrada=%d su=%d)%s', espera, cobrada, su0, help)
 end
 local ok,e = pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
 -- re-leer la cola: el cure pudo crear/renovar uuid
 local q2 = qd:GetQueueByType(NewQueueType.Hospital)
-local helped = 0
+local helped, su = 0, 0
 if q2 and q2.uuid then
   pcall(hlpt.SendCallHelp, hlp, q2.uuid, 1, q2.itemId)
   helped = 1
+  if tonumber(q2.state) == 2 and HEAL_SU_PLACEHOLDER
+     and not (q2.IsEnd and q2:IsEnd()) then
+    su = _G.__su_apply(q2, 4)
+    _G.__su_sent[tostring(q2.uuid)] = true
+  end
 end
-return string.format('curando=%d espera=%d cobrada=%d help=%d sent=%s', total, espera, cobrada, helped, tostring(ok))
+return string.format('curando=%d espera=%d cobrada=%d help=%d su=%d sent=%s', total, espera, cobrada, helped, su, tostring(ok))
 """
 
 # Reclama recompensas de eventos de radar terminados (state=1=FINISHED).
@@ -654,6 +734,11 @@ class LastZAgent:
     def _claims_lua(self):
         return LUA_WATCH_CLAIMS.replace(
             'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
+
+    def _su_lua(self, code):
+        return code.replace(
+            'HEAL_SU_PLACEHOLDER',
+            'true' if CFG.get('heal_speedup', True) else 'false')
 
     def _request_help_list(self):
         """otherHelpInfoList NO se auto-puebla — el server solo manda la
@@ -922,7 +1007,7 @@ return table.concat(out, '\n')
             lasts[room] = int(r) if r.isdigit() else 0
         print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
-        print('[watch] hooks colas: %s' % self.exec(LUA_HOOK_QUEUES),
+        print('[watch] hooks colas: %s' % self.exec(self._su_lua(LUA_HOOK_QUEUES)),
               flush=True)
         claim_every = max(1, int(round(interval / chat_interval)))
         # estado persistido: un reinicio no repite briefing/alertas del dia
@@ -1023,7 +1108,7 @@ return table.concat(out, '\n')
                 # colas ya terminadas al relogin (no emiten push) y
                 # reintentos de ayuda que el dedup marco pero el server rechazo.
                 if tick % 4 == 0:
-                    qrep = self.exec(LUA_WATCH_QUEUES)
+                    qrep = self.exec(self._su_lua(LUA_WATCH_QUEUES))
                     qkv = dict(p.split('=', 1) for p in qrep.split(';')
                                if '=' in p)
                     if qkv.get('fin', '0') != '0':
@@ -1193,6 +1278,11 @@ import subprocess
 import collections, csv, datetime, json
 import urllib.request, urllib.parse
 
+# lms.exe es app de consola: bajo pythonw (sin consola) cada subprocess.run
+# abre una ventana nueva que parpadea. CREATE_NO_WINDOW lo evita en Windows.
+_NO_WIN = ({'creationflags': subprocess.CREATE_NO_WINDOW}
+           if hasattr(subprocess, 'CREATE_NO_WINDOW') else {})
+
 VS_TIPS = {
  'es': {
     0: "VS Día 1 (Vehículo): abre cofres de componentes y chips hoy, usa llaves doradas y reclama el radar que guardaste ayer.",
@@ -1322,7 +1412,7 @@ def _load_config():
         'llm_model': 'qwen/qwen3.5-9b', 'chat_mode': 'suggest',
         'vs_briefing': True, 'auto_cooldown_sec': 120,
         'chat_rooms': ['alliance', 'r4r5'], 'lang': 'auto',
-        'donate_gold_cap': 500,
+        'donate_gold_cap': 500, 'heal_speedup': True,
     }
     try:
         p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -1468,7 +1558,7 @@ def llm_answer(text, sender, context=None, timeout=60):
             [LMS, 'chat', LMS_MODEL, '-s', system, '-p', prompt,
              '--reasoning', 'off', '-y'],
             capture_output=True, text=True, timeout=timeout,
-            encoding='utf-8', errors='replace')
+            encoding='utf-8', errors='replace', **_NO_WIN)
         out = (p.stdout or '').strip()
     except Exception:
         return None
@@ -1661,7 +1751,7 @@ def llm_do(agent, instruction, timeout=60):
             [LMS, 'chat', LMS_MODEL, '-s', DO_SYSTEM + api, '-p', prompt,
              '--reasoning', 'off', '-y'],
             capture_output=True, text=True, timeout=timeout,
-            encoding='utf-8', errors='replace')
+            encoding='utf-8', errors='replace', **_NO_WIN)
         out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', p.stdout or '').strip()
         out = _re.sub(r'^```(?:lua)?\s*', '', out)
         out = _re.sub(r'\s*```$', '', out).strip()
@@ -1727,7 +1817,7 @@ def main():
         time.sleep(2)
         print(agent.send('AllianceReceiveAllGift'))
     elif cmd == 'heal':
-        print(agent.exec(LUA_HEAL))
+        print(agent.exec(agent._su_lua(LUA_HEAL)))
     elif cmd == 'daily':
         agent.daily()
     elif cmd == 'send':
