@@ -1444,12 +1444,20 @@ return table.concat(out, '\n')
                         if sender != me:
                             print('[%s] %s: %s' % (room, sender, text), flush=True)
                         history[room].append((sender, text))
-                        if sender == me or chat == 'off':
+                        # '!bot <pregunta>' desde la propia cuenta = prueba:
+                        # el bot normalmente ignora sender==me; este prefijo
+                        # fuerza respuesta (sin cooldown) sin riesgo de loop —
+                        # sus respuestas nunca empiezan con '!bot'.
+                        test_cmd = (sender == me and
+                                    text.lower().startswith('!bot'))
+                        if (sender == me and not test_cmd) or chat == 'off':
                             continue
-                        ans = responder(text, sender, context=history[room])
+                        q = text[4:].strip() if test_cmd else text
+                        ans = responder(q, sender, context=history[room])
                         if ans:
                             if chat == 'auto':
-                                if time.time() - last_sent.get(room, 0) < AUTO_COOLDOWN:
+                                if not test_cmd and \
+                                        time.time() - last_sent.get(room, 0) < AUTO_COOLDOWN:
                                     print('[auto-cooldown@%s] %s (no enviado)'
                                           % (room, ans), flush=True)
                                     continue
