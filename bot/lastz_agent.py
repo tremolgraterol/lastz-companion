@@ -982,7 +982,7 @@ return table.concat(out, '\n')
                 # --- briefing VS diario (una vez al dia, desde las 8h) ---
                 if chat == 'auto' and CFG.get('vs_briefing', True):
                     now = datetime.datetime.now()
-                    lang = CFG.get('lang', 'es')
+                    lang = _bot_lang()
                     if str(now.date()) != last_vs_date and now.hour >= 8:
                         tip = VS_TIPS.get(lang, VS_TIPS['en']).get(
                             now.weekday())
@@ -1311,7 +1311,7 @@ def _load_config():
         'llm_enabled': True, 'lms_path': r'~\.lmstudio\bin\lms.exe',
         'llm_model': 'qwen/qwen3.5-9b', 'chat_mode': 'suggest',
         'vs_briefing': True, 'auto_cooldown_sec': 120,
-        'chat_rooms': ['alliance', 'r4r5'], 'lang': 'es',
+        'chat_rooms': ['alliance', 'r4r5'], 'lang': 'auto',
         'donate_gold_cap': 500,
     }
     try:
@@ -1325,6 +1325,23 @@ def _load_config():
 
 
 CFG = _load_config()
+
+
+def _bot_lang():
+    """Idioma de los textos fijos (briefings/alertas/noticias).
+    'auto' = idioma de Windows (UI); o un codigo de VS_TIPS."""
+    l = CFG.get('lang', 'auto')
+    if l in VS_TIPS:
+        return l
+    try:
+        import ctypes
+        lid = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
+        loc = {0x09: 'en', 0x0a: 'es', 0x16: 'pt', 0x2a: 'vi',
+               0x1f: 'tr', 0x19: 'ru', 0x07: 'de', 0x0c: 'fr',
+               0x21: 'id'}.get(lid, '')
+    except Exception:
+        loc = ''
+    return loc if loc in VS_TIPS else 'en'
 LMS = os.path.expanduser(CFG['lms_path'])
 LMS_MODEL = CFG['llm_model']
 
@@ -1355,7 +1372,7 @@ NEWS_URL = 'https://store.last-z.com/getsite_new.php'
 def _news_fetch(article_id=None, timeout=15):
     """GET del feed oficial. Sin id = lista; con id = detalle del articulo."""
     try:
-        q = {'lang': CFG.get('lang', 'es')}
+        q = {'lang': _bot_lang()}
         if article_id:
             q['id'] = article_id
         url = NEWS_URL + '?' + urllib.parse.urlencode(q)
@@ -1378,8 +1395,8 @@ def _news_message(item, detail):
             msg += ' (exp %s)' % exp.group(1)
         return msg[:300]
     first = content.split('\n')[0].strip() if content else ''
-    msg = '%s: %s' % (_NEWS_LABEL.get(CFG.get('lang', 'es'),
-                                       'Official news'), title)
+    msg = '%s: %s' % (_NEWS_LABEL.get(_bot_lang(), 'Official news'),
+                      title)
     if first and first.lower() != title.lower():
         msg += ' — %s' % first
     return msg[:300]

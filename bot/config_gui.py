@@ -22,9 +22,9 @@ DEFAULTS = {
     'auto_cooldown_sec': 120,
     'chat_rooms': ['alliance', 'r4r5'],
     'donate_gold_cap': 500,
-    'lang': 'es',
+    'lang': 'auto',
 }
-LANGS = ['es', 'en', 'pt', 'vi', 'tr', 'ru', 'de', 'fr', 'id']
+LANGS = ['auto', 'es', 'en', 'pt', 'vi', 'tr', 'ru', 'de', 'fr', 'id']
 MODE_LABELS = {
     'suggest': 'suggest — sugiere en consola (no envia)',
     'auto': 'auto — responde solo + briefing VS diario',
@@ -85,7 +85,7 @@ class App(tk.Tk):
 
         ttk.Label(f, text='Idioma del bot (briefings/noticias):').grid(
             row=5, column=0, sticky='w')
-        self.var_lang = tk.StringVar(value=cfg.get('lang', 'es'))
+        self.var_lang = tk.StringVar(value=cfg.get('lang', 'auto'))
         ttk.Combobox(f, textvariable=self.var_lang, width=8,
                      state='readonly', values=LANGS).grid(
                          row=5, column=1, sticky='w')
