@@ -103,23 +103,24 @@ if not defined PYTHONW (
     goto bootdone
 )
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
-REM limpiar instalaciones viejas (el .vbs ya no sirve: VBScript deprecado)
+REM limpiar instalaciones viejas (.vbs deprecado en Win11 26H2, .lnk viejo)
 if exist "%STARTUP%\lastz_auto_bot.vbs" del "%STARTUP%\lastz_auto_bot.vbs"
 if exist "%STARTUP%\lastz-companion.lnk" del "%STARTUP%\lastz-companion.lnk"
 if exist "%STARTUP%\lastz_auto_bot.lnk" del "%STARTUP%\lastz_auto_bot.lnk"
-REM via 1: acceso directo en carpeta Inicio -> pythonw (sin ventana)
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%STARTUP%\lastz_auto_bot.lnk'); $s.TargetPath='%PYTHONW%'; $s.Arguments='-u \"%CD%\bot\auto_bot.py\"'; $s.WorkingDirectory='%CD%\bot'; $s.WindowStyle=7; $s.Save()"
-REM via 2: Run key (respaldo - el lockfile deduplica si ambas corren)
+if exist "%STARTUP%\lastz_auto_bot.bat" del "%STARTUP%\lastz_auto_bot.bat"
+REM via 1: Run key (reg add - cmd puro, siempre funciona)
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v LastZAutoBot /t REG_SZ /d "\"%PYTHONW%\" -u \"%CD%\bot\auto_bot.py\"" /f >nul 2>&1
-if exist "%STARTUP%\lastz_auto_bot.lnk" (
-    echo    OK auto-arranque instalado (acceso directo + Run key)
+REM via 2: .bat en carpeta Startup (cmd puro - sin PowerShell ni COM;
+REM        el 'start' detacha pythonw y la ventana se cierra al instante)
+echo @start "" /min "%PYTHONW%" -u "%CD%\bot\auto_bot.py" > "%STARTUP%\lastz_auto_bot.bat"
+if exist "%STARTUP%\lastz_auto_bot.bat" (
+    echo    OK auto-arranque instalado - Run key + Startup
 ) else (
-    echo    Aviso: no se pudo crear el acceso directo - opcional, continua
+    echo    Aviso: no se pudo crear la entrada en Startup - opcional, continua
 )
 goto bootdone
 :noboot
-echo    OK saltado - luego puedes hacerlo creando un acceso directo
-echo      a pythonw.exe -u bot\auto_bot.py en shell:startup
+echo    OK saltado - luego puedes hacerlo corriendo bot\auto_bot.bat
 :bootdone
 
 REM ---- 4. Prueba de conexion ----------------------------------------------
