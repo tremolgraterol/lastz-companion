@@ -165,9 +165,15 @@ if un > 0 then
   end
   emit('mail', 'unread='..un..' grupos='..done)
 end
--- 5. regalos alianza
+-- 5. regalos alianza — la lista es LAZY: hay que pedirla (alliance.reward.list)
+--    o el claim-all itera una lista vacia y no cobra nada. giftNum es
+--    contador parcial hasta que se hace fetch.
 local gm2 = DataCenter.AllianceGiftDataManager
-local gn = tonumber(gm2.giftNum) or 0
+pcall(SFSNetwork.SendMessage, MsgDefines.AllianceGiftList)
+local gn = 0
+for _, g in pairs(gm2.giftInfoList or {}) do
+  if tonumber(g.receiveState) == 0 then gn = gn + 1 end
+end
 if gn > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
 end
@@ -379,10 +385,14 @@ end
 return 'unread='..un..' pend='..pend..' grupos='..done
 """
 
-# Regalos de alianza: chequea giftNum y dispara el claim-all solo si hay.
+# Regalos de alianza: la lista es LAZY — fetch primero, luego claim-all.
 LUA_GIFT_CHECK = r"""
 local m = DataCenter.AllianceGiftDataManager
-local n = tonumber(m.giftNum) or 0
+SFSNetwork.SendMessage(MsgDefines.AllianceGiftList)
+local n = 0
+for _, g in pairs(m.giftInfoList or {}) do
+  if tonumber(g.receiveState) == 0 then n = n + 1 end
+end
 if n <= 0 then return 'sin regalos' end
 local ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
 return 'regalos='..n..' sent='..tostring(ok)
@@ -1713,6 +1723,8 @@ def main():
     elif cmd == 'radar':
         print(agent.exec(LUA_RADAR_CLAIM))
     elif cmd == 'gift':
+        agent.send('AllianceGiftList')
+        time.sleep(2)
         print(agent.send('AllianceReceiveAllGift'))
     elif cmd == 'heal':
         print(agent.exec(LUA_HEAL))
