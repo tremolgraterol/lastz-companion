@@ -24,7 +24,9 @@ if errorlevel 1 (
     echo          winget install Python.Python.3.13
     echo.
     echo      Install Python from https://www.python.org/downloads/
-    pause
+    echo.
+    echo    Presiona una tecla para salir / Press any key to exit
+    pause >nul
     exit /b 1
 )
 for /f "tokens=2" %%v in ('python --version 2^>^&1') do set PYV=%%v
@@ -36,20 +38,24 @@ echo [2/4] Instalando dependencias (frida)...
 python -m pip install --upgrade frida --quiet
 if errorlevel 1 (
     echo    X pip fallo. Revisa tu conexion y reintenta.
-    pause
+    echo.
+    echo    Presiona una tecla para salir / Press any key to exit
+    pause >nul
     exit /b 1
 )
 python -c "import frida" >nul 2>&1
 if errorlevel 1 (
     echo    X frida no importa correctamente.
-    pause
+    echo.
+    echo    Presiona una tecla para salir / Press any key to exit
+    pause >nul
     exit /b 1
 )
 echo    OK frida instalado
 
 REM ---- 3. Auto-arranque con Windows (opcional) ----------------------------
 echo.
-set /p BOOT=[3/4] Arrancar el bot automaticamente con Windows? [S/n]:
+set /p BOOT=[3/4] Arrancar el bot con Windows? / Start with Windows? [Y/n]:
 if /i "%BOOT%"=="n" goto noboot
 for /f "delims=" %%p in ('where pythonw 2^>nul') do set PYTHONW=%%p
 if not defined PYTHONW (
@@ -97,4 +103,5 @@ echo   Comandos: cd bot ^&^& python -u lastz_agent.py daily
 echo   Docs: README.md (EN) / README.es.md (ES)
 echo  ================================================
 echo.
-pause
+echo   Presiona una tecla para cerrar / Press any key to close
+pause >nul
