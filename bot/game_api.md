@@ -187,6 +187,55 @@ for gid = 1, 18 do pcall(rmt.ReadAndRewardGroup, rm, gid) end
 | `DetectEventRewardReceive` + `uuid` | ✅ | Claim individual |
 | `AutoFinishDetectEvent` | ❌ | Sin efecto (tarjeta mensual) |
 | `DetectInfoGetMessage` | ✅ | Refresh de eventos |
+| `detect.event.help.start`/`end` + `uuid` | ✅ | Ayuda a aliado (type=19), ambos sends seguidos |
+
+`DetectEventTemplateManager.detectEventTemplateDic[eventId]` → `.type`:
+`19`=ayuda aliado · `21`=evento de mundo (marcha) · `22`=NPC (marcha
+target=47).
+
+### 5.1 Marcha a evento de radar — `world.march.formation.new` (sniffer)
+
+Wire completo capturado (flujo radar → evento → "Ir" → "Ataque" →
+formación → "Marchar"):
+
+```
+world.march.formation.new <formationUuid> <target> <targetUid>
+    '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
+    789 -1 false -1 false 0
+```
+
+| Arg | Valor | Nota |
+|-----|-------|------|
+| 1 `formationUuid` | int64 | formación que marcha |
+| 2 `target` | `2` recurso / `47` NPC | `47`=ATTACK_NPC_CITY (type=22) |
+| 3 `targetUid` | `0` / `e.relatedUuid` | relatedUuid del evento radar |
+| 4 `path` | `'342327;318316'` | `world_main_pos`;`evento.pointId` |
+| 8 `autoBackHome` | `true` | vuelve sola |
+| 9 `formationParam` | `SFSObject` | ver esquema abajo |
+| 10 `targetServer` | `789` | server del mundo |
+
+`formationParam` (dataHolder) — construido con `SFSObject.New()`:
+
+```lua
+fp:PutSFSArray('formations', <SFSArray de 3 dataHolders>)
+fp:PutSFSArray('heroInfos',   <SFSArray de la formación que marcha>)
+fp:PutLong('uuid',  formationUuid)
+fp:PutLong('power', FormationUtil.GetFormationPowerByUuid(uuid))
+```
+
+Cada dataHolder de formación (mismo formato que
+`user.save.formation.temp.hero`): `{heroInfos=<SFSArray de
+{heroUuid=long,index=int}>, uuid=<long>, power=<long>}` — **heroInfos
+son HÉROES** (`{heroUuid, index}`), no soldados. Los soldados no se
+envían — el server ya conoce la composición de la formación guardada.
+
+Datos: `ArmyFormationDataManager:GetOneArmyInfoByIndex(1..3)` →
+`ArmyFormationInfo{uuid,index,heroes={heroUuid=index},soldiers={id=n},
+state(0=libre),ownerUid,overlordUuid,maxNum}`. Ciudad propia:
+`LuaEntry.Player.world_main_pos` (int, e.g. 342327).
+
+Helper cargado: `_G.__march_send(fid, dstPoint, target, targetUid)` —
+pendiente de verificación sobre un evento 'Lucha' real.
 
 ---
 
@@ -297,9 +346,20 @@ y **categoría en `type2`**.
 intacto). Solo usar el type2 capturado por sniffer para cada tipo de cola.
 
 Algoritmo greedy: grandes→chicos, `floor(rest/sec)`, resto <90s no gasta
-salvo que el item menor cierre la cola. Dedup `_G.__su_sent` por uuid.
-Gate: `heal_speedup` en config.json (default true). Verificado: item
-real consumido, `endTime` de la cola bajó ~10min.
+salvo que el item menor cierre la cola.
+**Dedup `_G.__su_sent` por `uuid→endTime`** (no por uuid a secas): el
+server rebaja `endTime` tras cada item, así que el sweep re-aplica solo
+cuando el estado avanza — marcar `true` bloqueaba la cola para siempre
+tras la primera pasada (bug 20-dic: cola con ~2h restantes nunca volvía
+a acelerar). Marcar ANTES de enviar evita doble-gasto mientras llega el
+push. Gate: `heal_speedup` en config.json (default true). Verificado:
+15 items consumidos en una pasada, `endTime` -44min.
+
+⚠️ **ItemInfos va keyed por slot interno, NO por itemId** —
+`ItemInfos[200240]` devuelve nil aunque el item exista. Iterar y leer
+`info.itemId` + `info.count`. Colas: el diccionario real es
+`QueueDataManager.queueDic` (`queueList` no existe; el sweep usa
+`GetAllQueue()`).
 
 **Fuentes** — `lua_all/slg/HospitalManager.luac`,
 `net/HospitalCureMessage.luac` (`OnCreate` itera `param` por `pairs` →
@@ -378,6 +438,29 @@ Todos ✅ envían como `SFSNetwork.SendMessage(MsgDefines.X)` sin params:
 - `BuildManager:UseNewResBatchCollect()` → bool — recolecta burbujas ✅
 - `ItemManager`, `ArenaManager`, `HeroBountyDataManager`
   (`StartHeroBountyTask`), `MonthCardNewManager`
+
+### 9.0 Recompensas de recolección — `gather.collect.reward` ✅ (sniffer)
+
+Las marchas de recolección terminadas acumulan recompensas reclamables.
+La UI envía `gather.collect.reward <array-lua de uuids>` (un send con
+todos los pendientes — capturado con 33 uuids).
+
+Fuente: `CollectRewardDataManager.collectRewardList` (`uuid → obj`).
+Claim: uuids de la lista → send con el array.
+
+```lua
+local gu = {}
+for u in pairs(DataCenter.CollectRewardDataManager.collectRewardList or {}) do
+  gu[#gu+1] = u
+end
+if #gu > 0 then
+  SFSNetwork.SendMessage('gather.collect.reward', gu)
+end
+```
+
+El watch lo cobra cada 45s (emit `gather`). Capturado también:
+`add.like <playerUid> <tipo>` (likes en perfiles — no automatizado,
+sin gate claro de diarias).
 
 ### 9.1 Combustible / skills de efecto de héroe — `HeroEffectSkillManager` ✅
 
@@ -492,31 +575,68 @@ Cuando un mensaje sale sin error pero el server lo ignora, capturar el envío
 
 ```lua
 _G.__sniff_log = {}
+_G.__sniff_pat = 'march|formation|detect'   -- patrón del dump profundo
 local orig = SFSNetwork.SendMessage
-SFSNetwork.SendMessage = function(...)
+_G.__sniff_orig = orig
+local function deep(x, d)                    -- dump recursivo
+  if d<=0 or type(x)~='table' then return tostring(x):sub(1,22) end
+  if x.ToLuaTable then                       -- SFSObject/SFSArray → tabla
+    local ok,t = pcall(function() return x:ToLuaTable() end)
+    if ok then x = t end
+  end
+  local s = ''
+  for k,v in pairs(x) do
+    s = s..' '..tostring(k)..'='
+    if type(v)=='table' then s = s..'{'..deep(v,d-1)..'}'
+    else s = s..tostring(v):sub(1,22) end
+  end
+  return s
+end
+SFSNetwork.SendMessage = function(md, ...)   -- ¡DOT call! md = string nombre
   local a = {...}
   pcall(function()
-    local str = ''
+    local line = '1:'..tostring(md)
     for i,v in ipairs(a) do
-      if type(v)=='table' then
-        local parts = {}
-        for k,vv in pairs(v) do
-          parts[#parts+1] = tostring(k)..'='..tostring(vv)
-        end
-        str = str..i..':{'..table.concat(parts,',')..'} '
-      else str = str..i..':'..tostring(v)..' ' end
+      line = line..' '..(i+1)..':'..tostring(v):sub(1,160)
     end
     local L = _G.__sniff_log
-    L[#L+1] = str
+    L[#L+1] = line
     if #L > 60 then table.remove(L,1) end
+    if tostring(md):match(_G.__sniff_pat or '') then   -- dump profundo
+      local out = tostring(md)..' |'
+      for i,v in ipairs(a) do out = out..i..':{'..deep(v,8)..'} ' end
+      _G.__march_dump4 = (_G.__march_dump4 or '')..'\n'..out
+    end
   end)
-  return orig(...)
+  return orig(md, ...)
 end
 ```
 
 1. Instalar con `exec` (persiste en `_G` aunque te desconectes).
 2. Hacer la acción a mano en la UI.
-3. Leer: `exec "return table.concat(_G.__sniff_log,' | ')"`.
+3. Leer: `exec "return table.concat(_G.__sniff_log,' | ')"` y
+   `exec "return _G.__march_dump4"` para el dump profundo.
+4. Cambiar el filtro profundo en caliente:
+   `exec "_G.__sniff_pat='queue|alliance'"` (o `'.'` para todo).
+
+**Pitfalls aprendidos (20-dic):**
+- `SendMessage` es **DOT-call**: firma `function(md, ...)` donde `md` es
+  el string nombre del mensaje — NO `function(self, md, ...)` (self sería
+  el propio nombre y `md` quedaría desalineado → los checks `md==...`
+  nunca matchean).
+- `{...}` dentro de `pcall(function() ... end)` es **error de compilación**
+  silencioso (`...` no cruza funciones anidadas) → `load()` falla y el
+  listener no responde. Capturar `local a={...}` ANTES del pcall.
+- Los `MsgDefines.X` **son strings** (`'world.march.formation.new'`), no
+  objetos — y varios nombres no existen (`MsgDefines.GetDetectInfo`=nil
+  aunque el send `'get.detect.info'` funcione).
+- `SFSObject`/`SFSArray` son clases con `.New()`, `PutLong/PutInt/
+  PutUtfString/PutSFSArray/PutSFSObject`, `AddSFSObject` y `ToLuaTable()`
+  para inspección (`PutLuaArray` NO convierte tablas anidadas — las
+  descarta; construir a mano con `New()`+`AddSFSObject`).
+- Cada wrapper sobre `SendMessage` captura el anterior como upvalue —
+  `debug.getupvalue(func, n)` permite extraer el `orig` enterrado y
+  reconstruir una cadena limpia (un wrapper → orig) sin reiniciar.
 
 Los `print` en cambio solo llegan por el canal dbg mientras hay un agente
 attachado — por eso el buffer en `_G`. Se limpia al reiniciar el juego.
