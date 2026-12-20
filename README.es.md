@@ -249,6 +249,15 @@ Pendiente conocido: arena (5 victorias), bounty, idle rewards, fuel claims.
 - **Descarga del instalador (PC)**: https://bucket.last-z.com/LastZ_Setup_70.exe
 - Guías de referencia: https://lastzguides.com
 
+## Autor
+
+<p align="center">
+  <img src="img/perfil.png" width="180" alt="Tr3w0L — OMEGA">
+</p>
+
+**[0mG]Tr3w0L** — R4 de **OMEGA**, zona de batalla #789.
+El bot nació para mantener la alianza activa y conectada.
+
 ## Licencia
 
 MIT — úsalo, adáptalo, compártelo.

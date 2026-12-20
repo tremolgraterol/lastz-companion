@@ -245,6 +245,15 @@ Known gaps: arena (5 wins), bounty, idle rewards, fuel claims.
 - **PC installer download**: https://bucket.last-z.com/LastZ_Setup_70.exe
 - Reference guides: https://lastzguides.com
 
+## Author
+
+<p align="center">
+  <img src="img/perfil.png" width="180" alt="Tr3w0L — OMEGA">
+</p>
+
+**[0mG]Tr3w0L** — R4 of **OMEGA**, battle zone #789.
+The bot was born to keep the alliance active and connected.
+
 ## License
 
 MIT — use it, adapt it, share it.
