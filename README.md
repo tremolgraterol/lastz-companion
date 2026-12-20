@@ -48,6 +48,11 @@ installs `frida`, optionally adds the bot to Windows startup and tests
 the live connection. No technical knowledge needed — if anything fails,
 the installer tells you exactly what to do.
 
+> **Antivirus/SmartScreen**: it may warn — injecting into the game
+> process (Frida) is a pattern heuristics confuse with malware. It's not
+> a virus: all the code is auditable. If blocked, add the folder to your
+> AV exclusions. Details in the [wiki FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
+
 ```bash
 # or manually:
 pip install frida

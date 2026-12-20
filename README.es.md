@@ -48,6 +48,11 @@ instala `frida`, ofrece auto-arranque con Windows y prueba la conexión
 en vivo. No necesitas saber nada técnico: si algo falla, el instalador
 te dice exactamente qué hacer.
 
+> **Antivirus/SmartScreen**: puede advertir — inyectar en el proceso del
+> juego (Frida) es patrón que la heurística confunde con malware. No hay
+> virus: todo el código es auditable. Si bloquea, agrega la carpeta a
+> exclusiones. Detalles en el [FAQ de la wiki](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
+
 ```bash
 # o manualmente:
 pip install frida
