@@ -38,9 +38,11 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 
 ## Uso rápido
 
-**Windows un click**: doble click en [`install.bat`](install.bat) — verifica
-Python, instala `frida`, ofrece auto-arranque con Windows y prueba la
-conexión en vivo.
+**Windows un click**: doble click en [`install.bat`](install.bat) — instala
+Python automáticamente si no lo tienes (vía `winget`, sin tocar nada),
+instala `frida`, ofrece auto-arranque con Windows y prueba la conexión
+en vivo. No necesitas saber nada técnico: si algo falla, el instalador
+te dice exactamente qué hacer.
 
 ```bash
 # o manualmente:
@@ -78,8 +80,8 @@ tocarlo nunca más:
 └─────────────────────────────────────────────────────────────┘
 ```
 
-**Instalar**: `install.bat` (doble click) — verifica Python, instala
-`frida`, y pregunta si quieres el auto-arranque (crea las dos vías).
+**Instalar**: `install.bat` (doble click) — auto-instala Python si falta,
+instala `frida`, y pregunta si quieres el auto-arranque (crea las dos vías).
 
 **Configurar**: `bot\config_gui.bat` (doble click) — modo del chatbot
 (`auto` responde solo / `suggest` te propone / `off` sin chats), LLM

@@ -14,23 +14,40 @@ echo   lastz-companion - instalador / installer
 echo  ================================================
 echo.
 
-REM ---- 1. Python ----------------------------------------------------------
-echo [1/4] Verificando Python...
+REM ---- 1. Python (auto-instala con winget si falta) -----------------------
+echo [1/4] Verificando Python / Checking Python...
 where python >nul 2>&1
-if errorlevel 1 (
-    echo    X Python no encontrado.
-    echo      Instalalo desde https://www.python.org/downloads/
-    echo      ^(marca "Add python.exe to PATH"^) o ejecuta:
-    echo          winget install Python.Python.3.13
-    echo.
-    echo      Install Python from https://www.python.org/downloads/
-    echo.
-    echo    Presiona una tecla para salir / Press any key to exit
-    pause >nul
-    exit /b 1
+if not errorlevel 1 goto havepython
+echo    Python no encontrado — instalando automatico...
+echo    Python not found — auto-installing via winget...
+where winget >nul 2>&1
+if errorlevel 1 goto nopython
+winget install Python.Python.3.13 -e --silent --accept-source-agreements --accept-package-agreements
+if errorlevel 1 goto nopython
+REM winget instala pero esta ventana no tiene el PATH nuevo — buscarlo directo
+for /f "delims=" %%p in ('dir /b /s "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" 2^>nul') do set PYDIR=%%~dpp
+if defined PYDIR (
+    set "PATH=%PYDIR%;%PYDIR%Scripts;%PATH%"
+    goto havepython
 )
+REM reintentar con PATH refrescado
+set "PATH=%LOCALAPPDATA%\Programs\Python\Python313;%LOCALAPPDATA%\Programs\Python\Python313\Scripts;%PATH%"
+where python >nul 2>&1
+if errorlevel 1 goto nopython
+:havepython
 for /f "tokens=2" %%v in ('python --version 2^>^&1') do set PYV=%%v
 echo    OK Python %PYV%
+goto pyok
+:nopython
+echo    X No se pudo instalar Python automaticamente.
+echo      Instalalo a mano: https://www.python.org/downloads/
+echo      ^(marca "Add python.exe to PATH"^)  /  tick "Add python.exe to PATH"
+echo      Could not auto-install. Install manually and tick "Add to PATH".
+echo.
+echo    Presiona una tecla para salir / Press any key to exit
+pause >nul
+exit /b 1
+:pyok
 
 REM ---- 2. Dependencias ----------------------------------------------------
 echo.

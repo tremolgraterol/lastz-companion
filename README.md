@@ -38,9 +38,11 @@ of its publisher; no game assets are used here.</sub>
 
 ## Quick start
 
-**Windows one-click**: double-click [`install.bat`](install.bat) — checks
-Python, installs `frida`, optionally adds the bot to Windows startup and
-tests the live connection.
+**Windows one-click**: double-click [`install.bat`](install.bat) — it
+auto-installs Python if missing (via `winget`, zero interaction),
+installs `frida`, optionally adds the bot to Windows startup and tests
+the live connection. No technical knowledge needed — if anything fails,
+the installer tells you exactly what to do.
 
 ```bash
 # or manually:
@@ -78,8 +80,8 @@ need to touch it again:
 └─────────────────────────────────────────────────────────────┘
 ```
 
-**Install**: `install.bat` (double-click) — checks Python, installs
-`frida`, asks about Windows autostart (creates both paths).
+**Install**: `install.bat` (double-click) — auto-installs Python if
+missing, installs `frida`, asks about Windows autostart (both paths).
 
 **Configure**: `bot\config_gui.bat` (double-click) — chatbot mode
 (`auto` answers on its own / `suggest` proposes / `off` no chats),
