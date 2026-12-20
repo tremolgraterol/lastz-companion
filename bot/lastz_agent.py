@@ -291,7 +291,16 @@ _G.__su_apply = function(q, t2)
   end
   return used
 end
+-- dedup por uuid->endTime: el server rebaja endTime tras CADA item, asi
+-- que re-aplicamos cuando el estado avanza (hasta rem<=90s o sin items).
+-- Marcar solo uuid bloqueaba la cola para siempre tras la 1ra pasada.
 _G.__su_sent = _G.__su_sent or {}
+_G.__su_fresh = function(q)
+  return _G.__su_sent[tostring(q.uuid)] ~= tonumber(q.endTime)
+end
+_G.__su_mark = function(q)
+  _G.__su_sent[tostring(q.uuid)] = tonumber(q.endTime)
+end
 """
 
 # Barrido de colas — RED DE SEGURIDAD cada 4 ticks (~60s); el camino normal
@@ -320,10 +329,10 @@ if okQ and allQ then
           pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
           pedidas = pedidas + 1
         end
-        -- speedups en cola de curas (type2=4) — dedup por uuid
+        -- speedups en cola de curas (type2=4) — dedup uuid->endTime
         if tonumber(q.type) == 3 and HEAL_SU_PLACEHOLDER
-           and not _G.__su_sent[tostring(q.uuid)] then
-          _G.__su_sent[tostring(q.uuid)] = true
+           and _G.__su_fresh(q) then
+          _G.__su_mark(q)
           spdup = spdup + _G.__su_apply(q, 4)
         end
       end
@@ -394,8 +403,8 @@ _G.__queue_onchange = function()
             print('[EVQ] ayuda pedida cola '..tostring(q.type))
           end
           if tonumber(q.type) == 3 and HEAL_SU_PLACEHOLDER
-             and not _G.__su_sent[uk] then
-            _G.__su_sent[uk] = true
+             and _G.__su_fresh(q) then
+            _G.__su_mark(q)
             local nsu = _G.__su_apply(q, 4)
             if nsu > 0 then
               print('[EVQ] speedups cura: '..nsu..' items')
@@ -568,8 +577,8 @@ if total == 0 then
   local su0 = 0
   if q and q.uuid and tonumber(q.state) == 2 and HEAL_SU_PLACEHOLDER
      and not (q.IsEnd and q:IsEnd())
-     and not _G.__su_sent[tostring(q.uuid)] then
-    _G.__su_sent[tostring(q.uuid)] = true
+     and _G.__su_fresh(q) then
+    _G.__su_mark(q)
     su0 = _G.__su_apply(q, 4)
   end
   return string.format('cola ocupada o sin espera (espera=%d cobrada=%d su=%d)%s', espera, cobrada, su0, help)
@@ -582,9 +591,10 @@ if q2 and q2.uuid then
   pcall(hlpt.SendCallHelp, hlp, q2.uuid, 1, q2.itemId)
   helped = 1
   if tonumber(q2.state) == 2 and HEAL_SU_PLACEHOLDER
-     and not (q2.IsEnd and q2:IsEnd()) then
+     and not (q2.IsEnd and q2:IsEnd())
+     and _G.__su_fresh(q2) then
+    _G.__su_mark(q2)
     su = _G.__su_apply(q2, 4)
-    _G.__su_sent[tostring(q2.uuid)] = true
   end
 end
 return string.format('curando=%d espera=%d cobrada=%d help=%d su=%d sent=%s', total, espera, cobrada, helped, su, tostring(ok))
