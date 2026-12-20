@@ -137,13 +137,18 @@ else
 end
 emit('tech', sci.recommendId)
 -- 3. radar: reclama terminados + ayudas (type=19)
+-- RADAR_SAVE: en dias de guardado (jue->vie, dom->lun del VS) los FINISHED
+-- no se reclaman — los puntos del claim cuentan en el tema del dia VS.
+local save_radar = RADAR_SAVE_PLACEHOLDER
 local rm = DataCenter.RadarCenterDataManager
 local etm = DataCenter.DetectEventTemplateManager
 local uuids = {}
 local ayudas = 0
+local finished = 0
 for k,e in pairs(rm.events or {}) do
   if e.state == 1 then
-    uuids[#uuids+1] = e.uuid
+    finished = finished + 1
+    if not save_radar then uuids[#uuids+1] = e.uuid end
   elseif tonumber(e.state) == 0 then
     -- eventos de ayuda a aliado: la UI envia help.start + help.end con
     -- el uuid del evento (capturado por sniffer). type=19 = ayuda.
@@ -159,6 +164,7 @@ if #uuids > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.BatchDetectEventRewardReceive, uuids)
 end
 emit('radar', #uuids)
+emit('radarsaved', save_radar and finished or 0)
 emit('radarhelp', ayudas)
 -- 4. correo: solo si hay no-leidos (gate barato)
 local f = DataCenter.MailFacade
@@ -308,6 +314,7 @@ end
 # colas ya terminadas ANTES del login (no emiten push), y ayudas cuyo
 # SendCallHelp el server rechazo (uuid ya marcado en __help_sent).
 LUA_WATCH_QUEUES = LUA_SU_FN + r"""
+_G.__su_plan = SU_PLAN_PLACEHOLDER   -- global: los hooks lo leen fresco
 local out = {}
 local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
 local qd = DataCenter.QueueDataManager
@@ -329,11 +336,15 @@ if okQ and allQ then
           pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
           pedidas = pedidas + 1
         end
-        -- speedups en cola de curas (type2=4) — dedup uuid->endTime
-        if tonumber(q.type) == 3 and HEAL_SU_PLACEHOLDER
-           and _G.__su_fresh(q) then
+        -- speedups por tipo de cola segun el dia VS (SU_PLAN) — el server
+        -- ignora en silencio type2 que no aplica, asi que el plan trae
+        -- familias candidatas y solo la correcta consume items.
+        local t2s = _G.__su_plan[tonumber(q.type)] or _G.__su_plan['*']
+        if t2s and _G.__su_fresh(q) then
           _G.__su_mark(q)
-          spdup = spdup + _G.__su_apply(q, 4)
+          for _,t2 in ipairs(t2s) do
+            spdup = spdup + _G.__su_apply(q, t2)
+          end
         end
       end
     end
@@ -373,6 +384,7 @@ return table.concat(out, ';')
 # Idempotente: siempre refresca __queue_onchange (los wrappers la buscan
 # en _G en cada llamada); envuelve los metodos solo la primera vez.
 LUA_HOOK_QUEUES = LUA_SU_FN + r"""
+_G.__su_plan = _G.__su_plan or SU_PLAN_PLACEHOLDER  -- watch lo refresca
 local qdt = getmetatable(DataCenter.QueueDataManager).__index
 _G.__fin_sent = _G.__fin_sent or {}
 _G.__help_sent = _G.__help_sent or {}
@@ -402,12 +414,14 @@ _G.__queue_onchange = function()
             pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
             print('[EVQ] ayuda pedida cola '..tostring(q.type))
           end
-          if tonumber(q.type) == 3 and HEAL_SU_PLACEHOLDER
-             and _G.__su_fresh(q) then
+          local t2s = (_G.__su_plan or {})[tonumber(q.type)]
+                    or (_G.__su_plan or {})['*']
+          if t2s and _G.__su_fresh(q) then
             _G.__su_mark(q)
-            local nsu = _G.__su_apply(q, 4)
+            local nsu = 0
+            for _,t2 in ipairs(t2s) do nsu = nsu + _G.__su_apply(q, t2) end
             if nsu > 0 then
-              print('[EVQ] speedups cura: '..nsu..' items')
+              print('[EVQ] speedups cola '..tostring(q.type)..': '..nsu..' items')
             end
           end
         end
@@ -786,13 +800,43 @@ class LastZAgent:
             'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
 
     def _claims_lua(self):
-        return LUA_WATCH_CLAIMS.replace(
-            'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
+        return (LUA_WATCH_CLAIMS
+                .replace('GOLD_CAP_PLACEHOLDER',
+                         str(int(CFG.get('donate_gold_cap', 0))))
+                .replace('RADAR_SAVE_PLACEHOLDER',
+                         'true' if self._radar_save_day() else 'false'))
+
+    def _radar_save_day(self):
+        """Jueves y domingo los eventos FINISHED del radar se guardan:
+        su claim puntua en el tema del dia VS siguiente (vie=crecimiento,
+        lun=vehiculo). Gate: config radar_save_days (default true)."""
+        return (CFG.get('radar_save_days', True)
+                and datetime.datetime.now().weekday() in (3, 6))
+
+    def _su_plan_lua(self):
+        """Tabla Lua {tipo_cola -> {type2s a probar}} segun el dia VS.
+        El server ignora en silencio type2 no aplicable (item intacto),
+        asi que se listan familias candidatas y solo la correcta gasta."""
+        plan = {}
+        if CFG.get('heal_speedup', True):
+            plan[3] = (4,)                       # hospital: curas
+        if CFG.get('vs_day_speedups', True):
+            wd = datetime.datetime.now().weekday()
+            if wd == 2:                          # miercoles: ciencia
+                plan[6] = (1, 3, 6, 7)
+            elif wd == 4:                        # viernes: cualquier cola
+                plan['*'] = (1, 3, 6, 7)
+        rows = []
+        for qt, t2s in plan.items():
+            k = "'*'" if qt == '*' else str(qt)
+            rows.append('[%s]={%s}' % (k, ','.join(str(t) for t in t2s)))
+        return '{%s}' % ','.join(rows)
 
     def _su_lua(self, code):
-        return code.replace(
-            'HEAL_SU_PLACEHOLDER',
-            'true' if CFG.get('heal_speedup', True) else 'false')
+        return (code
+                .replace('HEAL_SU_PLACEHOLDER',
+                         'true' if CFG.get('heal_speedup', True) else 'false')
+                .replace('SU_PLAN_PLACEHOLDER', self._su_plan_lua()))
 
     def _request_help_list(self):
         """otherHelpInfoList NO se auto-puebla — el server solo manda la
@@ -1061,6 +1105,13 @@ return table.concat(out, '\n')
             lasts[room] = int(r) if r.isdigit() else 0
         print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
+        wd = datetime.datetime.now().weekday()
+        tip = VS_TIPS.get(_bot_lang(), VS_TIPS['en']).get(wd)
+        if tip:
+            print('[watch] hoy: %s' % tip, flush=True)
+        if self._radar_save_day():
+            print('[watch] radar: dia de guardado — los FINISHED se '
+                  'acumulan para manana', flush=True)
         print('[watch] hooks colas: %s' % self.exec(self._su_lua(LUA_HOOK_QUEUES)),
               flush=True)
         claim_every = max(1, int(round(interval / chat_interval)))
@@ -1207,6 +1258,10 @@ return table.concat(out, '\n')
                                 flush=True)
                     if kv.get('radar', '0') != '0':
                         print('[watch] radar: reclamando=%s' % kv['radar'],
+                              flush=True)
+                    if kv.get('radarsaved', '0') != '0':
+                        print('[watch] radar: %s FINISHED guardados para '
+                              'el VS de manana' % kv['radarsaved'],
                               flush=True)
                     if kv.get('mail'):
                         print('[watch] mail: %s' % kv['mail'], flush=True)
