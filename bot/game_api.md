@@ -235,7 +235,59 @@ state(0=libre),ownerUid,overlordUuid,maxNum}`. Ciudad propia:
 `LuaEntry.Player.world_main_pos` (int, e.g. 342327).
 
 Helper cargado: `_G.__march_send(fid, dstPoint, target, targetUid)` —
-pendiente de verificación sobre un evento 'Lucha' real.
+persistente en `LUA_HOOK_QUEUES` (se reinstala sola tras reinicio del
+juego). Pendiente verificación final sobre un evento 'Lucha' real.
+
+### 5.2 Marcha automática a eventos (watch, sección 7 claims)
+
+El watch dispara `__march_send` solo cuando: evento `state=0` +
+`type∈{21,22}` + formación libre (`ArmyFormationInfo.state==0`,
+índices 1-3) + no enviada ya. Mapeo: `21→target=2,targetUid=0` ·
+`22→target=47,targetUid=e.relatedUuid`. Dedup por uuid de evento en
+`_G.__march_sent` + check de marcha en curso por `targetPos`.
+Emits: `marchok` / `marchwait` (sin formación). Gate: `radar_march`
+en config.json (default true).
+
+### 5.3 Ataques entrantes — `RadarAlarmDataManager` ✅
+
+El MISMO manager con el que el juego pinta sus alertas rojas del radar:
+
+| Pieza | Uso |
+|-------|-----|
+| `ram:IsMarchInMyAlarm(march)` | bool — ¿esta marcha va contra mí? |
+| `ram.alarm` | `uuid → RadarAlarmData` (alarmas activas) |
+| `ram:GetAllMarches()` | marchas en alarma |
+| `ram:GetWarningType()` | tipo de warning |
+
+Las marchas del mundo viven en `WorldMarchDataManager.allMarches`
+(`uuid → march`). Campos clave de una marcha: `ownerUid`, `ownerName`,
+`allianceAbbr`, `target` (tipo destino — mismos valores que arg3 del
+send: 2=recurso, 47=NPC...), `targetPos`, `finalTargetPos`,
+`targetUuid`, `endTime`, `status`, `speed`. Propias:
+`WorldMyMarchDataManager.allMarches`.
+
+El watch (sección 6 claims) clasifica `allMarches` cada ciclo → dedup
+`_G.__alarm_sent` → emit `incoming=N` + `inc=nombre|abbr|eta_s,...`.
+Python dispara `_alert_attack`: **toast nativo de Windows**
+(`ToastNotificationManager` — el NotifyIcon/balloon está silenciado por
+Focus Assist en Win10/11) + sonido alarma + `alert_webhook` opcional
+(POST JSON). Gate: `attack_alerts` (default true). Verificado en vivo:
+el toast nativo sí aparece como alarma de Windows.
+
+### 5.4 Puntos VS — `AllianceCompeteDataManager`
+
+| Campo | Contenido |
+|-------|-----------|
+| `myAllianceDailyRank` | lista `{uid,name,score,...}` — mi score del día VS (96 poblados, NO lazy) |
+| `enemyAllianceDailyRank` | idem del equipo rival |
+| `vsAllianceList` | alianzas rivales `{alName,abbr,alScore,winScore,win}` |
+| `vsAllianceList_isWin`, `vsAllianceList_finishTime` | estado del cruce |
+
+Watch emite `vsme` (mi score, uid propio) + `vsteam` (suma equipo) +
+`vsfoe` (suma rival) cada ciclo → Python registra deltas en state
+(`vsme`): `[watch] VS: +N pts (hoy=X | equipo=A vs rival=B)`. Reset
+diario detectado cuando el score baja. Cierra el loop: correlaciona
+acciones del bot (claims/speedups/marchas) con puntos reales.
 
 ---
 
