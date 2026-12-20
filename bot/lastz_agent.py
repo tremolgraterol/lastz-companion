@@ -121,11 +121,20 @@ local gold_cap = GOLD_CAP_PLACEHOLDER
 local t = (sci.alScienceList or {})[sci.recommendId] or {}
 local pct = tonumber(t.needPro) and tonumber(t.needPro) > 0
   and math.floor(tonumber(t.currentPro or 0) / tonumber(t.needPro) * 100) or 0
-if sci.useNum > 0 then
-  SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)
-  emit('donate', string.format('donada tech=%s (%d%%) rest=%s',
-    tostring(sci.recommendId), pct, tostring(sci.useNum)))
+if (tonumber(sci.useNum) or 0) > 0 then
+  -- vacia TODOS los usos disponibles (1 send por uso — verificado 10->9)
+  local nd = 0
+  for i = 1, tonumber(sci.useNum) do
+    pcall(SFSNetwork.SendMessage, MsgDefines.AlScienceDonate, sci.recommendId)
+    nd = nd + 1
+  end
+  emit('donate', string.format('donada x%d tech=%s (%d%%) rest=%s',
+    nd, tostring(sci.recommendId), pct, tostring(sci.useNum)))
 else
+  -- sin usos: countdown a la proxima recarga (timePoint=ultima + 18m)
+  local tp = tonumber(sci.timePoint) or 0
+  local bl = tonumber(sci.refreshTimeBlock) or 0
+  emit('dnext', math.floor((tp + bl - os.time() * 1000) / 1000))
   local coste = tonumber(t.goldNum) or 4
   local usadas = tonumber(sci.maxGoldNum) - tonumber(sci.useGoldNum)
   local gastado = usadas * coste
@@ -822,7 +831,8 @@ class LastZAgent:
             except Exception:
                 pass
             self._srv_ts = now
-        return datetime.datetime.utcfromtimestamp(now + self._srv_delta)
+        return datetime.datetime.fromtimestamp(
+            now + self._srv_delta, datetime.timezone.utc)
 
     def _radar_save_day(self):
         """Jueves y domingo (hora del JUEGO) los eventos FINISHED del radar
@@ -1275,6 +1285,11 @@ return table.concat(out, '\n')
                             print('[watch] tech marcada: %s%s' % (
                                 tid, ' (%s)' % tname if tname else ''),
                                 flush=True)
+                    dn = kv.get('dnext')
+                    if dn and dn.lstrip('-').isdigit() and \
+                            0 < int(dn) <= 300:
+                        print('[watch] proximas donaciones en ~%ds'
+                              % int(dn), flush=True)
                     if kv.get('radar', '0') != '0':
                         print('[watch] radar: reclamando=%s' % kv['radar'],
                               flush=True)
