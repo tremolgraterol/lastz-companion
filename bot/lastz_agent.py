@@ -2038,9 +2038,11 @@ def llm_answer(text, sender, context=None, timeout=60):
             capture_output=True, text=True, timeout=timeout,
             encoding='utf-8', errors='replace', **_NO_WIN)
         out = (p.stdout or '').strip()
-    except Exception:
+    except Exception as e:
+        print('[llm] error: %s' % e, flush=True)
         return None
     if not out or _re.search(r'no[\s_]?respond', out.lower()):
+        print('[llm] NO_RESPONDER: "%s"' % text[:60], flush=True)
         return None
     # limpiar: ANSI escapes del CLI, think-tags, comillas envolventes
     out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', out)
@@ -2048,9 +2050,12 @@ def llm_answer(text, sender, context=None, timeout=60):
     out = out.strip('"`\' ')
     out = _re.sub(r'\s+', ' ', out)
     if not out or len(out) < 5 or len(out) > 350:
+        print('[llm] len=%d rechazada: "%s" -> "%s"'
+              % (len(out), text[:40], out[:60]), flush=True)
         return None
     # seguridad: nunca repetir datos sensibles ni marcar como bot
     if any(b in out.lower() for b in ('soy un bot', 'como ia', 'soy una ia', 'no soy humano')):
+        print('[llm] auto-delatada: "%s"' % out[:60], flush=True)
         return None
     return out
 
