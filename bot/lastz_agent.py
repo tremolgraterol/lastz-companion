@@ -108,7 +108,14 @@ local hm = DataCenter.AllianceHelpDataManager
 local hmt = getmetatable(hm).__index
 pcall(hmt.OnHelpAll, hm)
 local ids = {}
-for k,e in pairs(hm.otherHelpInfoList or {}) do ids[#ids+1] = e.helpId end
+for k,e in pairs(hm.otherHelpInfoList or {}) do
+  local hid = e.helpId
+  if hid and not (_G.__helped_ids or {})[tostring(hid)] then
+    _G.__helped_ids = _G.__helped_ids or {}
+    _G.__helped_ids[tostring(hid)] = true
+    ids[#ids+1] = hid
+  end
+end
 for _,hid in ipairs(ids) do
   pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
 end
@@ -639,6 +646,38 @@ _G.__queue_onchange = function()
   end)
   _G.__qhook_busy = false
   if not ok then print('[EVQ] err '..tostring(err)) end
+end
+-- ayuda instantanea por evento: los push de ayuda llaman UpdateHelpInfoList
+-- que puebla otherHelpInfoList; el wrapper responde con RenderHelp en <1s.
+-- El cap de puntos (1000/dia) solo frena MIS puntos — la ayuda al aliado
+-- sigue acelerando su cola. Dedup propio: el manager marca handled pero
+-- no siempre quita la entrada de la lista en el mismo push.
+if not _G.__hhook_v2 then
+  _G.__helped_ids = _G.__helped_ids or {}
+  local hhm = getmetatable(DataCenter.AllianceHelpDataManager).__index
+  if type(hhm.UpdateHelpInfoList) == 'function' then
+    _G.__hhook_v2 = true
+    local oh = hhm.UpdateHelpInfoList
+    hhm.UpdateHelpInfoList = function(self, ...)
+      local r = oh(self, ...)
+      pcall(function()
+        local hm = DataCenter.AllianceHelpDataManager
+        local ht = getmetatable(hm).__index
+        pcall(ht.OnHelpAll, hm)
+        local n = 0
+        for k,e in pairs(hm.otherHelpInfoList or {}) do
+          local hid = e.helpId
+          if hid and not _G.__helped_ids[tostring(hid)] then
+            _G.__helped_ids[tostring(hid)] = true
+            pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
+            n = n + 1
+          end
+        end
+        if n > 0 then print('[EVH] ayudas instantaneas='..n) end
+      end)
+      return r
+    end
+  end
 end
 if _G.__qhook_v1 then return 'logica actualizada' end
 _G.__qhook_v1 = true
