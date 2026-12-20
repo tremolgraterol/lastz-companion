@@ -26,6 +26,8 @@ cubierta o no es del juego, NO_RESPONDER.
 - Canyon/Clash: Canyon Clash, el PvP de alianzas del viernes.
 - Trade Hub: tienda compartida de alianza (lun/mie/vie 11:00) con descuentos.
 - Speedup: acelerador de tiempo (construccion, research, cura, entrenamiento).
+- Plug-in tactico: equipo del vehiculo de cada formacion (4 slots); hay un set por faccion.
+- Resonancia (plugins): bonus compartido = nivel de la estrella MAS BAJA de los 4 instalados.
 
 ## HQ y progresion
 - HQ es prioridad #1: limita todo (edificios, tropas, cap de heroes = HQ x5, HQ30=cap 150, HQ35=175).
@@ -60,6 +62,17 @@ cubierta o no es del juego, NO_RESPONDER.
 - Orden de desarrollo: invertir casi todo en F1; F2 se empieza cuando F1 es fuerte y HQ ~30 (usable con heroe S3★ y equipo naranja); F3 despues.
 - Por modo: PvP/SVS = tu equipo de faccion; Zombie Siege = mejores heroes de daño (counters NO aplican en PvE); Furylord = faccion del dia; Boomer/tesoros = 1 heroe morado + 500-600 tropas.
 - Errores: romper una pareja sin revisar el talento perdido; creer que counter de faccion = victoria segura; meter heroe sin desarrollar solo por completar 3+2.
+
+## Plug-ins tacticos (vehiculo de formacion)
+- Van en el vehiculo de cada formacion: 4 slots — Opening (escudo inicial), Offensive (+daño tropa), Defensive (+DEF/reduccion), Jamming (-skill enemiga).
+- El set es por FACCION: instala los 4 del set de tu faccion (Wings of Dawn, Blood Rose, Guard of Order). Cambiar la faccion del vehiculo DESINSTALA los plugins.
+- Subir estrellas: Plugin EXP o alimentar plugins verdes/azules/morados. Los naranjas NO se alimentan — se guardan para los gates.
+- Gates de material: 1★ = 20 catalizadores; gates posteriores piden copias EXACTAS del mismo plugin naranja (8★ final = 10 copias).
+- REGLA DE ORO — Resonancia: el bonus compartido sale de la estrella MAS BAJA de los 4 -> subir los 4 PAREJO. Un 5★ con tres 3★ da resonancia 3★ (+80 ATK/DEF a todos los heroes; escala hasta +400 a 10★).
+- Costo 0★->8★ por plugin: ~58.5M EXP + 57 copias exactas + 20 catalizadores. Los 4 juntos: ~234M EXP + 228 copias.
+- Copias: Orange Plugin Choice Box > cofre random (el random reparte entre 12 plugins, solo 1/3 de tu faccion). Craft: 100 materiales oro por naranja.
+- Desinstalar es gratis; Reset devuelve toda la EXP/copias/catalizadores -> cambiar de plugin no pierde la inversion.
+- Consejo practico: llena los 4 slots con el set de tu faccion, subelos parejo por resonancia, alimenta basura verde/azul/morada como EXP, choice boxes para las copias de gates.
 
 ## Poder (CP) — que subir segun el bloqueo
 - 5 fuentes: estructuras, tech, tropas, heroes, vehiculo modificado. Regla: arregla el sistema que te bloquea, no el numero visible.
