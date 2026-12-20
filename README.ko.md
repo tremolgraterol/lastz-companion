@@ -11,13 +11,6 @@
 PC에서 실행됩니다. 일일 루틴을 자동화하고, 연맹 채팅에서 질문에 답하며,
 공식 소식을 게시합니다 — 24/7.
 
-🌐 [English](README.md) · [Español](README.es.md) ·
-[Português](README.pt.md) · [Tiếng Việt](README.vi.md) ·
-[Türkçe](README.tr.md) · [Bahasa Indonesia](README.id.md) ·
-[Deutsch](README.de.md) · [Français](README.fr.md) ·
-[Русский](README.ru.md) · **한국어** · [](README.ja.md) ·
-[](README.zh-CN.md)
-
 ## 기능
 
 | 명령어 | 설명 |

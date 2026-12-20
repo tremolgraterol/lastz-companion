@@ -11,12 +11,6 @@
 Spielclient (Windows). Automatisiert die Tagesroutine, beantwortet Fragen
 im Allianz-Chat und postet offizielle News — 24/7.
 
-🌐 [English](README.md) · [Español](README.es.md) ·
-[Português](README.pt.md) · [Tiếng Việt](README.vi.md) ·
-[Türkçe](README.tr.md) · [Bahasa Indonesia](README.id.md) · **Deutsch** ·
-[Français](README.fr.md) · [Русский](README.ru.md) ·
-[한국어](README.ko.md) · [](README.ja.md) · [](README.zh-CN.md)
-
 ## Funktionen
 
 | Befehl | Beschreibung |

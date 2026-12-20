@@ -11,12 +11,6 @@
 (Windows). Mengotomatisasi rutinitas harian, menjawab pertanyaan di chat
 aliansi, dan memposting berita resmi — 24/7.
 
-🌐 [English](README.md) · [Español](README.es.md) ·
-[Português](README.pt.md) · [Tiếng Việt](README.vi.md) ·
-[Türkçe](README.tr.md) · **Bahasa Indonesia** · [Deutsch](README.de.md) ·
-[Français](README.fr.md) · [Русский](README.ru.md) ·
-[한국어](README.ko.md) · [](README.ja.md) · [](README.zh-CN.md)
-
 ## Fitur
 
 | Perintah | Deskripsi |

@@ -11,12 +11,6 @@
 birlikte PC'de çalışır. Günlük rutini otomatikleştirir, ittifak sohbetinde
 soruları yanıtlar ve resmi haberleri paylaşır — 7/24.
 
-🌐 [English](README.md) · [Español](README.es.md) ·
-[Português](README.pt.md) · [Tiếng Việt](README.vi.md) · **Türkçe** ·
-[Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) ·
-[Français](README.fr.md) · [Русский](README.ru.md) ·
-[한국어](README.ko.md) · [](README.ja.md) · [](README.zh-CN.md)
-
 ## Ne yapar
 
 | Komut | Açıklama |

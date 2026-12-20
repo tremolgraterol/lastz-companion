@@ -11,12 +11,6 @@
 jogo (Windows). Automatiza a rotina diária, responde perguntas no chat da
 aliança e publica notícias oficiais — 24/7.
 
-🌐 [English](README.md) · [Español](README.es.md) · **Português** ·
-[Tiếng Việt](README.vi.md) · [Türkçe](README.tr.md) ·
-[Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) ·
-[Français](README.fr.md) · [Русский](README.ru.md) ·
-[한국어](README.ko.md) · [](README.ja.md) · [](README.zh-CN.md)
-
 ## O que ele faz
 
 | Recurso | Descrição |

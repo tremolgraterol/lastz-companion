@@ -11,12 +11,6 @@
 jeu (Windows). Automatise la routine quotidienne, répond aux questions
 dans le chat d'alliance et publie les news officielles — 24h/24.
 
-🌐 [English](README.md) · [Español](README.es.md) ·
-[Português](README.pt.md) · [Tiếng Việt](README.vi.md) ·
-[Türkçe](README.tr.md) · [Bahasa Indonesia](README.id.md) ·
-[Deutsch](README.de.md) · **Français** · [Русский](README.ru.md) ·
-[한국어](README.ko.md) · [](README.ja.md) · [](README.zh-CN.md)
-
 ## Fonctionnalités
 
 | Commande | Description |

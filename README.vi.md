@@ -11,12 +11,6 @@
 (Windows). Tự động hóa routine hằng ngày, trả lời câu hỏi trong chat liên
 minh và đăng tin tức chính thức — 24/7.
 
-🌐 [English](README.md) · [Español](README.es.md) ·
-[Português](README.pt.md) · **Tiếng Việt** · [Türkçe](README.tr.md) ·
-[Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) ·
-[Français](README.fr.md) · [Русский](README.ru.md) ·
-[한국어](README.ko.md) · [](README.ja.md) · [](README.zh-CN.md)
-
 ## Chức năng
 
 | Lệnh | Mô tả |
