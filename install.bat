@@ -51,17 +51,30 @@ REM ---- 3. Auto-arranque con Windows (opcional) ----------------------------
 echo.
 set /p BOOT=[3/4] Arrancar el bot automaticamente con Windows? [S/n]:
 if /i "%BOOT%"=="n" goto noboot
+for /f "delims=" %%p in ('where pythonw 2^>nul') do set PYTHONW=%%p
+if not defined PYTHONW (
+    echo    X pythonw.exe no esta en PATH — instala Python oficial marcando
+    echo      "Add python.exe to PATH". Auto-arranque omitido.
+    goto bootdone
+)
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%STARTUP%\lastz-companion.lnk'); $s.TargetPath='%CD%\bot\auto_bot.vbs'; $s.WorkingDirectory='%CD%\bot'; $s.Save()"
-if exist "%STARTUP%\lastz-companion.lnk" (
-    echo    OK acceso directo en Inicio de Windows
+REM limpiar instalaciones viejas (el .vbs ya no sirve: VBScript deprecado)
+if exist "%STARTUP%\lastz_auto_bot.vbs" del "%STARTUP%\lastz_auto_bot.vbs"
+if exist "%STARTUP%\lastz-companion.lnk" del "%STARTUP%\lastz-companion.lnk"
+if exist "%STARTUP%\lastz_auto_bot.lnk" del "%STARTUP%\lastz_auto_bot.lnk"
+REM via 1: acceso directo en carpeta Inicio -> pythonw (sin ventana)
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%STARTUP%\lastz_auto_bot.lnk'); $s.TargetPath='%PYTHONW%'; $s.Arguments='-u \"%CD%\bot\auto_bot.py\"'; $s.WorkingDirectory='%CD%\bot'; $s.WindowStyle=7; $s.Save()"
+REM via 2: Run key (respaldo — el lockfile deduplica si ambas corren)
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v LastZAutoBot /t REG_SZ /d "\"%PYTHONW%\" -u \"%CD%\bot\auto_bot.py\"" /f >nul 2>&1
+if exist "%STARTUP%\lastz_auto_bot.lnk" (
+    echo    OK auto-arranque instalado (acceso directo + Run key)
 ) else (
     echo    Aviso: no se pudo crear el acceso directo — opcional, continua
 )
 goto bootdone
 :noboot
 echo    OK saltado — luego puedes hacerlo creando un acceso directo
-echo      a bot\auto_bot.vbs en shell:startup
+echo      a pythonw.exe -u bot\auto_bot.py en shell:startup
 :bootdone
 
 REM ---- 4. Prueba de conexion ----------------------------------------------

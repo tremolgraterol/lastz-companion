@@ -22,8 +22,8 @@ proceso del juego: sin clics, sin macros, sin OCR.
 | | |
 |---|---|
 | **`daily`** | Rutina diaria completa: donaciones tech, ayuda a aliados, correo (18 grupos), quests, actividad, regalos, VIP, pase, PVE, recolección de recursos, radares |
-| **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · **cura heridos del hospital por lotes (~2h)** · cierra popups de recompensa · **noticias oficiales** (publica en el chat lo nuevo: gift codes incl.). Colas reaccionan **por eventos** (hooks en push handlers, <1s); barrido de respaldo a 60s |
-| **`auto_bot`** | Detecta `Survival.exe` → arranca/para el daemon solo. Con `.vbs` en `shell:startup` ni lo piensas |
+| **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · **cura heridos del hospital por lotes (~2h)** · **cierra modales de recompensa** (patrón genérico sobre ventanas abiertas — `UICommonRewardPopUp` & cía) · **noticias oficiales** (publica en el chat lo nuevo: gift codes incl.). Colas reaccionan **por eventos** (hooks en push handlers, <1s); barrido de respaldo a 60s |
+| **`auto_bot`** | Detecta `Survival.exe` → arranca/para el daemon solo. Auto-arranque con Windows vía acceso directo en `shell:startup` + Run key (ambos apuntan a `pythonw` — sin VBScript) |
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
 | **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR** |
@@ -45,6 +45,54 @@ python -u lastz_agent.py daily        # rutina completa (9 pasos)
 python -u lastz_agent.py watch        # daemon autónomo
 python -u auto_bot.py                 # o: arranca el watch al detectar el juego
 ```
+
+## Puesta en marcha 24/7 (cómo funciona el sistema)
+
+El sistema tiene **3 capas** — entiende qué hace cada una y no tendrás que
+tocarlo nunca más:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 1. ARRANQUE CON WINDOWS                                     │
+│    shell:startup\lastz_auto_bot.lnk  +  Run key LastZAutoBot│
+│    → pythonw.exe -u bot\auto_bot.py  (oculto, sin ventana)  │
+│    Ambas vías disparan en cada inicio de sesión; el         │
+│    lockfile (%TEMP%\lastz_auto_bot.lock) deja solo una.     │
+├─────────────────────────────────────────────────────────────┤
+│ 2. VIGILANTE  (auto_bot.py — siempre corriendo)             │
+│    cada 10s busca Survival.exe:                             │
+│      juego abre  → lanza el watch con tu chat_mode          │
+│      juego cierra → mata el watch, sigue vigilando          │
+│    log: %TEMP%\lastz_auto_bot.log                           │
+├─────────────────────────────────────────────────────────────┤
+│ 3. WORKER  (lastz_agent.py watch 45 --auto)                 │
+│    claims 45s · chats 15s · colas por eventos · hospital    │
+│    · cierra popups · noticias oficiales ~8min               │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Instalar**: `install.bat` (doble click) — verifica Python, instala
+`frida`, y pregunta si quieres el auto-arranque (crea las dos vías).
+
+**Configurar**: `bot\config_gui.bat` (doble click) — modo del chatbot
+(`auto` responde solo / `suggest` te propone / `off` sin chats), LLM
+on/off, briefing VS diario, cooldown. `auto_bot` relee `chat_mode`
+cada vez que lanza el watch.
+
+**Verificar que corre**: `python -u lastz_agent.py status` con el juego
+abierto. O mira `%TEMP%\lastz_auto_bot.log` — debe decir
+`Survival.exe detectado -> arrancando watch`.
+
+**Si no arranca solo** (encendiste el PC y no hay bot): doble click en
+`bot\auto_bot.bat` — corre bajo tu sesión y sobrevive a todo.
+
+> ⚠️ **No uses el `.vbs` viejo**: Windows 11 26H2+ depreca VBScript y se
+> traga `wscript` en el arranque (el proceso nace y muere sin rastro).
+> Las vías actuales apuntan directo a `pythonw.exe`.
+
+**Actualizar el código**: solo reinicia el watch — mata su proceso y
+`auto_bot` lo relanza solo con el código nuevo en ~10s
+(`game_knowledge.md` ni eso: se recarga en cada consulta al LLM).
 
 ## Comandos
 

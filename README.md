@@ -22,8 +22,8 @@ inside the game process: no clicks, no macros, no OCR.
 | | |
 |---|---|
 | **`daily`** | Full daily routine: tech donations, ally help, mail (18 groups), quests, activities, gifts, VIP, battle pass, PVE, base resource collection, radar events |
-| **`watch`** | 24/7 daemon: every 45s new help requests · finished radars · mail · gifts · **hospital batch heal** · closes reward popups · **official news** (posts new items to chat — gift codes included). Queues react **on events** (push-handler hooks, <1s); 60s fallback sweep |
-| **`auto_bot`** | Watches for `Survival.exe` → starts/stops the daemon by itself. With `.vbs` in `shell:startup` you never think about it |
+| **`watch`** | 24/7 daemon: every 45s new help requests · finished radars · mail · gifts · **hospital batch heal** · **closes reward modals** (generic pattern over open windows — `UICommonRewardPopUp` & friends) · **official news** (posts new items to chat — gift codes included). Queues react **on events** (push-handler hooks, <1s); 60s fallback sweep |
+| **`auto_bot`** | Watches for `Survival.exe` → starts/stops the daemon by itself. Windows autostart via `shell:startup` shortcut + Run key (both point straight to `pythonw` — no VBScript) |
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
 | **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR** |
@@ -45,6 +45,54 @@ python -u lastz_agent.py daily        # full routine (9 steps)
 python -u lastz_agent.py watch        # autonomous daemon
 python -u auto_bot.py                 # or: starts watch when the game is detected
 ```
+
+## Running it 24/7 (how the system works)
+
+The system has **3 layers** — understand what each does and you'll never
+need to touch it again:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 1. WINDOWS STARTUP                                          │
+│    shell:startup\lastz_auto_bot.lnk  +  LastZAutoBot Run key│
+│    → pythonw.exe -u bot\auto_bot.py  (hidden, no window)    │
+│    Both fire at every sign-in; the lockfile                 │
+│    (%TEMP%\lastz_auto_bot.lock) keeps only one.             │
+├─────────────────────────────────────────────────────────────┤
+│ 2. WATCHDOG  (auto_bot.py — always running)                 │
+│    every 10s looks for Survival.exe:                        │
+│      game opens  → spawns the watch with your chat_mode     │
+│      game closes → kills the watch, keeps watching          │
+│    log: %TEMP%\lastz_auto_bot.log                           │
+├─────────────────────────────────────────────────────────────┤
+│ 3. WORKER  (lastz_agent.py watch 45 --auto)                 │
+│    claims 45s · chats 15s · event-driven queues · hospital  │
+│    · closes popups · official news ~8min                    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Install**: `install.bat` (double-click) — checks Python, installs
+`frida`, asks about Windows autostart (creates both paths).
+
+**Configure**: `bot\config_gui.bat` (double-click) — chatbot mode
+(`auto` answers on its own / `suggest` proposes / `off` no chats),
+LLM on/off, daily VS briefing, cooldown. `auto_bot` re-reads
+`chat_mode` every time it spawns the watch.
+
+**Check it's alive**: `python -u lastz_agent.py status` with the game
+open. Or look at `%TEMP%\lastz_auto_bot.log` — it should say
+`Survival.exe detectado -> arrancando watch`.
+
+**If it doesn't auto-start** (booted the PC and no bot): double-click
+`bot\auto_bot.bat` — runs under your session and survives anything.
+
+> ⚠️ **Don't use the old `.vbs`**: Windows 11 26H2+ deprecates VBScript
+> and swallows `wscript` at startup (it dies without a trace). The
+> current paths point straight to `pythonw.exe`.
+
+**After code updates**: just restart the watch — kill its process and
+`auto_bot` respawns it with the new code in ~10s (`game_knowledge.md`
+doesn't even need that: it reloads on every LLM call).
 
 ## Commands
 

@@ -362,9 +362,32 @@ Todos ✅ envían como `SFSNetwork.SendMessage(MsgDefines.X)` sin params:
   `getmetatable(um).__index`: `GetWindow(name)` → win|nil,
   `DestroyWindow(name)`, `GetWindowConfig`.
 - `_G.UIWindowNames` — enum nombre→nombre.
-- Ventanas reward que quedan abiertas tras claims:
-  `UIPresentGetRewardView`, `UIGiftPackageRewardGet`, `UIRewardBox`.
-  Cerrar: `pcall(mt.DestroyWindow, um, 'UIPresentGetRewardView')`.
+- Ventanas ABIERTAS = dict `um.windows` (nombre → {Name, PrefabPath,
+  State}). `um.windowsConfig` = registradas en la sesión;
+  `otherWindowStack`/`windowStack` = stacks internos.
+- El modal de "lo recogido" tras claims es **`UICommonRewardPopUp`**
+  (97 refs en lua — lo abren montones de vistas). Otros nombres vistos:
+  `UIPresentGetRewardView`, `UIGiftPackageRewardGet`, `UIRewardBox`,
+  `*RewardGet`, `*ResultPanel`, `*PopUp`, `*Success*`.
+- Cerrar — GENÉRICO por patrón (las listas fijas no alcanzan):
+  ```lua
+  local keep = {UIAlarm=1, UINoticeTips=1, MainUI_SU=1, -- + base UI
+    UIMultiLanguageFloatingBall=1, TouchScreenEffect=1,
+    UIWorldBlackTile=1, UIMainMiniMap=1, UIWorldPoint=1,
+    UICommonMessageBar=1, UIChatNew=1}
+  for name,w in pairs(um.windows) do
+    local s = tostring(name)
+    if not keep[s] and (s:match('Reward') or s:match('PopUp')
+       or s:match('Result') or s:match('Award') or s:match('Gain')
+       or s:match('Success') or s:match('Get')) then
+      pcall(mt.DestroyWindow, um, s)
+    end
+  end
+  ```
+- ⚠️ **Timing**: el modal lo abre la RESPUESTA ASYNC del server a tu
+  `SendMessage` — un dismiss en el mismo exec que los sends corre ANTES
+  de que el popup exista (cerraba 0 siempre). Cerrarlo como paso aparte
+  (~2s después o en el tick siguiente).
 - ⚠️ Hospital/repair: `UI_SUBuildRepair`, `UIHospitalView`,
   `UIHospitalMainView` devuelven nil en `otherWindows` incluso con la
   ventana abierta — nombre registrado real no identificado. La vista vive

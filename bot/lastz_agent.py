@@ -172,18 +172,10 @@ if gn > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
 end
 emit('gift', gn)
--- 6. cierra popups de recompensa
-local um = UIManager.Instance
-local umt = getmetatable(um).__index
-local names = {'UIPresentGetRewardView','UIGiftPackageRewardGet','UIRewardBox',
-               'UIHalloweenRewardTip','UIFishRewardGet','UICommonReward',
-               'UICommonRewardGet','UIRewardGetAnimation'}
-local closed = 0
-for _,wn in ipairs(names) do
-  local ok,w = pcall(umt.GetWindow, um, wn)
-  if ok and w then pcall(umt.DestroyWindow, um, wn) closed = closed + 1 end
-end
-emit('popup', closed)
+-- NOTA: el cierre de popups NO va aqui — los sends son async y el
+-- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
+-- llega despues de este exec. El watch corre LUA_DISMISS_REWARD al
+-- final de cada tick, cuando las ventanas ya existen.
 return table.concat(out, ';')
 """
 
@@ -370,23 +362,29 @@ local ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
 return 'regalos='..n..' sent='..tostring(ok)
 """
 
-# Cierra popups de recompensa que quedan abiertos tras los claims.
-# GetWindow devuelve la ventana si esta abierta; DestroyWindow la fuerza.
+# Cierra ventanas de recompensa/resultado que quedan abiertas tras los claims.
+# Generico por patron sobre UIManager.windows (solo ventanas ABIERTAS):
+# la lista fija no alcanzaba — el modal real es UICommonRewardPopUp.
+# keep = UI base del juego que jamas se debe cerrar.
 LUA_DISMISS_REWARD = r"""
 local um = UIManager.Instance
 local mt = getmetatable(um).__index
-local names = {'UIPresentGetRewardView','UIGiftPackageRewardGet','UIRewardBox',
-               'UIHalloweenRewardTip','UIFishRewardGet','UICommonReward',
-               'UICommonRewardGet','UIRewardGetAnimation'}
-local closed = 0
-for _,wn in ipairs(names) do
-  local ok,w = pcall(mt.GetWindow, um, wn)
-  if ok and w then
-    pcall(mt.DestroyWindow, um, wn)
-    closed = closed + 1
+local keep = {UIAlarm=1, UINoticeTips=1, UIMultiLanguageFloatingBall=1,
+              TouchScreenEffect=1, MainUI_SU=1, UIWorldBlackTile=1,
+              UIMainMiniMap=1, UIWorldPoint=1, UICommonMessageBar=1,
+              UIChatNew=1}
+local closed = {}
+for name,w in pairs(um.windows) do
+  local s = tostring(name)
+  if not keep[s] and (s:match('Reward') or s:match('PopUp')
+     or s:match('Result') or s:match('Award') or s:match('Gain')
+     or s:match('Success') or s:match('Get')) then
+    pcall(mt.DestroyWindow, um, s)
+    closed[#closed+1] = s
   end
 end
-return 'cerradas='..closed
+return 'cerradas='..tostring(#closed)..(#closed > 0
+  and ':'..table.concat(closed, ',') or '')
 """
 
 # Hospital: formato real capturado por sniffer al pulsar "curar" en la UI:
@@ -1027,9 +1025,14 @@ return table.concat(out, '\n')
                     if kv.get('gift', '0') != '0':
                         print('[watch] gift: reclamados=%s' % kv['gift'],
                               flush=True)
-                    if kv.get('popup', '0') != '0':
-                        print('[watch] popup: cerradas=%s' % kv['popup'],
-                              flush=True)
+                # --- cerrar popups de recompensa: cada tick ---
+                # Los sends de claims/colas son ASYNC: el modal
+                # (UICommonRewardPopUp) lo abre la respuesta del server
+                # despues del exec — por eso el cierre corre aqui, al
+                # final del tick, cuando las ventanas ya existen.
+                d = self.exec(LUA_DISMISS_REWARD)
+                if d and not d.rstrip().endswith('=0'):
+                    print('[watch] popup %s' % d, flush=True)
         except KeyboardInterrupt:
             print('[watch] detenido', flush=True)
 
@@ -1069,6 +1072,7 @@ return table.concat(out, '\n')
             "local ok,e=pcall(function() return m:UseNewResBatchCollect() end) "
             "return 'collect='..tostring(ok)..' '..tostring(e)"), flush=True)
         print('== 9/9 cerrar popups + estado final ==', flush=True)
+        time.sleep(2)   # el modal lo abre la respuesta async del server
         print(' ', self.exec(LUA_DISMISS_REWARD), flush=True)
         print(' ', self.exec(LUA_STATUS), flush=True)
 
