@@ -97,6 +97,11 @@ def main():
             proc.terminate()
         netmon.terminate()
         print('\n[auto] detenido', flush=True)
+    finally:
+        try:
+            os.remove(LOCK)
+        except OSError:
+            pass
 
 
 LOG = os.path.join(os.environ['TEMP'], 'lastz_auto_bot.log')

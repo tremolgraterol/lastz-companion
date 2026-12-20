@@ -14,6 +14,15 @@ echo   lastz-companion - instalador / installer
 echo  ================================================
 echo.
 
+REM ---- 0. Matar instancia vieja del bot (si quedo corriendo) -----------------
+if exist "%TEMP%\lastz_auto_bot.lock" (
+    for /f %%p in ('type "%TEMP%\lastz_auto_bot.lock"') do (
+        tasklist /FI "PID eq %%p" /FO CSV /NH | findstr /I "python" >nul && taskkill /F /T /PID %%p >nul 2>&1
+    )
+    del /q "%TEMP%\lastz_auto_bot.lock" >nul 2>&1
+    echo    Instancia anterior del bot detenida.
+)
+
 REM ---- 1. Python (auto-instala: winget o descarga directa) ---------------
 echo [1/4] Verificando Python / Checking Python...
 where python >nul 2>&1
