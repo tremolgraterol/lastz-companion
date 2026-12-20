@@ -34,7 +34,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 |---|---|
 | **`daily`** | Rutina diaria completa: donaciones tech, ayuda a aliados, correo (18 grupos), quests, actividad, regalos, VIP, pase, PVE, recolección de recursos, radares |
 | **`watch`** | Daemon 24/7: cada 45s ayudas nuevas · radares terminados · correo · regalos · **cura heridos del hospital por lotes (~2h)** · **cierra modales de recompensa** (patrón genérico sobre ventanas abiertas — `UICommonRewardPopUp` & cía) · **noticias oficiales** (publica en el chat lo nuevo: gift codes incl.). Colas reaccionan **por eventos** (hooks en push handlers, <1s); barrido de respaldo a 60s |
-| **`auto_bot`** | Detecta `Survival.exe` → arranca/para el daemon solo. Auto-arranque con Windows vía acceso directo en `shell:startup` + Run key (ambos apuntan a `pythonw` — sin VBScript) |
+| **`auto_bot`** | Detecta `Survival.exe` → arranca/para el daemon solo. Auto-arranque con Windows vía Run key + `.bat` en `shell:startup` (→ `wscript` + `auto_bot.vbs`) — persistencia en **sesión de usuario**, deliberadamente sin servicio ni tarea programada |
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
 | **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR** |
@@ -71,9 +71,9 @@ tocarlo nunca más:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ 1. ARRANQUE CON WINDOWS                                     │
-│    shell:startup\lastz_auto_bot.lnk  +  Run key LastZAutoBot│
-│    → pythonw.exe -u bot\auto_bot.py  (oculto, sin ventana)  │
+│ 1. ARRANQUE CON WINDOWS  (sesión de usuario, NO servicio)   │
+│    Run key LastZAutoBot → pythonw -u bot\auto_bot.py        │
+│    shell:startup\lastz_auto_bot.bat → wscript auto_bot.vbs  │
 │    Ambas vías disparan en cada inicio de sesión; el         │
 │    lockfile (%TEMP%\lastz_auto_bot.lock) deja solo una.     │
 ├─────────────────────────────────────────────────────────────┤
@@ -104,9 +104,14 @@ abierto. O mira `%TEMP%\lastz_auto_bot.log` — debe decir
 **Si no arranca solo** (encendiste el PC y no hay bot): doble click en
 `bot\auto_bot.bat` — corre bajo tu sesión y sobrevive a todo.
 
-> ⚠️ **No uses el `.vbs` viejo**: Windows 11 26H2+ depreca VBScript y se
-> traga `wscript` en el arranque (el proceso nace y muere sin rastro).
-> Las vías actuales apuntan directo a `pythonw.exe`.
+> ℹ️ **Por qué no un servicio ni tarea programada** (es deliberado): los
+> servicios y `schtasks` corren en la *sesión 0* — sin escritorio, con un
+> `%TEMP%` distinto y sin acceso a la ventana del juego, así que no podrían
+> inyectarse a `Survival.exe`. Además `schtasks` pide admin. El Run key de
+> HKCU + la carpeta Startup corren dentro de **tu** sesión, sin admin y sin
+> ventana. La carpeta Startup usa `.bat → wscript auto_bot.vbs` porque ese
+> destacamento es el único que sobrevive al cierre de la consola que lo lanzó.
+> El arranque queda registrado en `%TEMP%\lastz_autostart.log`.
 
 **Actualizar el código**: solo reinicia el watch — mata su proceso y
 `auto_bot` lo relanza solo con el código nuevo en ~10s
