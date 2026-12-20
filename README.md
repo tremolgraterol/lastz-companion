@@ -112,6 +112,11 @@ open. Or look at `%TEMP%\lastz_auto_bot.log` — it should say
 > `.bat → wscript auto_bot.vbs` because that detach is the only launch that
 > survives the console that spawned it closing. Every boot is logged to
 > `%TEMP%\lastz_autostart.log`.
+>
+> ℹ️ What persists is only the **watchdog process** (pythonw). The hook
+> inside the game (the Lua listener + sniffers) does **not** persist: it
+> lives in `Survival.exe` memory and dies with it — every time the game
+> opens, the watch reinstalls it fresh in the new session.
 
 **After code updates**: just restart the watch — kill its process and
 `auto_bot` respawns it with the new code in ~10s (`game_knowledge.md`

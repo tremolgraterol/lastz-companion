@@ -112,6 +112,11 @@ abierto. O mira `%TEMP%\lastz_auto_bot.log` — debe decir
 > ventana. La carpeta Startup usa `.bat → wscript auto_bot.vbs` porque ese
 > destacamento es el único que sobrevive al cierre de la consola que lo lanzó.
 > El arranque queda registrado en `%TEMP%\lastz_autostart.log`.
+>
+> ℹ️ Lo que persiste es solo el **proceso vigilante** (pythonw). El hook
+> dentro del juego (el listener Lua + sniffers) **no persiste**: vive en
+> memoria de `Survival.exe` y muere al cerrarlo — cada vez que el juego
+> abre, el watch lo reinstala limpio en la sesión nueva.
 
 **Actualizar el código**: solo reinicia el watch — mata su proceso y
 `auto_bot` lo relanza solo con el código nuevo en ~10s
