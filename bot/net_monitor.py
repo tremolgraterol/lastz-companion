@@ -12,6 +12,11 @@ Uso: python -u net_monitor.py          # daemon (imprime solo transiciones)
 """
 import os, sys, time, socket, subprocess, csv, datetime
 
+# ping/powershell son apps de consola: bajo pythonw cada subprocess.run
+# abre una ventana que parpadea. CREATE_NO_WINDOW lo evita.
+_NO_WIN = ({'creationflags': subprocess.CREATE_NO_WINDOW}
+           if hasattr(subprocess, 'CREATE_NO_WINDOW') else {})
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(_HERE, '..', 'ranking', 'net_log.csv')
 INTERVAL = 10
@@ -26,14 +31,14 @@ def _gateway():
         ['powershell', '-NoProfile', '-Command',
          "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' | "
          'Sort-Object RouteMetric | Select-Object -First 1).NextHop'],
-        capture_output=True, text=True).stdout.strip()
+        capture_output=True, text=True, **_NO_WIN).stdout.strip()
     return out if out and out != '0.0.0.0' else '192.168.30.1'
 
 
 def ping_ms(host, timeout=1):
     """ms de ping o None si falla."""
     p = subprocess.run(['ping', '-n', '1', '-w', str(timeout * 1000), host],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, **_NO_WIN)
     if p.returncode != 0:
         return None
     for tok in p.stdout.replace('=', ' ').replace('<', ' ').split():

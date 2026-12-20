@@ -5,6 +5,11 @@ Uso: python -u auto_bot.py
 """
 import subprocess, sys, time, os, json
 
+# tasklist/ping son apps de consola: bajo pythonw (sin consola) cada
+# subprocess.run abre una ventana nueva que parpadea cada chequeo.
+_NO_WIN = ({'creationflags': subprocess.CREATE_NO_WINDOW}
+           if hasattr(subprocess, 'CREATE_NO_WINDOW') else {})
+
 GAME = 'Survival.exe'
 INTERVAL = 10          # segundos entre chequeos de proceso
 WATCH_INTERVAL = '45'  # segundos entre ciclos del bot
@@ -19,7 +24,7 @@ except Exception:
 
 def _pid_alive(pid):
     out = subprocess.run(['tasklist', '/FI', 'PID eq %d' % pid, '/NH'],
-                         capture_output=True, text=True).stdout
+                         capture_output=True, text=True, **_NO_WIN).stdout
     return str(pid) in out
 
 
@@ -49,21 +54,13 @@ def _chat_mode():
 def game_running():
     out = subprocess.run(
         ['tasklist', '/FI', 'IMAGENAME eq ' + GAME, '/NH'],
-        capture_output=True, text=True).stdout
+        capture_output=True, text=True, **_NO_WIN).stdout
     return GAME.lower() in out.lower()
 
 
 def main():
     single_instance()
     print('[auto] vigilando proceso %s — arrancare el bot cuando lo vea' % GAME, flush=True)
-    # monitor de red: corre siempre (diagnostica caidas aunque el juego este cerrado)
-    netmon = subprocess.Popen(
-        [sys.executable, '-u', os.path.join(HERE, 'net_monitor.py')],
-        cwd=HERE,
-        stdout=open(os.path.join(os.environ['TEMP'], 'lastz_netmon.log'), 'a',
-                  encoding='utf-8'),
-        stderr=subprocess.STDOUT)
-    print('[auto] net_monitor activo (log: %%TEMP%%\\lastz_netmon.log)', flush=True)
     proc = None
     try:
         while True:
@@ -90,19 +87,10 @@ def main():
                     except Exception:
                         proc.kill()
                     proc = None
-            if netmon.poll() is not None:
-                print('[auto] net_monitor caido -> relanzando', flush=True)
-                netmon = subprocess.Popen(
-                    [sys.executable, '-u', os.path.join(HERE, 'net_monitor.py')],
-                    cwd=HERE,
-                    stdout=open(os.path.join(os.environ['TEMP'],
-                                'lastz_netmon.log'), 'a', encoding='utf-8'),
-                    stderr=subprocess.STDOUT)
             time.sleep(INTERVAL)
     except KeyboardInterrupt:
         if proc and proc.poll() is None:
             proc.terminate()
-        netmon.terminate()
         print('\n[auto] detenido', flush=True)
     finally:
         try:
