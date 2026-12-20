@@ -653,6 +653,8 @@ class LastZAgent:
         self._pending = None
         self._last_reattach = 0.0
         self._suspect_cycles = 0
+        self._srv_delta = 0.0        # segundos server-vs-epoch (de la sesion)
+        self._srv_ts = 0.0           # ultima lectura del delta
 
     def attach(self):
         dev = frida.get_local_device()
@@ -806,12 +808,28 @@ class LastZAgent:
                 .replace('RADAR_SAVE_PLACEHOLDER',
                          'true' if self._radar_save_day() else 'false'))
 
+    def _game_now(self):
+        """Hora DEL JUEGO (hora Apocalipsis ~UTC) — NO la hora local.
+        UITimeManagerInstance.serverDeltaTime es el offset de la sesion;
+        se refresca via exec cada ~5min. Fallback: UTC puro (delta=0)."""
+        now = time.time()
+        if now - self._srv_ts > 300:
+            try:
+                d = float(self.exec(
+                    "return tostring(UITimeManagerInstance.serverDeltaTime)")
+                    or 0)
+                self._srv_delta = d
+            except Exception:
+                pass
+            self._srv_ts = now
+        return datetime.datetime.utcfromtimestamp(now + self._srv_delta)
+
     def _radar_save_day(self):
-        """Jueves y domingo los eventos FINISHED del radar se guardan:
-        su claim puntua en el tema del dia VS siguiente (vie=crecimiento,
-        lun=vehiculo). Gate: config radar_save_days (default true)."""
+        """Jueves y domingo (hora del JUEGO) los eventos FINISHED del radar
+        se guardan: su claim puntua en el tema del dia VS siguiente
+        (vie=crecimiento, lun=vehiculo). Gate: config radar_save_days."""
         return (CFG.get('radar_save_days', True)
-                and datetime.datetime.now().weekday() in (3, 6))
+                and self._game_now().weekday() in (3, 6))
 
     def _su_plan_lua(self):
         """Tabla Lua {tipo_cola -> {type2s a probar}} segun el dia VS.
@@ -821,7 +839,7 @@ class LastZAgent:
         if CFG.get('heal_speedup', True):
             plan[3] = (4,)                       # hospital: curas
         if CFG.get('vs_day_speedups', True):
-            wd = datetime.datetime.now().weekday()
+            wd = self._game_now().weekday()
             if wd == 2:                          # miercoles: ciencia
                 plan[6] = (1, 3, 6, 7)
             elif wd == 4:                        # viernes: cualquier cola
@@ -1105,10 +1123,11 @@ return table.concat(out, '\n')
             lasts[room] = int(r) if r.isdigit() else 0
         print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
-        wd = datetime.datetime.now().weekday()
-        tip = VS_TIPS.get(_bot_lang(), VS_TIPS['en']).get(wd)
+        gnow = self._game_now()
+        tip = VS_TIPS.get(_bot_lang(), VS_TIPS['en']).get(gnow.weekday())
         if tip:
-            print('[watch] hoy: %s' % tip, flush=True)
+            print('[watch] hoy(%s juego): %s'
+                  % (gnow.strftime('%H:%M'), tip), flush=True)
         if self._radar_save_day():
             print('[watch] radar: dia de guardado — los FINISHED se '
                   'acumulan para manana', flush=True)
@@ -1179,9 +1198,9 @@ return table.concat(out, '\n')
                                           1 for _, o in snap.values() if o)),
                                       flush=True)
                         presence = snap
-                # --- briefing VS diario (una vez al dia, desde las 8h) ---
+                # --- briefing VS diario (una vez al dia DE JUEGO, desde las 8h server) ---
                 if chat == 'auto' and CFG.get('vs_briefing', True):
-                    now = datetime.datetime.now()
+                    now = self._game_now()
                     lang = _bot_lang()
                     if str(now.date()) != last_vs_date and now.hour >= 8:
                         tip = VS_TIPS.get(lang, VS_TIPS['en']).get(
