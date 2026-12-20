@@ -253,6 +253,71 @@ if #gu > 0 then
   pcall(SFSNetwork.SendMessage, 'gather.collect.reward', gu)
 end
 emit('gather', #gu)
+-- 6. ataques entrantes — RadarAlarmDataManager.IsMarchInMyAlarm es la
+--    MISMA logica con la que el juego pinta las alertas rojas del radar.
+--    Dedup en _G.__alarm_sent (uuid->true): detalle solo la 1a vez.
+if ALERTS_PLACEHOLDER then
+  local ram = DataCenter.RadarAlarmDataManager
+  local wm = DataCenter.WorldMarchDataManager
+  _G.__alarm_sent = _G.__alarm_sent or {}
+  local inc, newd = 0, {}
+  for _, m in pairs(wm.allMarches or {}) do
+    local okA, isMine = pcall(function() return ram:IsMarchInMyAlarm(m) end)
+    if okA and isMine then
+      inc = inc + 1
+      local uk = tostring(m.uuid)
+      if not _G.__alarm_sent[uk] then
+        _G.__alarm_sent[uk] = true
+        local eta = math.floor(((tonumber(m.endTime) or 0) - os.time()*1000) / 1000)
+        newd[#newd+1] = string.format('%s|%s|%d',
+          tostring(m.ownerName or '?'), tostring(m.allianceAbbr or '?'), eta)
+      end
+    end
+  end
+  emit('incoming', inc)
+  if #newd > 0 then emit('inc', table.concat(newd, ',')) end
+end
+-- 7. marcha automatica a eventos de radar type=21/22 (ver game_api §5.1):
+--    state=0 + type marchable + formacion libre + no enviada ya. Dedup
+--    por uuid de EVENTO (_G.__march_sent) — el evento persiste state=0
+--    hasta que la marcha llega, sin dedup reenviariamos cada ciclo.
+if MARCH_PLACEHOLDER and _G.__march_send then
+  local afd = DataCenter.ArmyFormationDataManager
+  local wmym = DataCenter.WorldMyMarchDataManager
+  _G.__march_sent = _G.__march_sent or {}
+  local marchok, marchwait = 0, 0
+  for k,e in pairs(rm.events or {}) do
+    if tonumber(e.state) == 0 and not _G.__march_sent[tostring(e.uuid)] then
+      local t = etm:GetDetectEventTemplate(tonumber(e.eventId) or 0)
+      local ty = t and tonumber(t.type) or -1
+      local tgt = ty == 21 and 2 or (ty == 22 and 47 or nil)
+      if tgt then
+        -- ya hay marcha mia hacia ese punto? (relog dedup)
+        local ya = false
+        for _, mm in pairs(wmym.allMarches or {}) do
+          if tostring(mm.targetPos) == tostring(e.pointId) then ya = true break end
+        end
+        if not ya then
+          local fid
+          for i = 1, 3 do
+            local fi = afd:GetOneArmyInfoByIndex(i)
+            if fi and tonumber(fi.state) == 0 then fid = fi.uuid break end
+          end
+          if fid then
+            _G.__march_sent[tostring(e.uuid)] = true
+            _G.__march_send(fid, e.pointId, tgt,
+              ty == 22 and e.relatedUuid or 0)
+            marchok = marchok + 1
+          else
+            marchwait = marchwait + 1
+          end
+        end
+      end
+    end
+  end
+  emit('marchok', marchok)
+  emit('marchwait', marchwait)
+end
 -- NOTA: el cierre de popups NO va aqui — los sends son async y el
 -- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
 -- llega despues de este exec. El watch corre LUA_DISMISS_REWARD al
@@ -444,6 +509,53 @@ if not _G.__sniff_log then
     end)
     return orig(md, ...)
   end
+end
+-- __march_send: marcha a un punto del mundo con el formato REAL capturado
+-- por sniffer (game_api.md §5.1). Wire:
+--   world.march.formation.new <fid> <target> <targetUid>
+--     '<src>;<dst>' 0 -1 true <formationParam:SFSObject> 789 -1 false -1 false 0
+-- formationParam: formations=SFSArray de 3 dataHolders (c/u con sus
+-- heroInfos), heroInfos=los heroes de ESTA formacion, uuid, power.
+-- heroInfos son HEROES {heroUuid,index}, no soldados.
+_G.__march_send = function(fid, dstPoint, target, targetUid)
+  local ok0, err0 = pcall(function()
+    local afd = DataCenter.ArmyFormationDataManager
+    local function holder(uuid, heroes)
+      local dh = SFSObject.New()
+      local arr = SFSArray.New()
+      for hu, idx in pairs(heroes or {}) do
+        local ho = SFSObject.New()
+        ho:PutLong('heroUuid', hu)
+        ho:PutInt('index', tonumber(idx) or 0)
+        arr:AddSFSObject(ho)
+      end
+      dh:PutSFSArray('heroInfos', arr)
+      dh:PutLong('uuid', uuid)
+      dh:PutLong('power', tonumber(FormationUtil.GetFormationPowerByUuid(uuid)) or 0)
+      return dh, arr
+    end
+    local fps = SFSArray.New()
+    local myHeroes
+    for i = 1, 3 do
+      local fi = afd:GetOneArmyInfoByIndex(i)
+      if fi then
+        local dh, harr = holder(fi.uuid, fi.heroes)
+        fps:AddSFSObject(dh)
+        if tostring(fi.uuid) == tostring(fid) then myHeroes = harr end
+      end
+    end
+    local fp = SFSObject.New()
+    fp:PutSFSArray('formations', fps)
+    fp:PutSFSArray('heroInfos', myHeroes or SFSArray.New())
+    fp:PutLong('uuid', fid)
+    fp:PutLong('power', tonumber(FormationUtil.GetFormationPowerByUuid(fid)) or 0)
+    pcall(SFSNetwork.SendMessage, 'world.march.formation.new',
+      fid, target, targetUid,
+      tostring(LuaEntry.Player.world_main_pos)..';'..tostring(dstPoint),
+      0, -1, true, fp, 789, -1, false, -1, false, 0)
+    print('[MARCH] enviada fid='..tostring(fid)..' -> '..tostring(dstPoint))
+  end)
+  if not ok0 then print('[MARCH] error: '..tostring(err0)) end
 end
 local qdt = getmetatable(DataCenter.QueueDataManager).__index
 _G.__fin_sent = _G.__fin_sent or {}
@@ -870,7 +982,11 @@ class LastZAgent:
                 .replace('RADAR_SAVE_PLACEHOLDER',
                          'true' if self._radar_save_day() else 'false')
                 .replace('RES_GATE_PLACEHOLDER',
-                         'true' if res_ok else 'false'))
+                         'true' if res_ok else 'false')
+                .replace('ALERTS_PLACEHOLDER',
+                         'true' if CFG.get('attack_alerts', True) else 'false')
+                .replace('MARCH_PLACEHOLDER',
+                         'true' if CFG.get('radar_march', True) else 'false'))
 
     def _game_now(self):
         """Hora DEL JUEGO (hora Apocalipsis ~UTC) — NO la hora local.
@@ -920,6 +1036,39 @@ class LastZAgent:
                 .replace('HEAL_SU_PLACEHOLDER',
                          'true' if CFG.get('heal_speedup', True) else 'false')
                 .replace('SU_PLAN_PLACEHOLDER', self._su_plan_lua()))
+
+    def _alert_attack(self, inc):
+        """Alerta visible de ataque entrante: globo de Windows (NotifyIcon,
+        sin deps, proceso detached) + webhook opcional (alert_webhook en
+        config — POST JSON, ej. Discord/Telegram)."""
+        detalles = '; '.join(inc.split(','))
+        msg = 'ATAQUE ENTRANTE: %s' % detalles
+        try:
+            ps = (
+                "Add-Type -AssemblyName System.Windows.Forms;"
+                "$n=New-Object System.Windows.Forms.NotifyIcon;"
+                "$n.Icon=[System.Drawing.SystemIcons]::Warning;"
+                "$n.Visible=$true;"
+                "$n.ShowBalloonTip(9000,'LAST Z',%s,'Warning');"
+                "Start-Sleep 10;$n.Dispose()"
+                % repr(msg))
+            subprocess.Popen(
+                ['powershell', '-NoProfile', '-WindowStyle', 'Hidden', '-c', ps],
+                creationflags=subprocess.CREATE_NO_WINDOW
+                if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0)
+        except Exception as e:
+            print('[watch] toast fallo: %s' % e, flush=True)
+        url = CFG.get('alert_webhook', '')
+        if url:
+            try:
+                import urllib.request
+                urllib.request.urlopen(urllib.request.Request(
+                    url, data=json.dumps(
+                        {'content': msg, 'text': msg}).encode(),
+                    headers={'Content-Type': 'application/json'}),
+                    timeout=8)
+            except Exception as e:
+                print('[watch] webhook fallo: %s' % e, flush=True)
 
     def _request_help_list(self):
         """otherHelpInfoList NO se auto-puebla — el server solo manda la
@@ -1373,6 +1522,17 @@ return table.concat(out, '\n')
                     if kv.get('gather', '0') != '0':
                         print('[watch] recoleccion: recompensas=%s'
                               % kv['gather'], flush=True)
+                    if kv.get('marchok', '0') != '0':
+                        print('[watch] MARCHA radar: enviadas=%s'
+                              % kv['marchok'], flush=True)
+                    if kv.get('marchwait', '0') != '0':
+                        print('[watch] marcha radar: %s eventos sin '
+                              'formacion libre' % kv['marchwait'], flush=True)
+                    if kv.get('inc'):
+                        # ataques NUEVOS hacia mi: 'nombre|abbr|eta_s,...'
+                        print('[watch] *** ATAQUE ENTRANTE: %s ***'
+                              % kv['inc'], flush=True)
+                        self._alert_attack(kv['inc'])
                 # --- cerrar popups de recompensa: cada tick ---
                 # Los sends de claims/colas son ASYNC: el modal
                 # (UICommonRewardPopUp) lo abre la respuesta del server
