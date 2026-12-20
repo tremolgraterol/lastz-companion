@@ -404,7 +404,9 @@ if not _G.__sniff_log then
   _G.__march_dump4 = ''
   local orig = SFSNetwork.SendMessage
   _G.__sniff_orig = orig
-  local function deep(x,d)
+  -- dump con cap de 120 nodos por arg + depth 5: sin cap, un patron
+  -- amplio congela el juego recorriendo tablas gigantes
+  local function deep(x,d,b)
     if d<=0 or type(x)~='table' then return tostring(x):sub(1,22) end
     if x.ToLuaTable then
       local ok,t = pcall(function() return x:ToLuaTable() end)
@@ -412,8 +414,10 @@ if not _G.__sniff_log then
     end
     local s=''
     for k,v in pairs(x) do
+      if b.n>120 then return s..' ...CUT' end
+      b.n=b.n+1
       s=s..' '..tostring(k)..'='
-      if type(v)=='table' then s=s..'{'..deep(v,d-1)..'}'
+      if type(v)=='table' then s=s..'{'..deep(v,d-1,b)..'}'
       else s=s..tostring(v):sub(1,22) end
     end
     return s
@@ -423,14 +427,18 @@ if not _G.__sniff_log then
     pcall(function()
       local line='1:'..tostring(md)
       for i,v in ipairs(a) do
-        line=line..' '..(i+1)..':'..tostring(v):sub(1,160)
+        line=line..' '..(i+1)..':'..tostring(v):sub(1,120)
       end
       local L=_G.__sniff_log
       L[#L+1]=line
       if #L>60 then table.remove(L,1) end
       if tostring(md):match(_G.__sniff_pat or '') then
+        local b={n=0}
         local o=tostring(md)..' |'
-        for i,v in ipairs(a) do o=o..i..':{'..deep(v,8)..'} ' end
+        for i,v in ipairs(a) do
+          b.n=0
+          o=o..i..':{'..deep(v,5,b)..'} '
+        end
         _G.__march_dump4 = (_G.__march_dump4 or '')..'\n'..o
       end
     end)
