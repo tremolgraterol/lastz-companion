@@ -380,33 +380,24 @@ end
 server lo ignora (rest no baja). Filtrar por `num>0` o el watch spamea
 sends vacíos cada tick.
 
-### 9.2 Tareas principales — `TaskManager` ✅
+### 9.2 Tareas — botón "Reclamar todo" ✅ (sniffer)
 
-El "Reclamar todo" del panel de quests principales. Los métodos van por
-`getmetatable(m).__index`:
+Pulsar el botón real envía **`DailyQuestGetAllReward`**
+(`receive.daily.task.and.stage.reward`) — cubre quests diarias Y
+recompensas de stage en un solo send, sin params. El server responde
+con `push.task.complete`, `push.achievement.update` y los rewards.
 
-| Método | Resultado |
-|--------|-----------|
-| `GetCanReceivedMainList()` | ids reclamables de la lista principal (`'3100003'`…) |
-| `GetCanReceivedList()` | ids reclamables totales (incluye main + otras) |
-| `ReceiveOneTask(id)` | Reclama UNA — verificado, la saca de la lista |
+Gate local (no disparar a ciegas):
+`DailyTaskManager.dailyQuestTasks` → `state==1` = reclamable,
+`0`=en curso, `2`=cobrada.
 
-```lua
-local mt = getmetatable(DataCenter.TaskManager).__index
-local seen = {}
-for _,fn in ipairs({'GetCanReceivedMainList','GetCanReceivedList'}) do
-  for _,id in pairs(mt[fn](DataCenter.TaskManager) or {}) do
-    local s = tostring(id)
-    if not seen[s] then seen[s]=true pcall(mt.ReceiveOneTask, m, id) end
-  end
-end
-```
-
-⚠️ `ReceiveOneTask` envía por una referencia **cacheada** de
-`SendMessage` — el sniffer de `SFSNetwork.SendMessage` no la captura;
-verificar el éxito re-leyendo la lista (el id desaparece).
-⚠️ El claim-all del panel de **tareas diarias** (`UITaskDayView.
-OnClickGetAllRewardBtn`) es `DailyQuestGetAllReward` — otro sistema.
+⚠️ **Trampa**: `TaskManager.ReceiveOneTask(id)` (via
+`GetCanReceivedMainList`/`GetCanReceivedList`) **NO reclama en el
+server** — solo saca el id de la lista cliente (el send va por una ref
+cacheada que no emite). Confirmado: las tareas "reclamadas" así seguían
+pendientes en el server. Usar `DailyQuestGetAllReward`.
+`TaskRewardGetDayAct` (`task.reward.get.day.act`) = milestones de
+puntos de actividad — send aparte en el mismo panel.
 
 ---
 

@@ -184,26 +184,20 @@ for id, d in pairs(hes.dataDict or {}) do
   end
 end
 emit('fxskill', fx)
--- 5c. tareas principales — GetCanReceived*List devuelve ids reclamables;
---     ReceiveOneTask(id) reclama cada una (envia por ref cacheada, el
---     sniffer de SendMessage no la ve — VERIFICADO: 91 claims en una pasada)
-local tm = DataCenter.TaskManager
-local tmt = getmetatable(tm).__index
-local tseen, taskn = {}, 0
-for _,fn in ipairs({'GetCanReceivedMainList', 'GetCanReceivedList'}) do
-  local ok, l = pcall(tmt[fn], tm)
-  if ok and type(l) == 'table' then
-    for _,id in pairs(l) do
-      local sid = tostring(id)
-      if not tseen[sid] then
-        tseen[sid] = true
-        pcall(tmt.ReceiveOneTask, tm, id)
-        taskn = taskn + 1
-      end
-    end
-  end
+-- 5c. tareas diarias — el boton "Reclamar todo" REAL manda
+--     DailyQuestGetAllReward (receive.daily.task.and.stage.reward),
+--     capturado con sniffer. Gate: DailyTaskManager.dailyQuestTasks
+--     state==1 = reclamable. (ReceiveOneTask del TaskManager NO sirve:
+--     solo muta la lista cliente, el server nunca recibe el claim)
+local dt = DataCenter.DailyTaskManager
+local tpend = 0
+for k,t in pairs(dt.dailyQuestTasks or {}) do
+  if tonumber(t.state or t.questState or -1) == 1 then tpend = tpend + 1 end
 end
-emit('tasks', taskn)
+if tpend > 0 then
+  pcall(SFSNetwork.SendMessage, MsgDefines.DailyQuestGetAllReward)
+end
+emit('tasks', tpend)
 -- NOTA: el cierre de popups NO va aqui — los sends son async y el
 -- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
 -- llega despues de este exec. El watch corre LUA_DISMISS_REWARD al
@@ -1104,17 +1098,8 @@ return table.concat(out, '\n')
         print(' ', self.exec(LUA_HELPALL), flush=True)
         print('== 3/9 correo ==', flush=True)
         self.mail_claim()
-        print('== 4/9 quest diarias + tareas principales ==', flush=True)
+        print('== 4/9 quest diarias (claim-all real) ==', flush=True)
         print(' ', self.send('DailyQuestGetAllReward'), flush=True)
-        print(' ', self.exec(
-            "local tm=DataCenter.TaskManager local mt=getmetatable(tm).__index "
-            "local seen,n={},0 "
-            "for _,fn in ipairs({'GetCanReceivedMainList','GetCanReceivedList'}) do "
-            "local ok,l=pcall(mt[fn],tm) "
-            "if ok and type(l)=='table' then for _,id in pairs(l) do "
-            "local s=tostring(id) if not seen[s] then seen[s]=true "
-            "pcall(mt.ReceiveOneTask,tm,id) n=n+1 end end end end "
-            "return 'tareas='..n"), flush=True)
         print('== 5/9 actividad diaria + regalos alianza ==', flush=True)
         print(' ', self.send('TaskRewardGetDayAct'), flush=True)
         print(' ', self.send('AllianceReceiveAllGift'), flush=True)
