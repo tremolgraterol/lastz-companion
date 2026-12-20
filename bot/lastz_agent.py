@@ -394,6 +394,48 @@ return table.concat(out, ';')
 # en _G en cada llamada); envuelve los metodos solo la primera vez.
 LUA_HOOK_QUEUES = LUA_SU_FN + r"""
 _G.__su_plan = _G.__su_plan or SU_PLAN_PLACEHOLDER  -- watch lo refresca
+-- sniffer persistente: sobrevive reinstalaciones de hooks; solo se
+-- instala si falta (el juego nuevo borra _G). Log corto + dump profundo
+-- con patron configurable en _G.__sniff_pat.
+if not _G.__sniff_log then
+  _G.__sniff_log = {}
+  _G.__sniff_pat = _G.__sniff_pat or 'march|formation'
+  _G.__march_dump4 = ''
+  local orig = SFSNetwork.SendMessage
+  _G.__sniff_orig = orig
+  local function deep(x,d)
+    if d<=0 or type(x)~='table' then return tostring(x):sub(1,22) end
+    if x.ToLuaTable then
+      local ok,t = pcall(function() return x:ToLuaTable() end)
+      if ok then x = t end
+    end
+    local s=''
+    for k,v in pairs(x) do
+      s=s..' '..tostring(k)..'='
+      if type(v)=='table' then s=s..'{'..deep(v,d-1)..'}'
+      else s=s..tostring(v):sub(1,22) end
+    end
+    return s
+  end
+  SFSNetwork.SendMessage = function(md, ...)
+    local a = {...}
+    pcall(function()
+      local line='1:'..tostring(md)
+      for i,v in ipairs(a) do
+        line=line..' '..(i+1)..':'..tostring(v):sub(1,160)
+      end
+      local L=_G.__sniff_log
+      L[#L+1]=line
+      if #L>60 then table.remove(L,1) end
+      if tostring(md):match(_G.__sniff_pat or '') then
+        local o=tostring(md)..' |'
+        for i,v in ipairs(a) do o=o..i..':{'..deep(v,8)..'} ' end
+        _G.__march_dump4 = (_G.__march_dump4 or '')..'\n'..o
+      end
+    end)
+    return orig(md, ...)
+  end
+end
 local qdt = getmetatable(DataCenter.QueueDataManager).__index
 _G.__fin_sent = _G.__fin_sent or {}
 _G.__help_sent = _G.__help_sent or {}
