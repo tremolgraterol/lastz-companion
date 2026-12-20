@@ -1,8 +1,15 @@
+<p align="center">
+  <img src="img/icono.jpeg" width="220" alt="lastz-companion logo">
+</p>
+
 # lastz-companion
 
 **Your copilot for Last Z: Survival Shooter** — a routine bot, alliance
 management tools and an LLM-powered chatbot. All driven by live Lua injection
 inside the game process: no clicks, no macros, no OCR.
+
+<sub>Fan project, not affiliated. *Last Z: Survival Shooter* is a trademark
+of its publisher; no game assets are used here.</sub>
 
 > Automating an online game may violate its Terms of Service.
 > Use at your own risk — this project aims to **keep the community active and
