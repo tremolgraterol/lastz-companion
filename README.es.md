@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="img/icono.jpeg" width="220" alt="lastz-companion logo">
+  <img src="img/banner.jpeg" width="900" alt="lastz-companion">
 </p>
 
 # lastz-companion
