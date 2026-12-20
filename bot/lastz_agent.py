@@ -619,6 +619,15 @@ class LastZAgent:
         return LUA_WATCH_CLAIMS.replace(
             'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
 
+    def _request_help_list(self):
+        """otherHelpInfoList NO se auto-puebla — el server solo manda la
+        lista cuando el cliente pide 'al.show.help' (lo que hace la UI al
+        abrir el panel). Sin esto la lista queda vacia y nadie recibe ayuda.
+        La respuesta llega async por push -> esperar antes de escanear."""
+        self.exec("SFSNetwork.SendMessage(MsgDefines.AllianceShowHelp) "
+                  "return 'ok'")
+        time.sleep(1.5)
+
     def donate_all(self):
         for i in range(25):
             r = self.exec(self._donate_lua(), timeout=15)
@@ -989,6 +998,7 @@ return table.concat(out, '\n')
                               flush=True)
                 # --- claims consolidados: 1 exec -> reporte 'k=v;k=v' ---
                 if tick % claim_every == 0:
+                    self._request_help_list()   # refresh async de la lista
                     rep = self.exec(self._claims_lua())
                     kv = dict(p.split('=', 1) for p in rep.split(';')
                               if '=' in p)
@@ -1052,6 +1062,7 @@ return table.concat(out, '\n')
         print('== 1/9 donaciones alianza ==', flush=True)
         self.donate_all()
         print('== 2/9 ayuda a aliados ==', flush=True)
+        self._request_help_list()   # sin esto otherHelpInfoList llega vacia
         print(' ', self.exec(LUA_HELPALL), flush=True)
         print('== 3/9 correo ==', flush=True)
         self.mail_claim()
@@ -1531,6 +1542,7 @@ def main():
     elif cmd == 'status':
         print(agent.exec(LUA_STATUS))
     elif cmd == 'helpall':
+        agent._request_help_list()
         print(agent.exec(LUA_HELPALL))
     elif cmd == 'donate':
         agent.donate_all()
