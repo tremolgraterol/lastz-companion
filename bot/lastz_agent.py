@@ -1038,20 +1038,32 @@ class LastZAgent:
                 .replace('SU_PLAN_PLACEHOLDER', self._su_plan_lua()))
 
     def _alert_attack(self, inc):
-        """Alerta visible de ataque entrante: globo de Windows (NotifyIcon,
-        sin deps, proceso detached) + webhook opcional (alert_webhook en
-        config — POST JSON, ej. Discord/Telegram)."""
+        """Alerta visible de ataque entrante: toast NATIVO de Windows
+        (ToastNotificationManager — el NotifyIcon/balloon esta silenciado
+        por Focus Assist en Win10/11) + sonido de alarma + webhook opcional
+        (alert_webhook en config — POST JSON, ej. Discord/Telegram)."""
         detalles = '; '.join(inc.split(','))
         msg = 'ATAQUE ENTRANTE: %s' % detalles
+        # escapar: XML (&<>") y luego comilla simple de PowerShell ('')
+        safe = (msg.replace('&', '&amp;').replace('<', '&lt;')
+                .replace('>', '&gt;').replace('"', '&quot;')
+                .replace("'", "''"))
         try:
             ps = (
-                "Add-Type -AssemblyName System.Windows.Forms;"
-                "$n=New-Object System.Windows.Forms.NotifyIcon;"
-                "$n.Icon=[System.Drawing.SystemIcons]::Warning;"
-                "$n.Visible=$true;"
-                "$n.ShowBalloonTip(9000,'LAST Z',%s,'Warning');"
-                "Start-Sleep 10;$n.Dispose()"
-                % repr(msg))
+                "[Windows.UI.Notifications.ToastNotificationManager,"
+                "Windows.UI.Notifications,ContentType=WindowsRuntime]|Out-Null;"
+                "[Windows.Data.Xml.Dom.XmlDocument,"
+                "Windows.Data.Xml.Dom,ContentType=WindowsRuntime]|Out-Null;"
+                "$x=New-Object Windows.Data.Xml.Dom.XmlDocument;"
+                "$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\">"
+                "<text>LAST Z</text><text>%s</text></binding></visual>"
+                "<audio src=\"ms-winsoundevent:Notification.Looping.Alarm\"/>"
+                "</toast>');"
+                "$t=[Windows.UI.Notifications.ToastNotification]::new($x);"
+                "[Windows.UI.Notifications.ToastNotificationManager]::"
+                "CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}"
+                "\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)"
+                % safe)
             subprocess.Popen(
                 ['powershell', '-NoProfile', '-WindowStyle', 'Hidden', '-c', ps],
                 creationflags=subprocess.CREATE_NO_WINDOW
