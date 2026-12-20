@@ -318,6 +318,24 @@ if MARCH_PLACEHOLDER and _G.__march_send then
   emit('marchok', marchok)
   emit('marchwait', marchwait)
 end
+-- 8. puntos VS del dia (Alliance Duel): mi score + totales de equipo.
+--    Sirve para cerrar el loop: el bot sabe si sus acciones sumaron.
+local acd = DataCenter.AllianceCompeteDataManager
+if acd then
+  local myUid = tostring(LuaEntry.Player.uid)
+  local me, mine, foe = 0, 0, 0
+  for _, p in pairs(acd.myAllianceDailyRank or {}) do
+    local s = tonumber(p.score) or 0
+    mine = mine + s
+    if tostring(p.uid) == myUid then me = s end
+  end
+  for _, p in pairs(acd.enemyAllianceDailyRank or {}) do
+    foe = foe + (tonumber(p.score) or 0)
+  end
+  emit('vsme', me)
+  emit('vsteam', mine)
+  emit('vsfoe', foe)
+end
 -- NOTA: el cierre de popups NO va aqui — los sends son async y el
 -- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
 -- llega despues de este exec. El watch corre LUA_DISMISS_REWARD al
@@ -1545,6 +1563,33 @@ return table.concat(out, '\n')
                         print('[watch] *** ATAQUE ENTRANTE: %s ***'
                               % kv['inc'], flush=True)
                         self._alert_attack(kv['inc'])
+                    vsme = kv.get('vsme')
+                    if vsme and vsme.lstrip('-').isdigit():
+                        cur = int(vsme)
+                        prev = state.get('vsme')
+                        # nuevo dia VS: el score diario resetea a 0
+                        if prev is not None and cur < prev:
+                            print('[watch] VS: nuevo dia — score '
+                                  'reiniciado', flush=True)
+                            state['vs_day_total'] = 0
+                        if prev != cur:
+                            if prev is None or int(prev or 0) == 0:
+                                if cur > 0:
+                                    print('[watch] VS hoy: yo=%d | '
+                                          'equipo=%s vs rival=%s'
+                                          % (cur, kv.get('vsteam', '?'),
+                                             kv.get('vsfoe', '?')), flush=True)
+                            else:
+                                state['vs_day_total'] = (
+                                    state.get('vs_day_total', 0)
+                                    + cur - int(prev))
+                                print('[watch] VS: %+d pts (hoy=%d | '
+                                      'equipo=%s vs rival=%s)'
+                                      % (cur - int(prev), cur,
+                                         kv.get('vsteam', '?'),
+                                         kv.get('vsfoe', '?')), flush=True)
+                            state['vsme'] = cur
+                            self._watch_state_save(state)
                 # --- cerrar popups de recompensa: cada tick ---
                 # Los sends de claims/colas son ASYNC: el modal
                 # (UICommonRewardPopUp) lo abre la respuesta del server
