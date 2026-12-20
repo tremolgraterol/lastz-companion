@@ -117,11 +117,17 @@ if exist "%STARTUP%\lastz_auto_bot.vbs" del "%STARTUP%\lastz_auto_bot.vbs"
 if exist "%STARTUP%\lastz-companion.lnk" del "%STARTUP%\lastz-companion.lnk"
 if exist "%STARTUP%\lastz_auto_bot.lnk" del "%STARTUP%\lastz_auto_bot.lnk"
 if exist "%STARTUP%\lastz_auto_bot.bat" del "%STARTUP%\lastz_auto_bot.bat"
-REM via 1: Run key (reg add - cmd puro, siempre funciona)
+REM via 1: Run key (reg add - cmd puro, siempre funciona; explorer lanza
+REM        pythonw directo, sin consola -> no muere con el cierre de ventana)
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v LastZAutoBot /t REG_SZ /d "\"%PYTHONW%\" -u \"%CD%\bot\auto_bot.py\"" /f >nul 2>&1
-REM via 2: .bat en carpeta Startup (cmd puro - sin PowerShell ni COM;
-REM        el 'start' detacha pythonw y la ventana se cierra al instante)
-echo @start "" /min "%PYTHONW%" -u "%CD%\bot\auto_bot.py" > "%STARTUP%\lastz_auto_bot.bat"
+REM via 2: .bat en carpeta Startup -> wscript + .vbs = detach total
+REM        ('start /min pythonw' ata al proceso al grupo de la consola y
+REM         al cerrar la ventana lo mata — el .vbs lo desliga de verdad)
+(
+  echo @echo off
+  echo wscript //nologo "%CD%\bot\auto_bot.vbs"
+  echo echo %%date%% %%time%% lastz autostart ^>^> "%%TEMP%%\lastz_autostart.log"
+) > "%STARTUP%\lastz_auto_bot.bat"
 if exist "%STARTUP%\lastz_auto_bot.bat" (
     echo    OK auto-arranque instalado - Run key + Startup
 ) else (
@@ -147,8 +153,7 @@ if errorlevel 1 (
     REM proximo logon; sin esto el usuario instala y no pasa nada
     tasklist /FI "IMAGENAME eq pythonw.exe" /NH | findstr /I "pythonw" >nul
     if errorlevel 1 (
-        where pythonw >nul 2>&1
-        if errorlevel 1 (start "" /min python -u auto_bot.py) else (start "" /min pythonw -u auto_bot.py)
+        wscript //nologo auto_bot.vbs
         echo    OK vigilante arrancado en segundo plano - desde ya el bot
         echo      actua solo mientras el juego este abierto. Al reiniciar
         echo      arranca solo - autostart.

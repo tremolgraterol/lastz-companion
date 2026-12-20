@@ -11,7 +11,10 @@ WATCH_INTERVAL = '45'  # segundos entre ciclos del bot
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCK = os.path.join(os.environ['TEMP'], 'lastz_auto_bot.lock')
 
-sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
 
 
 def _pid_alive(pid):
@@ -73,7 +76,11 @@ def main():
                         [sys.executable, '-u',
                          os.path.join(HERE, 'lastz_agent.py'), 'watch', WATCH_INTERVAL]
                         + ([flag] if flag else []),
-                        cwd=HERE)
+                        cwd=HERE,
+                        stdout=open(os.path.join(
+                            os.environ['TEMP'], 'lastz_watch.log'), 'a',
+                            encoding='utf-8'),
+                        stderr=subprocess.STDOUT)
             else:
                 if proc is not None and proc.poll() is None:
                     print('[auto] %s cerrado -> parando watch' % GAME, flush=True)
@@ -120,11 +127,17 @@ class _Tee:
     def __init__(self, s):
         self.s = s
     def write(self, d):
-        self.s.write(d)
+        try:
+            self.s.write(d)
+        except Exception:
+            pass  # pythonw sin consola: stdout muerto, el log ya basta
         _log(d.rstrip())
         return len(d)
     def flush(self):
-        self.s.flush()
+        try:
+            self.s.flush()
+        except Exception:
+            pass
 
 
 if __name__ == '__main__':
