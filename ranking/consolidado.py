@@ -35,16 +35,24 @@ def _tabla(fecha, tab):
 
 
 def _presencia():
-    """presencia_log -> {uid: {nombre, sesiones, min_online, ultimo_ts}}."""
+    """presencia_log -> {uid: {nombre, sesiones, min_online, ultimo_ts}}.
+
+    El watch olvida su estado al reiniciar -> cada arranque loguea un
+    'conecto' por cada miembro ya online. Se fusionan: conecto tras
+    conecto (sin desconecto) = misma sesion continuada, no una nueva.
+    Sesiones aun abiertas al final del log suman hasta el ultimo ts
+    observado (el tiempo mientras el watch esta caido es inobservable).
+    """
     rows = _read(PRESENCIA)
     por_uid = collections.defaultdict(list)
     for r in rows:
         por_uid[r['uid']].append(r)
+    log_end = max((e['ts'] for e in rows), default='')
     out = {}
     for uid, evs in por_uid.items():
         evs.sort(key=lambda e: e['ts'])
         nombre = evs[-1]['nombre']
-        sesiones = sum(1 for e in evs if e['evento'] == 'conecto')
+        sesiones = 0
         minutos = 0.0
         abierto = None
         for e in evs:
@@ -53,10 +61,19 @@ def _presencia():
             except Exception:
                 continue
             if e['evento'] == 'conecto':
-                abierto = t
+                if abierto is None:         # sesion real nueva
+                    sesiones += 1
+                    abierto = t
+                # conecto con sesion abierta = reinicio del watch -> fusionar
             elif e['evento'] == 'desconecto' and abierto:
                 minutos += (t - abierto).total_seconds() / 60
                 abierto = None
+        if abierto:                          # sesion abierta (online o watch caido)
+            try:
+                minutos += (dt.datetime.fromisoformat(log_end)
+                            - abierto).total_seconds() / 60
+            except Exception:
+                pass
         out[uid] = dict(nombre=nombre, sesiones=sesiones,
                         min_online=round(minutos),
                         ultimo_presencia=evs[-1]['ts'])
