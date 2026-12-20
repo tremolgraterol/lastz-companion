@@ -107,6 +107,8 @@ Ids: `2xx` = tab Lucha · `1xx`/`3xx` = otros tabs.
 | `al.help.all` + `ts_ms` | ✅ | **Wire real de la "manito"** (sniffer): un mensaje ayuda a TODOS — `ts` = epoch ms como watermark |
 | `getmetatable(m).__index.OnHelpAll(m)` | ✅ | Handler local del botón "ayudar a todos" |
 | `UpdateHelpInfoList` (push) | — | Actualiza `otherHelpInfoList`; el watch la envuelve (`__hhook_v2`) para ayudar en <1s |
+| `al.show.help` | ✅ | Abrir el panel de ayuda (sniffer, click manual) |
+| `alliance.reward.list` | ✅ | Consulta recompensas de alianza (sniffer) |
 | `AlHelpAll` (`MsgDefines`) | ❌ | Auto-help premium — sin efecto sin tarjeta mensual |
 
 Nota: `al.help.all` (literal, con `ts_ms`) es lo que emite el botón manual —
@@ -331,6 +333,12 @@ silenciosamente por el server antes de capturar el real.
 | 2 | `al.call.help` | `q.uuid, 1, q.type, q.itemId` | Pide ayuda de alianza para la cola |
 | 3 | `queue.ccd.m.new` | `{isGold=0, qUUID=q.uuid, itemIDs='200241;6'}` | Acelera cola con items — ✅ usado por el bot |
 | 4 | `queue.finish` | `{uuid=q.uuid}` | Cobra la cola terminada |
+
+Secuencia manual completa re-verificada por sniffer (dic-2026, 3 toques del
+usuario): `queue.finish` → `get.dead.army.record` (refresh bajas) →
+`al.show.help` (abrir panel) → `hospital.cure` → `queue.ccd.m.new` →
+`al.call.help <uuid>,1,3,'1;0'` — el bot replica los 4 wires operativos
+byte a byte.
 
 **Mejor vía para pedir ayuda** (botón "manos estrechadas") ✅ —
 `AllianceHelpDataManager.SendCallHelp(m, uuid, helpType, itemId)` via
@@ -698,6 +706,14 @@ end
 Los `print` en cambio solo llegan por el canal dbg mientras hay un agente
 attachado — por eso el buffer en `_G`. Se limpia al reiniciar el juego.
 Así se capturó `hospital.cure` tras ~15 formatos fallidos.
+
+Variante de larga duración (`_G.__sniff_log3`, dic-2026): un **wrapper
+adicional** sobre `SendMessage` que guarda hasta 3000 líneas con
+`os.time()` de prefijo — el log corto de 60 rota en ~10 min por el
+tráfico propio del bot. Drenado incremental con el watermark
+`_G.__s3pos` (leer `L[p+1..#L]`, luego `__s3pos=#L`). Cada wrapper
+extra encadena sobre el anterior como upvalue — el overhead es un
+pcall+log por send, despreciable.
 
 ### Sniffer de entrada (`_G.__sniff_in`)
 
