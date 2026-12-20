@@ -114,7 +114,7 @@ cubierta o no es del juego, NO_RESPONDER.
 
 ## Radar
 - Revisar cada ~8h. Completar tareas dom/jue y NO reclamar cofres -> reclamar lun/vie para puntos Duel.
-- OJO: cofres sin reclamar ocupan espacio; si el proximo refresh excede el limite, reclamar antes.
+- OJO: cofres sin reclamar ocupan espacio (campo de 8 + contador tipo 36/44); si el proximo refresh excede el limite, los eventos entrantes SE PIERDEN — reclamar antes aunque cueste puntos.
 
 ## Bounty (misiones)
 - Diario: 7-9 propias + 5 Help Ally + 5 Plunder. Refresh hasta ~5-6 naranjas (prob naranja=8%).
@@ -153,6 +153,63 @@ cubierta o no es del juego, NO_RESPONDER.
 - Recurso late-game para mejoras de edificios nivel 30+ (HQ31-35). NO se usa en la rama Age of Steel del Lab (esa no consume acero).
 - OJO: Steel Factory es un EDIFICIO de faccion Guard of Order (buffs heroes), NO produce acero — confusion comun.
 - Fuentes: bounty naranja, Steel Mine + nodos de acero en el mapa, Hub Shop, Furylord (hitos 1/2/4 ataques = 30k/60k/120k acero), bandas de daño Tyrant, eventos de lanzamiento HQ31-35.
+
+## Equipo de heroes (gear)
+- Orden global: equipo NARANJA en los 5 principales -> subir los 5 sets a nivel 20 -> dar a TODAS las piezas el primer paso de promocion -> subir hexagonos PAREJO -> parar antes de hex 5 (el paso cuesta ~10.5K nucleos).
+- Prioridad de slot: DPS = Gun (arma) > Helmet; Tank = Armor > Boots.
+- Stats a buscar: DPS = ATK%, DMG%, Troop HP; Tank = HP%, DEF%, resistencias.
+- Aleacion morada no se pierde: alimentar con una pieza morada mejorada a una naranja transfiere toda la Enhancement Alloy invertida.
+- Nucleos/Power Cores: Tyrant da hasta 500/sem gratis; Merit Shop con descuento; el set naranja de Merit Shop solo tras tener naranja en los 5.
+- Alloy y nucleos se gastan el JUEVES (Duel dia 4); Forging Stones/Pulse Modules el MARTES (dia 2).
+
+## Hall of Honor (poder oculto)
+- Se desbloquea con el edificio de faccion a nivel 20; necesita heroes a 5 estrellas.
+- Cada heroe 5★ que ponches suma buffs de faccion aunque no esten en tu formacion — es poder "gratis".
+- Prioriza en Hall heroes de capacidad de tropa/HP global antes que heroes de combate que no usas.
+- El poder mostrado varia por contexto (formacion vs HQ vs perfil); 5 azules de tu faccion pueden mostrar mas CP que naranjas de otra — no perseguir el numero, perseguir el buff real.
+
+## PvP / caza de jugadores
+- Explorar (scout) SIEMPRE antes de atacar: importa cuantas tropas tiene, no su numero de poder.
+- Hospital rival al limite en su ciudad => sus tropas MUEREN de verdad (solo en su servidor, no en SVS/Capital donde el hospital es x2).
+- Urgent Rescue (rama PS) = -20% muertes propias en ataque/defensa.
+- Curacion en lotes + pedir ayuda de alianza por lote acelera la cola.
+- Respetar NAP del servidor; TvT (tanques) no mata tropas -> buen trade de puntos sin bajas.
+- Minas: 4 ocupadas siempre; mejor nivel > mas recursos/h; las pueden capturar — revisar.
+
+## Escudos y proteccion
+- Regla del viernes: 2000 diamantes de reserva SIEMPRE antes del sabado (Enemy Buster, ventanas de raid).
+- Comprar escudos 8h/24h en la Alliance Shop con puntos de alianza ANTES de gastar diamantes (pedir restock a R4/R5 si no hay).
+- Mejor que escudar: gastar recursos por encima del limite protegido antes de desconectar, iniciar colas largas, tropas fuera en minas/rallies.
+- Escudar cuando: offline en ventana peligrosa, recursos por encima del Warehouse, no puedes reaccionar.
+
+## Recursos y recoleccion
+- Recoleccion > produccion de edificios (10-50x). Mandar TODAS las marchas a recolectar antes de dormir: nodos de mayor nivel, dentro de territorio de alianza (bonus vel), marchas llenas.
+- Heroes de recoleccion (Giselle=madera, Athena=general): su skill global funciona a 4★ SIN desplegarlos.
+- Acero post-HQ30: nodos de acero del mapa = fuente diaria gratis.
+- Farm (cuenta de recursos): email aparte + otro dispositivo/emulador; Profile -> Account -> Character Management -> crear personaje en TU servidor — ANTES de que empiece la Season 2 del servidor (luego puede bloquearse).
+- NO hay transferencia directa: tu main "cobra" la farm atacandola. Sacar las tropas de la farm antes, escoutear el botin, atacar hasta que deje de dar.
+
+## Eventos de diamantes (gacha/discounter)
+- Rotacion: Gacha Go -> Bullseye -> Lucky Discounter -> Lucky Chest.
+- Gacha Go (llaves doradas): sorteo 100 dia/1 o 500/5. Las llaves (keys) se guardan ENTRE eventos; los cofres sin abrir NO. Canje: 500 keys = 120 llaves doradas (mejor tasa, 4.17/llave); 300 keys = 70 (si urge). ~410 dia/llave vs 300 en VIP (pero VIP limita 10/sem).
+- Lucky Discounter (cada ~4 sem): descuentos 90% GARANTIZADOS en sorteos 5, 9, 18 y 32 (fuera de esos, 90% sale 4%). Objetivo: badges primero a 90% (0.3 dia/badge vs 1.5 en VIP); speedups solo a 90%; 30%/10% = ignorar.
+- Cupones Discounter: ~16 gratis por evento (2 tienda + 2 Boomer x7 dias + sorteo gratis) y sobran para el siguiente. 8 cupones llegan al sorteo 9; 17 al 18; 31 al 32.
+
+## Fuel, Event Center y miscelaneo diario
+- Fuel: Katrina 100 a 00:00 (Apocalypse) + 100 a las 08:00 + 100 a las 20:00 (caducan). Regen ~1 cada 7min SOLO bajo 150 -> dejarlo ~80 al desconectar (vuelven ~69 en 8h).
+- Event Center (arriba a la derecha): Engage Offline del Tyrant SIEMPRE activado; Danger Lurks = lanzar 5 rallies propios + participar en 30 totales (hitos 2/5 lanzados, 10/20/30 participacion; Auto Teaming Up no sustituye lanzar); Zombie Siege lo agenda R4/R5 — mejor el lunes; "Follow Our Community" regala diamantes.
+- Recompensas de evento no reclamadas llegan por correo igual — no se pierden.
+- Posiciones del Capital: aplicar a la que combine con tu tarea (Secretaria de Construccion/Investigacion/Agricultura); una a la vez.
+
+## Reclutamiento de heroes
+- El Club abre en Stage 7. Guardar Prime Recruitment Tickets para el JUEVES (Duel dia 4) o ventana Hero Progression de Full Preparedness — salvo que el roster bloquee el progreso ya.
+- Fragmentos SOLO en los 5 principales; tickets != fragmentos (tickets reclutan, fragmentos suben).
+- No desarrollar todo lo que salga: comparar contra la formacion real antes de gastar EXP/libros/equipo.
+
+## Enemy Buster teleport (sabado)
+- Durante el Dia 6 del Duel hay teleport GRATIS al servidor del rival de la semana — no gasta teleports normales.
+- Volver es gratis por la pestana del Duel pero aterriza ALEATORIO dentro del hive aliado; cooldown 20s para volver a saltar.
+- Usos: posicionarse en Capital Clash/SVS y farmear recursos del servidor rival (scoutear varios HQ, pegar solo a debiles con mucha res).
 
 ## Enlaces oficiales
 - Sitio oficial del juego: https://last-z.com/#/es/home

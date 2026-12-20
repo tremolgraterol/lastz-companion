@@ -1943,6 +1943,119 @@ def _load_game_knowledge():
         return ''
 
 
+# ---- retrieval de la KB por secciones ----
+# La KB completa (~35KB) en cada prompt haria lento al modelo; se inyectan
+# solo las secciones relevantes a la pregunta. Matching por tokens
+# normalizados + alias multilingue (el chat habla es/en/de/zh/sr/hu/nl).
+_KB_BUDGET = 14000   # chars de secciones por prompt (~3.5K tokens)
+_KB_ASCII = str.maketrans('áéíóúüñäö', 'aeiouunao')
+_KB_STOP = frozenset((
+    'que','como','cual','cuando','donde','quien','para','pero','esto','esta',
+    'este','estoy','tiene','tengo','tienen','hay','por','los','las','una',
+    'uno','del','con','sin','mas','muy','son','ser','del','eso','esa','ese',
+    'the','what','how','when','where','who','why','can','could','should',
+    'does','is','are','was','were','have','has','had','you','your','and',
+    'for','with','not','but','all','any','get','use','ich','wie','was','wo',
+    'wann','wer','warum','kann','kannst','der','die','das','und','ist','ein',
+    'eine','fur','mit','nicht','auch','man','hoe','wat','waar','wanneer',
+    'wie','waarom','kan','een','het','de','voor','met','niet','ook','ik',
+    'mijn','je','om','te','op','in','van','aan','beste','best'))
+# alias -> token canonico ES (existen como palabra o dentro del texto de la
+# seccion). CJK se detecta por substring directo sobre el texto normalizado.
+_KB_ALIAS = {
+    'shield':'escudo','schild':'escudo','bubble':'escudo','burbuja':'escudo',
+    '盾':'escudo','hero':'heroes','heroe':'heroes','held':'heroes','英雄':'heroes',
+    'gear':'equipo','equipment':'equipo','ausrustung':'equipo','装备':'equipo',
+    'plugin':'plug','plugins':'plug','插件':'plug',
+    'tank':'tanque','panzer':'tvt','tvt':'tvt',
+    'gather':'recoleccion','gathering':'recoleccion','recoger':'recoleccion',
+    'farm':'farm','granja':'farm','农场':'farm',
+    'steel':'acero','stahl':'acero','钢':'acero',
+    'diamond':'diamantes','diamanten':'diamantes','gems':'diamantes',
+    'gemas':'diamantes','钻石':'diamantes',
+    'refugee':'refugiados','refugio':'refugiados','难民':'refugiados',
+    'recruit':'reclutamiento','reclutar':'reclutamiento',
+    'boss':'furylord','fury':'furylord','tyrant':'tyrant','tirano':'tyrant',
+    '暴君':'tyrant','canyon':'canyon','capital':'capital','svs':'svs',
+    'kvk':'svs','duel':'duel','vs':'duel','arena':'arena','coliseo':'arena',
+    'bounty':'bounty','recompensa':'bounty','radar':'radar','雷达':'radar',
+    'hospital':'hospital','herido':'hospital','heridos':'hospital',
+    'wounded':'hospital','医院':'hospital',
+    'troop':'tropas','troops':'tropas','truppen':'tropas','soldier':'tropas',
+    'soldado':'tropas','兵':'tropas',
+    'speedup':'speedups','acelerador':'speedups','beschleunigung':'speedups',
+    'code':'codigos','codigo':'codigos','gift':'codigos','兑换码':'codigos',
+    'building':'construccion','build':'construccion','construir':'construccion',
+    'edificio':'construccion','bau':'construccion','建筑':'construccion',
+    'research':'investigacion','lab':'investigacion','forschung':'investigacion',
+    '研究':'investigacion','power':'poder','cp':'poder','macht':'poder',
+    'formation':'formaciones','f1':'formaciones','f2':'formaciones',
+    'f3':'formaciones','编队':'formaciones','vehicle':'vehiculo',
+    'fahrzeug':'vehiculo','载具':'vehiculo','wrench':'llaves',
+    'gacha':'gacha','badge':'badges','abzeichen':'badges',
+    'fuel':'fuel','combustible':'fuel','energia':'fuel','燃料':'fuel',
+    'teleport':'teleport','buster':'buster','传送':'teleport',
+    'trade':'trade','hub':'hub','truck':'trucks','camion':'trucks',
+    'wings':'wings','dawn':'wings','blood':'blood','rose':'rose',
+    'guard':'guard','order':'order','queenie':'queenie','amber':'amber',
+    'sophia':'sophia','katrin':'katrina','siege':'siege','zombie':'zombie',
+    'lurks':'danger','mines':'minas','mina':'minas','minas':'minas',
+    'war':'pvp','guerra':'pvp','attack':'pvp','atacar':'pvp','krieg':'pvp',
+    'shop':'tienda','laden':'tienda','merit':'merit','glory':'glory',
+    'vip':'vip','help':'ayuda','ayuda':'ayuda','hilfe':'ayuda','帮助':'ayuda',
+    'chest':'cofres','cofre':'cofres','kiste':'cofres','box':'cofres',
+    'season':'season','temporada':'season','hall':'hall','honor':'hall',
+    'club':'club','ticket':'tickets','warehouse':'warehouse','nap':'nap',
+    'almacen':'warehouse','furylord':'furylord','preparedness':'preparedness',
+    'plunder':'plunder','star':'star','escolta':'escolta','escort':'escolta',
+}
+
+def _kb_tokens(text):
+    """Tokens normalizados del texto + expansion por alias multilingue."""
+    t = (text or '').lower().translate(_KB_ASCII)
+    toks = set()
+    for w in _re.findall(r'[a-z0-9]+', t):
+        if len(w) >= 3 and w not in _KB_STOP:
+            toks.add(w)
+        a = _KB_ALIAS.get(w)
+        if a:
+            toks.add(a)
+    # substring para CJK y aliases largos (no tokenizables por [a-z0-9])
+    for k, v in _KB_ALIAS.items():
+        if len(k) >= 4 and k in t:
+            toks.add(v)
+    return toks
+
+def _kb_select(kb, question, context=None, budget=_KB_BUDGET):
+    """Devuelve el header + las secciones '## ' que matchean la pregunta
+    (titulo pesa x4) hasta el budget. KB chica = devuelve entera."""
+    if len(kb) <= budget:
+        return kb
+    parts = _re.split(r'(?m)^(?=## )', kb)
+    head, sections = parts[0], parts[1:]
+    q = _kb_tokens(question)
+    if context:
+        q |= _kb_tokens(' '.join(t for _, t in list(context)[-4:]))
+    scored = []
+    for i, sec in enumerate(sections):
+        tt = _kb_tokens(sec.split('\n', 1)[0])
+        st = _kb_tokens(sec)
+        sc = sum(4 for w in q if w in tt) + sum(1 for w in q if w in st)
+        if sc:
+            scored.append((sc, i, sec))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    out = head
+    picked = []
+    for sc, i, sec in scored:
+        if len(out) + len(sec) > budget:
+            continue
+        out += sec
+        picked.append(sec.split('\n', 1)[0].lstrip('# ').strip()[:30])
+    print('[kb] secciones: %s' % (', '.join(picked) or 'ninguna'),
+          flush=True)
+    return out
+
+
 # ---- Noticias oficiales (last-z.com news center) ----
 # El sitio es SPA pero el feed es JSON plano — mismo endpoint que usa la web.
 NEWS_URL = 'https://store.last-z.com/getsite_new.php'
@@ -2014,6 +2127,10 @@ def _detect_lang(text):
         return 'serbio/croata'
     if _re.search(r'[őű]|\b(nem|reggel|tudok|miert|tortent|ejszaka)\b', t):
         return 'hungaro'
+    if len(_re.findall(
+            r'\b(ik|het|niet|voor|mijn|jij|hoe|waarom|welke|werkt|kun|krijg|zijn)\b',
+            t)) >= 2:
+        return 'holandes'
     if _re.search(r'\b(the|what|how|when|where|who|why|can|can t|anyone|you|are)\b', t):
         return 'ingles'
     return 'espanol'
@@ -2029,8 +2146,11 @@ def llm_answer(text, sender, context=None, timeout=60):
     prompt = ('%s%s pregunta: %s\nRESPONDE EN %s.'
               % (ctx, sender, text, lang.upper()))
     # el conocimiento se lee FRESCO por llamada: editar game_knowledge.md
-    # no requiere reiniciar el watch
-    system = LLM_SYSTEM_PRE + _load_game_knowledge() + LLM_SYSTEM_POST
+    # no requiere reiniciar el watch; solo las secciones relevantes a la
+    # pregunta entran al prompt (KB completa > budget haria lento al modelo)
+    system = (LLM_SYSTEM_PRE
+              + _kb_select(_load_game_knowledge(), text, context)
+              + LLM_SYSTEM_POST)
     try:
         p = subprocess.run(
             [LMS, 'chat', LMS_MODEL, '-s', system, '-p', prompt,
