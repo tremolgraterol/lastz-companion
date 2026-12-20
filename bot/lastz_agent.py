@@ -609,8 +609,14 @@ _G.__queue_onchange = function()
             print('[EVQ] cola '..tostring(q.type)..' fin -> queue.finish')
           end
         elseif tonumber(q.state) == 2 then
-          if tonumber(q.isHelped) == 0 and not _G.__help_sent[uk] then
-            _G.__help_sent[uk] = true
+          -- reintento cada 60s mientras isHelped==0: el primer send puede
+          -- caer antes de que el server marque la cola como ayudable, y
+          -- el dedup booleano la dejaba huérfana para siempre
+          local lasth = _G.__help_sent[uk]
+          if type(lasth) ~= 'number' then lasth = 0 end  -- v1 era booleano
+          if tonumber(q.isHelped) == 0
+             and os.time() - lasth >= 60 then
+            _G.__help_sent[uk] = os.time()
             pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
             print('[EVQ] ayuda pedida cola '..tostring(q.type))
           end
@@ -627,8 +633,9 @@ _G.__queue_onchange = function()
         end
       end
     end
-    if hosp_fin then
-      local hosp = DataCenter.HospitalManager
+    if hosp_fin or os.time() >= (_G.__hosp_next or 0) then
+      _G.__hosp_next = os.time() + 30   -- throttle: cualquier push revisa
+      local hosp = DataCenter.HospitalManager  -- heridos, no solo fin hospital
       if hosp:IsHaveInjuredSolider() then
         local arr, total = {}, 0
         local batch = {[107207]=100, [107107]=32, [107007]=42}
@@ -791,12 +798,23 @@ return 'cerradas='..tostring(#closed)..(#closed > 0
 HEAL_BATCH = {'107207': 100, '107107': 32, '107007': 42}
 LUA_HEAL = LUA_SU_FN + r"""
 local hm = DataCenter.HospitalManager
-if not hm:IsHaveInjuredSolider() then return 'sin heridos' end
 local batch = {['107207']=100, ['107107']=32, ['107007']=42}
 -- cobrar cola terminada primero (si quedo IsEnd sin cobrar)
 -- OJO: la cola tiene uuid Y funcUuid — el mensaje capturado usa 'uuid'
 local qd = DataCenter.QueueDataManager
 local q = qd:GetQueueByType(NewQueueType.Hospital)
+-- ayuda pendiente en cola corriendo: revisar ANTES del early-return —
+-- con todos los heridos en tratamiento (dead=0) IsHaveInjuredSolider da
+-- falso y la ayuda de la cola quedaba huérfana sin pedir
+local hlp0 = DataCenter.AllianceHelpDataManager
+local hlp0t = getmetatable(hlp0).__index
+local solo_help = ''
+if q and q.uuid and tonumber(q.isHelped) == 0 and tonumber(q.state) == 2
+   and not (q.IsEnd and q:IsEnd()) then
+  pcall(hlp0t.SendCallHelp, hlp0, q.uuid, 1, q.itemId)
+  solo_help = ' help_pedida'
+end
+if not hm:IsHaveInjuredSolider() then return 'sin heridos'..solo_help end
 local cobrada = 0
 if q and q.uuid and q.IsEnd and q:IsEnd() then
   pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
