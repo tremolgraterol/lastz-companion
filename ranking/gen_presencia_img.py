@@ -50,19 +50,19 @@ for nm, ses in sessions.items():
             t = nxt
 mx = max((v for row in grid for v in row), default=1) or 1
 
-# ---- solape con YO: minutos que cada uno coincide contigo online
-my_ses = sessions.get(YO, [])
-overlap = {}
+# ---- presencia general: minutos online de cada uno durante la ventana
+# de observacion (lo que el watch pudo ver = mis sesiones). El ranking
+# NO es solape conmigo — es el tiempo conectado observado del equipo.
+my_min = sum((b - a).total_seconds() / 60
+             for a, b in sessions.get(YO, [])) or 1
+online = {}
 for nm, ses in sessions.items():
     if nm == YO:
         continue
-    tot = 0
-    for a, b in ses:
-        for c, d in my_ses:
-            tot += max(0, (min(b, d) - max(a, c)).total_seconds()) / 60
+    tot = sum((b - a).total_seconds() / 60 for a, b in ses)
     if tot >= 5:
-        overlap[nm] = tot
-top = sorted(overlap.items(), key=lambda x: -x[1])[:10]
+        online[nm] = tot
+top = sorted(online.items(), key=lambda x: -x[1])[:10]
 tmax = top[0][1] if top else 1
 
 # ---------- imagen ----------
@@ -138,22 +138,24 @@ line("oscuro = nadie, dorado = muchos conectados (hora de tu reloj)",
      F_S, GRAY, x=80)
 y += 44
 
-# ---- card 2: top solape conmigo
+# ---- card 2: los mas conectados (tiempo observado)
 card(90 + len(top) * 40 + 20)
-line("QUIEN COINCIDE CONTIGO ONLINE", F_H, GOLD, x=70)
+line("LOS MAS CONECTADOS", F_H, GOLD, x=70)
 y += 6
 for i, (nm, mn) in enumerate(top, 1):
     T(80, y, f'{i:2}', F_N, GOLD if i <= 3 else WHITE)
     T(140, y, nm, F_B, WHITE)
-    bw = int(520 * mn / tmax)
+    bw = int(460 * mn / tmax)
     d.rounded_rectangle([430, y + 6, 430 + bw, y + 26], radius=4,
                         fill=GREEN if i <= 3 else BLUE)
-    T(960, y + 2, f'{mn / 60:.0f}h', F_S, GRAY)
+    pct = mn * 100 / my_min
+    T(920, y + 2, f'{mn / 60:.0f}h {pct:.0f}%', F_S, GRAY)
     y += 40
 y += 24
 
 d.text((60, y + 10),
-       "Solo visible mientras tu juego esta abierto - OMEGA Nv.13",
+       "%% = del tiempo observado (ventana: %.0fh) - OMEGA Nv.13"
+       % (my_min / 60),
        font=f("arial.ttf", 18), fill=GRAY)
 img = img.crop((0, 0, W, y + 60))
 out = os.path.join(HERE, 'presencia.png')
