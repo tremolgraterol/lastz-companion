@@ -22,7 +22,9 @@ DEFAULTS = {
     'auto_cooldown_sec': 120,
     'chat_rooms': ['alliance', 'r4r5'],
     'donate_gold_cap': 500,
+    'lang': 'es',
 }
+LANGS = ['es', 'en', 'pt', 'vi', 'tr', 'ru', 'de', 'fr', 'id']
 MODE_LABELS = {
     'suggest': 'suggest — sugiere en consola (no envia)',
     'auto': 'auto — responde solo + briefing VS diario',
@@ -81,15 +83,22 @@ class App(tk.Tk):
         ttk.Label(f, text='Salas de chat:').grid(row=4, column=0, sticky='w')
         ttk.Entry(f, textvariable=self.var_rooms, width=42).grid(row=4, column=1)
 
-        ttk.Label(f, text='Tope donación con diamantes/día:').grid(
+        ttk.Label(f, text='Idioma del bot (briefings/noticias):').grid(
             row=5, column=0, sticky='w')
+        self.var_lang = tk.StringVar(value=cfg.get('lang', 'es'))
+        ttk.Combobox(f, textvariable=self.var_lang, width=8,
+                     state='readonly', values=LANGS).grid(
+                         row=5, column=1, sticky='w')
+
+        ttk.Label(f, text='Tope donación con diamantes/día:').grid(
+            row=6, column=0, sticky='w')
         ttk.Spinbox(f, textvariable=self.var_goldcap, from_=0, to=100000,
-                    increment=50, width=8).grid(row=5, column=1, sticky='w')
+                    increment=50, width=8).grid(row=6, column=1, sticky='w')
 
         ttk.Checkbutton(f, text='LLM habilitado (responder preguntas)',
-                        variable=self.var_llm).grid(row=6, column=0, columnspan=3, sticky='w')
+                        variable=self.var_llm).grid(row=7, column=0, columnspan=3, sticky='w')
         ttk.Checkbutton(f, text='Briefing diario del VS en el chat',
-                        variable=self.var_vs).grid(row=7, column=0, columnspan=3, sticky='w')
+                        variable=self.var_vs).grid(row=8, column=0, columnspan=3, sticky='w')
 
         btns = ttk.Frame(self)
         btns.pack(fill='x', **pad)
@@ -135,6 +144,7 @@ class App(tk.Tk):
             'auto_cooldown_sec': int(self.var_cool.get()),
             'chat_rooms': [r.strip() for r in self.var_rooms.get().split(',') if r.strip()],
             'donate_gold_cap': int(self.var_goldcap.get()),
+            'lang': self.var_lang.get(),
         }
 
     def _save(self):
