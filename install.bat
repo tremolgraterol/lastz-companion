@@ -130,9 +130,22 @@ tasklist /FI "IMAGENAME eq Survival.exe" /NH | findstr /I "Survival.exe" >nul
 if errorlevel 1 (
     echo    Aviso: Survival.exe no esta abierto - abre el juego y prueba:
     echo        cd bot ^&^& python -u lastz_agent.py status
+    echo      Con el juego abierto el vigilante -instalado arriba- actua solo.
 ) else (
     cd bot
     python -u lastz_agent.py status
+    REM arrancar el vigilante YA - el autostart solo corre desde el
+    REM proximo logon; sin esto el usuario instala y no pasa nada
+    tasklist /FI "IMAGENAME eq pythonw.exe" /NH | findstr /I "pythonw" >nul
+    if errorlevel 1 (
+        where pythonw >nul 2>&1
+        if errorlevel 1 (start "" /min python -u auto_bot.py) else (start "" /min pythonw -u auto_bot.py)
+        echo    OK vigilante arrancado en segundo plano - desde ya el bot
+        echo      actua solo mientras el juego este abierto. Al reiniciar
+        echo      arranca solo - autostart.
+    ) else (
+        echo    Vigilante ya corriendo.
+    )
     cd ..
 )
 
