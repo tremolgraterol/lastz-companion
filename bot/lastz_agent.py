@@ -226,6 +226,17 @@ if okH and hasRes then
   pcall(function() bmr:UseNewResBatchCollect() end)
   emit('res', 1)
 end
+-- 5e. recompensas de RECOLECCION (marchas gather terminadas) — capturado
+-- con sniffer: gather.collect.reward <array-lua de uuids>. La lista vive
+-- en CollectRewardDataManager.collectRewardList (uuid->obj).
+local gu = {}
+for u,_ in pairs(DataCenter.CollectRewardDataManager.collectRewardList or {}) do
+  gu[#gu+1] = u
+end
+if #gu > 0 then
+  pcall(SFSNetwork.SendMessage, 'gather.collect.reward', gu)
+end
+emit('gather', #gu)
 -- NOTA: el cierre de popups NO va aqui — los sends son async y el
 -- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
 -- llega despues de este exec. El watch corre LUA_DISMISS_REWARD al
@@ -1204,6 +1215,9 @@ return table.concat(out, '\n')
                     if kv.get('tasks', '0') != '0':
                         print('[watch] tareas: reclamadas=%s' % kv['tasks'],
                               flush=True)
+                    if kv.get('gather', '0') != '0':
+                        print('[watch] recoleccion: recompensas=%s'
+                              % kv['gather'], flush=True)
                 # --- cerrar popups de recompensa: cada tick ---
                 # Los sends de claims/colas son ASYNC: el modal
                 # (UICommonRewardPopUp) lo abre la respuesta del server
