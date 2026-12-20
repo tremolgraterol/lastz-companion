@@ -13,6 +13,9 @@ inside the game process: no clicks, no macros, no OCR.
 <sub>Fan project, not affiliated. *Last Z: Survival Shooter* is a trademark
 of its publisher; no game assets are used here.</sub>
 
+🌐 **Docs site with language switcher**:
+[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
+
 > Automating an online game may violate its Terms of Service.
 > Use at your own risk — this project aims to **keep the community active and
 > connected**, not to gain a competitive edge.
