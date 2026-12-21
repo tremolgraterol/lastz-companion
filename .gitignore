@@ -14,6 +14,7 @@ ranking/.watch_state.json
 ranking/net_log.csv
 bot/miembros_ot.txt
 ranking/vs/
+ranking/lastz.db*
 
 # build PyInstaller (grande, no versionar)
 build_pkg*/

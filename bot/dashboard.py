@@ -63,12 +63,12 @@ def _ov(a, b, c, d):
 
 
 def live_presence(ranking_dir):
-    """presencia_log.csv -> {nombre: {estado,min_hoy,min_sem,last}}.
+    """-> {nombre: {estado,min_hoy,min_sem,last}} desde lastz.db
+    (SQLite) con fallback a presencia_log.csv.
 
     estado='on' si su ultima sesion sigue abierta. min_hoy = minutos
     online hoy; min_sem = minutos en la semana ISO actual.
     """
-    pres = os.path.join(ranking_dir, 'presencia_log.csv')
     hoy = dt.date.today()
     iso = hoy.isocalendar()
     ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
@@ -76,18 +76,27 @@ def live_presence(ranking_dir):
     ini_dia = dt.datetime.combine(hoy, dt.time.min)
     ahora = dt.datetime.now()
 
-    por_uid = collections.defaultdict(list)
-    if os.path.exists(pres):
-        try:
-            for e in csv.DictReader(open(pres, encoding='utf-8-sig')):
-                try:
-                    t = dt.datetime.fromisoformat(e['ts'])
-                except Exception:
-                    continue
-                por_uid[e['uid']].append((t, e.get('nombre', '?'),
-                                          e.get('evento', '')))
-        except Exception:
-            pass
+    por_uid = None
+    try:
+        import db as _db
+        por_uid = _db.presence_events(ranking_dir)
+    except Exception:
+        por_uid = None
+    if por_uid is None:
+        # fallback: CSV
+        pres = os.path.join(ranking_dir, 'presencia_log.csv')
+        por_uid = collections.defaultdict(list)
+        if os.path.exists(pres):
+            try:
+                for e in csv.DictReader(open(pres, encoding='utf-8-sig')):
+                    try:
+                        t = dt.datetime.fromisoformat(e['ts'])
+                    except Exception:
+                        continue
+                    por_uid[e['uid']].append((t, e.get('nombre', '?'),
+                                              e.get('evento', '')))
+            except Exception:
+                pass
 
     out = {}
     for uid, evs in por_uid.items():
@@ -115,9 +124,18 @@ def live_presence(ranking_dir):
 
 
 def live_vs(ranking_dir):
-    """ranking/vs/<semana ISO actual>/*.csv -> {nombre: score} (mia)."""
+    """Puntos VS de la semana ISO actual por jugador (alianza propia).
+    Fuente: lastz.db; fallback a ranking/vs/<semana>/*.csv."""
     iso = dt.date.today().isocalendar()
-    vdir = os.path.join(ranking_dir, 'vs', '%04d-W%02d' % (iso[0], iso[1]))
+    semana = '%04d-W%02d' % (iso[0], iso[1])
+    try:
+        import db as _db
+        tot = _db.vs_scores(ranking_dir, semana)
+        if tot is not None:
+            return tot
+    except Exception:
+        pass
+    vdir = os.path.join(ranking_dir, 'vs', semana)
     tot = collections.defaultdict(int)
     for f in glob.glob(os.path.join(vdir, '*.csv')):
         if os.path.basename(f) == 'resumen.json':

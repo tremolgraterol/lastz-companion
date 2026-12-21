@@ -24,6 +24,10 @@ Requiere: juego abierto (Survival.exe), agent.js compilado en ../il2cpp_tools/.
 """
 import sys, os, threading, time
 import frida
+try:
+    import db as _db
+except Exception:
+    _db = None
 
 _here = os.path.dirname(os.path.abspath(__file__))
 FROZEN = getattr(sys, 'frozen', False)
@@ -1158,6 +1162,14 @@ class LastZAgent:
                 w.writerow(['rival', i, nm, sc])
             w.writerow(['total_mia', '', '', sum(s for _, s in mine)])
             w.writerow(['total_rival', '', '', sum(s for _, s in foe)])
+        if _db:
+            _db.save_vs(
+                _RANK_DIR,
+                datetime.datetime.now().isoformat(timespec='seconds'),
+                str(now.date()), tema,
+                [('mia', i, nm, sc) for i, (nm, sc) in enumerate(mine, 1)]
+                + [('rival', i, nm, sc)
+                   for i, (nm, sc) in enumerate(foe, 1)])
 
         # resumen semanal: un registro por fecha (ultimo gana)
         rj = os.path.join(wdir, 'resumen.json')
@@ -1469,14 +1481,16 @@ return table.concat(out, '\n')
 
     def _presence_log(self, uid, name, evento):
         import csv, datetime
+        ts = datetime.datetime.now().isoformat(timespec='seconds')
+        if _db:
+            _db.log_presence(_RANK_DIR, ts, uid, name, evento)
         try:
             new = not os.path.exists(self.PRESENCE_LOG)
             with open(self.PRESENCE_LOG, 'a', newline='', encoding='utf-8-sig') as f:
                 w = csv.writer(f)
                 if new:
                     w.writerow(['ts', 'uid', 'nombre', 'evento'])
-                w.writerow([datetime.datetime.now().isoformat(timespec='seconds'),
-                            uid, name, evento])
+                w.writerow([ts, uid, name, evento])
         except PermissionError:
             # archivo abierto en Excel/editor — no matar el watch por el log
             if not getattr(self, '_pres_log_warned', False):
