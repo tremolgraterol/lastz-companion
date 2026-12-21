@@ -11,6 +11,11 @@
 (Windows). Tự động hóa routine hằng ngày, trả lời câu hỏi trong chat liên
 minh và đăng tin tức chính thức — 24/7.
 
+<p align="center">
+  <a href='https://ko-fi.com/tr3w0l' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/ghbtn_v2.svg' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
+</p>
+
+
 ## Chức năng
 
 | Lệnh | Mô tả |

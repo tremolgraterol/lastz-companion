@@ -25,6 +25,10 @@ of its publisher; no game assets are used here.</sub>
 ![LLM](https://img.shields.io/badge/LLM-local%20(LM%20Studio)-6B4FBB)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
+<p align="center">
+  <a href='https://ko-fi.com/tr3w0l' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/ghbtn_v2.svg' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
+</p>
+
 ---
 
 ## What it does
