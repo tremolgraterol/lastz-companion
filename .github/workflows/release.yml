@@ -31,7 +31,5 @@ jobs:
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: lastz-companion ${{ inputs.tag || github.ref_name }}
-          files: |
-            dist/lastz-companion.zip
-            dist_pkg/lastz-companion.exe
+          files: dist/lastz-companion.zip
           generate_release_notes: true
