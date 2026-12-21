@@ -163,7 +163,7 @@ class App(tk.Tk):
 
     def _cfg_dict(self):
         mode = self._label_to_mode.get(self.var_mode.get(), 'suggest')
-        return {
+        d = {
             'llm_enabled': bool(self.var_llm.get()),
             'lms_path': self.var_lms.get().strip(),
             'llm_model': self.var_model.get().strip(),
@@ -179,6 +179,14 @@ class App(tk.Tk):
             'kofi_poll_secs': int(self.var_kofipoll.get()),
             'kofi_thanks': bool(self.var_kofithanks.get()),
         }
+        # preserva claves que la GUI no edita (alert_webhook, kofi_page...)
+        try:
+            old = json.load(open(CFG_FILE, encoding='utf-8'))
+            for k, v in old.items():
+                d.setdefault(k, v)
+        except Exception:
+            pass
+        return d
 
     def _save(self):
         json.dump(self._cfg_dict(), open(CFG_FILE, 'w', encoding='utf-8'),

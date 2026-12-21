@@ -9,6 +9,7 @@
   "donate_gold_cap": 500,
   "kofi_token": "",
   "kofi_verify": "",
+  "kofi_page": "https://ko-fi.com/W8H623GFSK",
   "kofi_poll_secs": 900,
   "kofi_thanks": false
 }

@@ -242,6 +242,8 @@ class App(tk.Tk):
                    command=self._restart_bot).pack(side='left')
         ttk.Button(bar, text='⟳ Reiniciar app',
                    command=self._restart_app).pack(side='left', padx=6)
+        ttk.Button(bar, text='☕ Ko-fi',
+                   command=self._open_kofi).pack(side='left', padx=6)
         ttk.Button(bar, text='Cerrar', command=self._on_close).pack(side='right')
 
         # estado del log
@@ -252,6 +254,22 @@ class App(tk.Tk):
         self._ally = None   # 'NOMBRE | ABR | cur/max | lider'
         self._me = None     # 'nombre | server | poder'
         self._poll()
+
+    def _kofi_url(self):
+        try:
+            import json
+            cfg = json.load(open(os.path.join(BASE_DIR, 'config.json'),
+                                 encoding='utf-8'))
+            u = (cfg.get('kofi_page') or '').strip()
+            if u:
+                return u
+        except Exception:
+            pass
+        return 'https://ko-fi.com/W8H623GFSK'
+
+    def _open_kofi(self):
+        import webbrowser
+        webbrowser.open(self._kofi_url())
 
     def _on_close(self):
         try:
