@@ -25,7 +25,7 @@ copy /y ..\dist_pkg\lastz-companion.exe ..\dist\lastz-companion\ >nul
 copy /y agent\agent.js ..\dist\lastz-companion\agent\ >nul
 copy /y game_knowledge.md game_api.md tech_names.json config.json ..\dist\lastz-companion\ >nul
 copy /y ..\pkg\INICIAR.bat ..\pkg\CONFIGURAR.bat ..\pkg\AUTOARRANQUE.bat ..\dist\lastz-companion\ >nul
-copy /y ..\LEEME.txt ..\dist\lastz-companion\ >nul
+copy /y ..\LEEME.txt ..\VERSION ..\dist\lastz-companion\ >nul
 
 echo Comprimiendo zip...
 cd ..\dist

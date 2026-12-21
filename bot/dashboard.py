@@ -582,11 +582,15 @@ class App(tk.Tk):
 
         ver = '?'
         try:
-            import json as _j
-            ver = _j.load(open(os.path.join(BASE_DIR, 'config.json'),
-                               encoding='utf-8')).get('version', '1.0')
+            ver = open(os.path.join(BASE_DIR, 'VERSION'),
+                       encoding='utf-8').read().strip() or '?'
         except Exception:
-            pass
+            try:
+                import json as _j
+                ver = _j.load(open(os.path.join(BASE_DIR, 'config.json'),
+                                   encoding='utf-8')).get('version', '1.0')
+            except Exception:
+                pass
 
         about = (
             '⚔ lastz-companion  v%s\n\n'
