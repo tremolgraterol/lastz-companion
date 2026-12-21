@@ -1,35 +1,37 @@
 ============================================================
- lastz-companion — Last Z alliance bot (UN SOLO EXE)
+ lastz-companion — Last Z alliance bot (SINGLE EXE)
 ============================================================
 
-INSTALACION (solo la primera vez):
-  1. Descomprime esta carpeta donde quieras
-  2. Doble click en AUTOARRANQUE.bat   (opcional: con Windows)
-  3. Doble click en lastz-companion.exe (o en INICIAR.bat)
+SETUP (first time only):
+  1. Unzip this folder anywhere you like
+  2. Double-click AUTOARRANQUE.bat   (optional: start with Windows)
+  3. Double-click lastz-companion.exe (or INICIAR.bat)
 
-QUE HACE (solo, mientras el juego este abierto):
-  - Ayuda a todos los aliados, repara colas, cura heridos
-  - Reclama correo, regalos, radar, tareas, recursos
-  - Responde chats de alianza / R4-R5 (segun configuracion)
-  - Avisa con notificacion de Windows si te atacan
-  - Panel visual: estado, actividad, informes y logs en vivo
-  - Muestra TU alianza y TU jugador (leido del juego)
+WHAT IT DOES (by itself, while the game is open):
+  - Helps all allies, repairs queues, heals the wounded
+  - Claims mail, gifts, radar, tasks, resources
+  - Answers alliance / R4-R5 chats (per your settings)
+  - Windows notification + sound when you are attacked
+  - Visual panel: status, activity, reports and live logs
+  - Shows YOUR alliance and YOUR player (read from the game)
 
-BOTONES DEL PANEL:
-  - Configuracion   ajustes del bot (chatbot, LLM, idioma)
-  - Reiniciar bot   reinicia el worker sin cerrar el panel
-  - Reiniciar app   reinicia todo el programa
+PANEL BUTTONS:
+  - Settings    bot options (chatbot, LLM, language...)
+  - Restart bot restarts the worker without closing the panel
+  - Restart app restarts the whole program
 
-ARCHIVOS EDITABLES (junto al exe):
-  config.json        ajustes del bot
-  game_knowledge.md  conocimiento del chatbot (editable)
+EDITABLE FILES (next to the exe):
+  config.json        bot settings
+  game_knowledge.md  chatbot knowledge base (editable)
 
-NOTAS:
-  - Necesita el juego ABIERTO (Survival.exe).
-  - Si Windows SmartScreen avisa: usa INICIAR.bat (ya desbloquea el
-    exe solo) o en el aviso: "Mas informacion" -> "Ejecutar de todas
-    formas". Solo sale la primera vez.
-  - El exe esta firmado digitalmente (editor: Tr3w0L).
-  - Logs: %TEMP%\lastz_watch.log (pestana Logs del panel).
+NOTES:
+  - The game must be OPEN (Survival.exe).
+  - If Windows SmartScreen warns: use INICIAR.bat (it unblocks the
+    exe for you) or on the warning: "More info" -> "Run anyway".
+    It only shows the first time.
+  - The exe is digitally signed (publisher: Tr3w0L).
+  - Logs: %TEMP%\lastz_watch.log (Logs tab in the panel).
+  - UI language: Settings -> "Interface language" (auto / es / en).
+    'auto' follows your Windows language.
 
-Soporte / codigo: github.com/tremolgraterol/lastz-companion
+Support / code: github.com/tremolgraterol/lastz-companion

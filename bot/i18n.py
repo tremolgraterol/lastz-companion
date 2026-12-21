@@ -1,0 +1,184 @@
+"""i18n minimo para la UI (dashboard + config_gui).
+
+ui_lang en config.json / config.local.json:
+  'es' | 'en'  -> idioma fijo
+  'auto' (default) -> espanol solo si Windows esta en espanol; si no, ingles
+
+Uso: from i18n import _ ;  text= _('Cerrar')
+La clave es el texto en espanol (fuente de verdad); EN traduce, falta -> es.
+"""
+import json, os, sys
+
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FROZEN = getattr(sys, 'frozen', False)
+BASE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE
+
+
+def _load_ui_lang():
+    cfg = {}
+    for fn in ('config.json', 'config.local.json'):
+        try:
+            cfg.update(json.load(
+                open(os.path.join(BASE_DIR, fn), encoding='utf-8')))
+        except Exception:
+            pass
+    l = str(cfg.get('ui_lang', 'auto')).lower()
+    if l in ('es', 'en'):
+        return l
+    try:
+        import ctypes
+        lid = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
+        return 'es' if lid == 0x0A else 'en'
+    except Exception:
+        return 'en'
+
+
+_LANG = _load_ui_lang()
+
+EN = {
+    # --- cabecera / botones ---
+    '🎮 juego': '🎮 game', 'juego: ': 'game: ',
+    '⚔ VS hoy': '⚔ VS today', 'VS hoy: ': 'VS today: ',
+    'CORRIENDO': 'RUNNING', 'CERRADO': 'CLOSED',
+    'ACTIVO': 'ACTIVE', 'INACTIVO': 'INACTIVE',
+    'hace %ds': '%ds ago', 'sin log': 'no log',
+    '%s miembros': '%s members',
+    '↻ Reiniciar bot': '↻ Restart bot',
+    '⟳ Reiniciar app': '⟳ Restart app',
+    'Cerrar': 'Close',
+    # --- pestanas ---
+    '  📊 Estado  ': '  📊 Status  ',
+    '  👥 Actividad  ': '  👥 Activity  ',
+    '  📈 Informes  ': '  📈 Reports  ',
+    '  📜 Logs  ': '  📜 Logs  ',
+    '  ℹ️ Acerca de  ': '  ℹ️ About  ',
+    # --- tarjetas estado ---
+    '🎮 JUEGO': '🎮 GAME', '🛡️ ALIANZA': '🛡️ ALLIANCE',
+    '👤 JUGADOR': '👤 PLAYER', '👥 MIEMBROS ONLINE': '👥 MEMBERS ONLINE',
+    '⚔ VS HOY': '⚔ VS TODAY', '📋 ÚLTIMA ACTIVIDAD': '📋 LAST ACTIVITY',
+    'Qué hace el bot ahora': 'What the bot does now',
+    'El watch trabaja solo cada ~45s:\n\n'
+    '• Ayuda a todos los aliados (puntos de alianza)\n'
+    '• Repara colas terminadas + cura heridos del hospital\n'
+    '• Reclama correo, regalos, radar, tareas, recursos\n'
+    '• Responde chats de alianza / R4-R5 (según config)\n'
+    '• Avisa si te atacan (notificación Windows + sonido)\n'
+    '• Guarda snapshots VS para el ranking semanal\n\n'
+    'Todo se ve en vivo en la pestaña Logs.':
+    'The watch works alone every ~45s:\n\n'
+    '• Helps all allies (alliance points)\n'
+    '• Repairs finished queues + heals hospital wounded\n'
+    '• Claims mail, gifts, radar, tasks, resources\n'
+    '• Answers alliance / R4-R5 chats (per config)\n'
+    '• Alerts you when attacked (Windows notification + sound)\n'
+    '• Saves VS snapshots for the weekly ranking\n\n'
+    'Everything is live in the Logs tab.',
+    # --- actividad ---
+    'cargando…': 'loading…', 'Actualizar': 'Refresh',
+    'Jugador': 'Player', 'Estado': 'Status',
+    'Min hoy': 'Min today', 'Min sem': 'Min wk', 'VS sem': 'VS wk',
+    'Puntos VS sem': 'VS pts wk',
+    '%d online ahora · %.1fh hoy entre todos · datos vivos '
+    '(presencia_log + vs/)':
+    '%d online now · %.1fh today across everyone · live data '
+    '(presencia_log + vs/)',
+    'EN LÍNEA': 'ONLINE',
+    'Reportes imagen (semanal) ↓': 'Image reports (weekly) ↓',
+    'PRESENCIA — mapa día × hora (reporte semanal)':
+    'PRESENCE — day × hour map (weekly report)',
+    'ACTIVIDAD — análisis semanal (reporte)':
+    'ACTIVITY — weekly analysis (report)',
+    # --- informes ---
+    'VS semanal por jugador (snapshots del watch)':
+    'Weekly VS per player (watch snapshots)',
+    'Configuración': 'Settings',
+    'Generar imágenes del domingo': 'Generate Sunday images',
+    'Abrir carpeta': 'Open folder',
+    'INFORME SEMANAL — baremo + deltas':
+    'WEEKLY REPORT — scorecard + deltas',
+    'BAREMO DE CARGOS — evaluación de oficiales':
+    'OFFICER SCORECARD — leadership review',
+    'sin imagen — genera el reporte': 'no image — generate the report',
+    # --- config_gui ---
+    'lastz-companion — Configuración': 'lastz-companion — Settings',
+    'suggest — sugiere en consola (no envia)':
+    'suggest — suggests in console (does not send)',
+    'auto — responde solo + briefing VS diario':
+    'auto — replies by itself + daily VS briefing',
+    'off — no lee ni responde chats': 'off — does not read or reply to chats',
+    'Modo chatbot:': 'Chatbot mode:',
+    'Cooldown auto (seg):': 'Auto cooldown (s):',
+    'Salas de chat:': 'Chat rooms:',
+    'Idioma del bot (briefings/noticias):': 'Bot language (briefings/news):',
+    'Idioma de la interfaz:': 'Interface language:',
+    'Tope donación con diamantes/día:': 'Daily diamond donation cap:',
+    'LLM habilitado (responder preguntas)': 'LLM enabled (answer questions)',
+    'Briefing diario del VS en el chat': 'Daily VS briefing in chat',
+    'Acelerar curas del hospital con speedups':
+    'Speed up hospital heals with speedups',
+    'Ko-fi poll (seg):': 'Ko-fi poll (s):',
+    'Agradecer donaciones Ko-fi en el chat': 'Thank Ko-fi donors in chat',
+    'Guardar': 'Save', 'Descargar modelo': 'Download model',
+    'Probar LLM': 'Test LLM',
+    'Recursos generados': 'Generated resources',
+    'Exportar métricas (rank)': 'Export metrics (rank)',
+    'Informe de presencia': 'Presence report',
+    'Abrir carpeta de datos': 'Open data folder',
+    'Ubica lms.exe': 'Locate lms.exe', 'Ejecutable': 'Executable',
+    'Guardado — reinicia el watch para aplicar.':
+    'Saved — restart the watch to apply.',
+    'No se encontro lms.exe — revisa la ruta.':
+    'lms.exe not found — check the path.',
+    'Ejecutando...': 'Running...',
+    'Descarga:': 'Download:', 'Prueba:': 'Test:',
+    'Presencia:': 'Presence:',
+}
+
+ABOUT_EN = (
+    '⚔ lastz-companion  v%s\n\n'
+    'Routine bot for Last Z: Survival Shooter. Automates\n'
+    'daily tasks inside the game via Lua injection\n'
+    '(Frida) — no macros, no clicks, no OCR.\n\n'
+    'WHAT IT DOES (alone, while the game is open)\n'
+    '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    '🤝 Helps all allies (alliance points)\n'
+    '🔧 Repairs finished queues + heals wounded (hospital)\n'
+    '📬 Claims mail, gifts, radar, tasks, resources\n'
+    '💬 Answers alliance / R4-R5 chats with local AI\n'
+    '🔔 Windows notification + sound when you are attacked\n'
+    '📊 Weekly VS ranking + member presence\n'
+    '💾 Local database (SQLite) with all history\n\n'
+    'Tabs\n'
+    '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    '📊 Status      bot health + your alliance/player\n'
+    '👥 Activity   who is online and minutes played\n'
+    '📈 Reports    weekly VS points per player\n'
+    '📜 Logs       everything the bot does, live\n\n'
+    'SETTINGS\n'
+    '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    '"Settings" button → chatbot, LLM, language,\n'
+    'alerts and Ko-fi donation settings.\n\n'
+    'DATA\n'
+    '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    'ranking/lastz.db  everything saves itself (SQLite)\n'
+    'The watch restarts by itself if the game closes.\n\n'
+    'Code: github.com/tremolgraterol/lastz-companion\n'
+    'Fan project — no affiliation with the game.\n\n'
+    '☕ If it helps you, you can buy me a coffee:\n'
+    '   ko-fi.com/tr3w0l\n')
+
+
+def lang():
+    return _LANG
+
+
+def _(s):
+    """Traduce un literal en espanol al idioma de UI activo."""
+    if _LANG == 'en':
+        return EN.get(s, s)
+    return s

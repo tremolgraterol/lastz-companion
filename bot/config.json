@@ -5,11 +5,15 @@
   "chat_mode": "auto",
   "vs_briefing": true,
   "auto_cooldown_sec": 120,
-  "chat_rooms": ["alliance", "r4r5"],
+  "chat_rooms": [
+    "alliance",
+    "r4r5"
+  ],
   "donate_gold_cap": 500,
   "kofi_token": "",
   "kofi_verify": "",
   "kofi_page": "https://ko-fi.com/tr3w0l",
   "kofi_poll_secs": 900,
-  "kofi_thanks": false
+  "kofi_thanks": false,
+  "ui_lang": "en"
 }
