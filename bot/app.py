@@ -147,9 +147,11 @@ def _watchdog(state, stop):
     import auto_bot  # _log -> %TEMP%\\lastz_auto_bot.log
     proc = None
     state['proc'] = None
+    misses = 0  # lecturas "juego cerrado" seguidas — debounce anti-parpadeo
     while not stop.is_set():
         try:
             if _game_running():
+                misses = 0
                 # no duplicar: lockfile del worker o proceso propio vivo
                 if (proc is None or proc.poll() is not None) \
                         and not _worker_alive():
@@ -168,7 +170,11 @@ def _watchdog(state, stop):
                         else 0)
                     state['proc'] = proc
             else:
-                if proc is not None and proc.poll() is None:
+                misses += 1
+                # 3 fallos seguidos (~30s) antes de declarar cierre real —
+                # un tasklist lento bajo carga no debe tumbar el worker
+                if misses >= 3 \
+                        and proc is not None and proc.poll() is None:
                     auto_bot._log('[app] %s cerrado -> worker off' % GAME)
                     proc.terminate()
                     try:
@@ -177,6 +183,13 @@ def _watchdog(state, stop):
                         proc.kill()
                     proc = None
                     state['proc'] = None
+                    # huerfano de una GUI anterior: matarlo tambien
+                    try:
+                        wpid = int(open(WORKER_LOCK).read().strip())
+                        if wpid != os.getpid() and _alive(wpid):
+                            _kill_tree(wpid)
+                    except Exception:
+                        pass
         except Exception as e:
             auto_bot._log('[app] watchdog: %s' % e)
         stop.wait(10)

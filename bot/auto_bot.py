@@ -113,20 +113,26 @@ def _repo_update(proc):
 
 
 def game_running():
-    out = subprocess.run(
-        ['tasklist', '/FI', 'IMAGENAME eq ' + GAME, '/NH'],
-        capture_output=True, text=True, **_NO_WIN).stdout
-    return GAME.lower() in out.lower()
+    try:
+        out = subprocess.run(
+            ['tasklist', '/FI', 'IMAGENAME eq ' + GAME, '/NH'],
+            capture_output=True, text=True, timeout=10,
+            **_NO_WIN).stdout
+        return GAME.lower() in out.lower()
+    except Exception:
+        return True  # error de tasklist != juego cerrado: no tumbar el watch
 
 
 def main():
     single_instance()
     print('[auto] vigilando proceso %s — arrancare el bot cuando lo vea' % GAME, flush=True)
     proc = None
+    misses = 0  # debounce: 3 "cerrado" seguidos antes de parar el watch
     try:
         while True:
             _repo_update(proc)
             if game_running():
+                misses = 0
                 if proc is None or proc.poll() is not None:
                     print('[auto] %s detectado -> arrancando watch' % GAME, flush=True)
                     flag = {'auto': '--auto', 'off': '--nochat'}.get(
@@ -147,7 +153,9 @@ def main():
                             encoding='utf-8'),
                         stderr=subprocess.STDOUT)
             else:
-                if proc is not None and proc.poll() is None:
+                misses += 1
+                if misses >= 3 \
+                        and proc is not None and proc.poll() is None:
                     print('[auto] %s cerrado -> parando watch' % GAME, flush=True)
                     proc.terminate()
                     try:

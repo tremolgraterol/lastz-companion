@@ -43,6 +43,20 @@ def proc_alive(name):
         return False
 
 
+_game_misses = 0
+
+
+def game_state():
+    """Debounce: 3 'cerrado' seguidos antes de declarar el juego off —
+    un tasklist lento bajo carga no debe mostrar CERRADO en falso."""
+    global _game_misses
+    if proc_alive(GAME):
+        _game_misses = 0
+        return True
+    _game_misses += 1
+    return _game_misses < 3
+
+
 def watch_alive():
     try:
         return time.time() - os.path.getmtime(LOG) < 90
@@ -670,7 +684,7 @@ class App(tk.Tk):
         widget.config(text=text, fg=color)
 
     def _poll(self):
-        game = proc_alive(GAME)
+        game = game_state()
         watch = watch_alive()
         now = time.time()
         try:
