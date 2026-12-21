@@ -26,7 +26,10 @@ ARCHIVOS EDITABLES (junto al exe):
 
 NOTAS:
   - Necesita el juego ABIERTO (Survival.exe).
-  - Si Windows SmartScreen avisa: "Mas informacion" -> "Ejecutar".
+  - Si Windows SmartScreen avisa: usa INICIAR.bat (ya desbloquea el
+    exe solo) o en el aviso: "Mas informacion" -> "Ejecutar de todas
+    formas". Solo sale la primera vez.
+  - El exe esta firmado digitalmente (editor: Tr3w0L).
   - Logs: %TEMP%\lastz_watch.log (pestana Logs del panel).
 
 Soporte / codigo: github.com/tremolgraterol/lastz-companion
