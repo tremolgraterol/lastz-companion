@@ -1,44 +1,54 @@
 @echo off
 REM ============================================================
-REM  build_exe.bat — compila los 4 exe con PyInstaller y arma
-REM  dist\lastz-companion\ + lastz-companion.zip
+REM  build_exe.bat — compila UN SOLO exe grafico (sin consola)
+REM  -> dist_pkg\lastz-companion.exe + paquete dist\lastz-companion\
+REM     + dist\lastz-companion.zip  (~74MB)
 REM ============================================================
 setlocal
 cd /d %~dp0bot
 if not exist ..\dist_pkg mkdir ..\dist_pkg
 
-echo [1/4] lastz_agent.exe (worker — el grande, ~70MB)
-python -m PyInstaller --noconfirm --onefile --name lastz_agent ^
+echo Compilando lastz-companion.exe (PyInstaller --noconsole --onefile)...
+python -m PyInstaller --noconfirm --onefile --noconsole --name lastz-companion ^
   --add-data "%CD%\agent\agent.js;agent" ^
   --add-data "%CD%\game_api.md;." ^
   --add-data "%CD%\tech_names.json;." ^
   --add-data "%CD%\game_knowledge.md;." ^
-  --distpath ..\dist_pkg --workpath ..\build_pkg --specpath ..\build_pkg ^
-  lastz_agent.py || goto err
-
-echo [2/4] auto_bot.exe (watchdog)
-python -m PyInstaller --noconfirm --onefile --name auto_bot ^
-  --distpath ..\dist_pkg --workpath ..\build_pkg2 --specpath ..\build_pkg2 ^
-  auto_bot.py || goto err
-
-echo [3/4] dashboard.exe (panel)
-python -m PyInstaller --noconfirm --onefile --name dashboard ^
-  --distpath ..\dist_pkg --workpath ..\build_pkg3 --specpath ..\build_pkg3 ^
-  dashboard.py || goto err
-
-echo [4/4] config_gui.exe (ajustes)
-python -m PyInstaller --noconfirm --onefile --name config_gui ^
-  --distpath ..\dist_pkg --workpath ..\build_pkg4 --specpath ..\build_pkg4 ^
-  config_gui.py || goto err
+  --distpath ..\dist_pkg --workpath ..\build_app --specpath ..\build_app ^
+  app.py || goto err
 
 echo.
-echo Copiando al paquete...
-if not exist ..\dist\lastz-companion mkdir ..\dist\lastz-companion
-copy /y ..\dist_pkg\*.exe ..\dist\lastz-companion\ >nul
-if not exist ..\dist\lastz-companion\agent mkdir ..\dist\lastz-companion\agent
+echo Armando paquete dist\lastz-companion\...
+if exist ..\dist\lastz-companion rmdir /s /q ..\dist\lastz-companion
+mkdir ..\dist\lastz-companion\agent
+copy /y ..\dist_pkg\lastz-companion.exe ..\dist\lastz-companion\ >nul
 copy /y agent\agent.js ..\dist\lastz-companion\agent\ >nul
 copy /y game_knowledge.md game_api.md tech_names.json config.json ..\dist\lastz-companion\ >nul
-copy /y ..\dist\lastz-companion\*.bat ..\dist\lastz-companion\*.vbs ..\dist\lastz-companion\LEEME.txt ..\dist\lastz-companion\ 2>nul
+(
+  echo @echo off
+  echo cd /d %%~dp0
+  echo start "" lastz-companion.exe
+) > ..\dist\lastz-companion\INICIAR.bat
+(
+  echo @echo off
+  echo cd /d %%~dp0
+  echo start "" lastz-companion.exe --config
+) > ..\dist\lastz-companion\CONFIGURAR.bat
+(
+  echo @echo off
+  echo cd /d %%~dp0
+  echo set "EXE=%%~dp0lastz-companion.exe"
+  echo reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v LastZCompanion /t REG_SZ /d "\"%%EXE%%\"" /f ^>nul
+  echo set "STARTUP=%%APPDATA%%\Microsoft\Windows\Start Menu\Programs\Startup"
+  echo (
+  echo   echo @echo off
+  echo   echo start "" "%%EXE%%"
+  echo ) ^> "%%STARTUP%%\lastz_companion.bat"
+  echo echo.
+  echo echo  Listo — el bot arrancara solo con Windows.
+  echo pause
+) > ..\dist\lastz-companion\AUTOARRANQUE.bat
+copy /y ..\LEEME.txt ..\dist\lastz-companion\ >nul
 
 echo Comprimiendo zip...
 cd ..\dist

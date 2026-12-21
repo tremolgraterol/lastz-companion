@@ -139,6 +139,15 @@ class App(tk.Tk):
         self._tab_informes(nb)
         self._tab_logs(nb)
 
+        # ---------- barra inferior: reinicios ----------
+        bar = ttk.Frame(self)
+        bar.pack(fill='x', padx=8, pady=(0, 8))
+        ttk.Button(bar, text='↻ Reiniciar bot',
+                   command=self._restart_bot).pack(side='left')
+        ttk.Button(bar, text='⟳ Reiniciar app',
+                   command=self._restart_app).pack(side='left', padx=6)
+        ttk.Button(bar, text='Cerrar', command=self._on_close).pack(side='right')
+
         # estado del log
         self._lines = []
         self._pos = 0
@@ -154,6 +163,44 @@ class App(tk.Tk):
         except OSError:
             pass
         self.destroy()
+
+    def _restart_bot(self):
+        if getattr(self, 'restart_hook', None):
+            try:
+                self.restart_hook()
+            except Exception:
+                pass
+            return
+        # fallback (dashboard suelto): matar procesos lastz_agent —
+        # el watchdog los relanza con codigo fresco
+        try:
+            subprocess.run(
+                ['powershell', '-NoProfile', '-Command',
+                 "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
+                 "Where-Object {$_.CommandLine -match 'lastz_agent'} | "
+                 "ForEach-Object {Stop-Process -Id $_.ProcessId -Force}"],
+                capture_output=True, timeout=15, **NO_WIN)
+        except Exception:
+            pass
+
+    def _restart_app(self):
+        try:
+            self.restart_app_hook()
+        except Exception:
+            # dashboard.exe suelto: se relanza a si mismo
+            try:
+                subprocess.Popen([sys.executable])
+            except Exception:
+                pass
+            self._on_close()
+
+    def _config_cmd(self):
+        """Como abrir la config: exe unico (--config) o config_gui.exe."""
+        if FROZEN:
+            if 'companion' in os.path.basename(sys.executable).lower():
+                return [sys.executable, '--config']
+            return [os.path.join(BASE_DIR, 'config_gui.exe')]
+        return [sys.executable, os.path.join(HERE, 'config_gui.py')]
 
     # ================= TAB ESTADO =================
     def _tab_estado(self, nb):
@@ -228,9 +275,7 @@ class App(tk.Tk):
             ttk.Button(top, text='Generar imágenes del domingo',
                        command=self._gen_informe).pack(side='left')
         ttk.Button(top, text='Configuración',
-                   command=lambda: subprocess.Popen(
-                       [os.path.join(BASE_DIR, 'config_gui.exe')] if FROZEN
-                       else [sys.executable, os.path.join(HERE, 'config_gui.py')])
+                   command=lambda: subprocess.Popen(self._config_cmd())
                    ).pack(side='left', padx=6)
         if os.path.isdir(RANK):
             ttk.Button(top, text='Abrir carpeta',

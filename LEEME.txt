@@ -1,0 +1,32 @@
+============================================================
+ lastz-companion — Last Z alliance bot (UN SOLO EXE)
+============================================================
+
+INSTALACION (solo la primera vez):
+  1. Descomprime esta carpeta donde quieras
+  2. Doble click en AUTOARRANQUE.bat   (opcional: con Windows)
+  3. Doble click en lastz-companion.exe (o en INICIAR.bat)
+
+QUE HACE (solo, mientras el juego este abierto):
+  - Ayuda a todos los aliados, repara colas, cura heridos
+  - Reclama correo, regalos, radar, tareas, recursos
+  - Responde chats de alianza / R4-R5 (segun configuracion)
+  - Avisa con notificacion de Windows si te atacan
+  - Panel visual: estado, actividad, informes y logs en vivo
+  - Muestra TU alianza y TU jugador (leido del juego)
+
+BOTONES DEL PANEL:
+  - Configuracion   ajustes del bot (chatbot, LLM, idioma)
+  - Reiniciar bot   reinicia el worker sin cerrar el panel
+  - Reiniciar app   reinicia todo el programa
+
+ARCHIVOS EDITABLES (junto al exe):
+  config.json        ajustes del bot
+  game_knowledge.md  conocimiento del chatbot (editable)
+
+NOTAS:
+  - Necesita el juego ABIERTO (Survival.exe).
+  - Si Windows SmartScreen avisa: "Mas informacion" -> "Ejecutar".
+  - Logs: %TEMP%\lastz_watch.log (pestana Logs del panel).
+
+Soporte / codigo: github.com/tremolgraterol/lastz-companion

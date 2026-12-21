@@ -1,0 +1,200 @@
+"""app.py — UN solo ejecutable: lastz-companion.exe
+
+Modos (por argv):
+  (sin args)      GUI: dashboard + watchdog integrados en un proceso
+  --worker ...    lastz_agent con esos args (lo lanza el watchdog:
+                  '--worker watch 45 --auto')
+  --config        ventana de configuracion (config_gui)
+  --agent ...     lastz_agent <args> (status, rank, presencia...)
+
+El watchdog corre en un thread del proceso GUI: detecta Survival.exe,
+lanza el worker (este mismo exe con --worker, stdout -> lastz_watch.log)
+y lo mata al cerrar el juego. Sin consolas: todo graficos.
+
+Build: ver build_exe.bat (PyInstaller --noconsole --onefile app.py)
+"""
+import sys, os, time, threading, subprocess
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FROZEN = getattr(sys, 'frozen', False)
+BASE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE
+WATCH_LOG = os.path.join(os.environ['TEMP'], 'lastz_watch.log')
+WORKER_LOCK = os.path.join(os.environ['TEMP'], 'lastz_worker.lock')
+GAME = 'Survival.exe'
+NO_WIN = ({'creationflags': subprocess.CREATE_NO_WINDOW}
+          if hasattr(subprocess, 'CREATE_NO_WINDOW') else {})
+
+# --noconsole: stdout/stderr pueden venir None — los modulos hacen
+# reconfigure() al importar; darles un devnull valido.
+if sys.stdout is None:
+    sys.stdout = sys.stderr = open(os.devnull, 'w', encoding='utf-8',
+                                   errors='replace')
+
+
+def _dispatch():
+    """Modos internos: devuelve True si consumio los args."""
+    args = sys.argv[1:]
+    if not args:
+        return False
+    mode, rest = args[0], args[1:]
+    if mode == '--worker' or mode == '--agent':
+        if mode == '--worker':
+            # lockfile: el watchdog no duplica workers (exe o python)
+            try:
+                open(WORKER_LOCK, 'w').write(str(os.getpid()))
+            except OSError:
+                pass
+            try:
+                sys.argv = ['lastz_agent'] + rest
+                import lastz_agent
+                lastz_agent.main()
+            finally:
+                try:
+                    os.remove(WORKER_LOCK)
+                except OSError:
+                    pass
+            return True
+        sys.argv = ['lastz_agent'] + rest
+        import lastz_agent
+        lastz_agent.main()
+        return True
+    if mode == '--config':
+        import config_gui
+        config_gui.App().mainloop()
+        return True
+    return False
+
+
+def _alive(pid):
+    out = subprocess.run(['tasklist', '/FI', 'PID eq %d' % pid, '/NH'],
+                         capture_output=True, text=True,
+                         timeout=5, **NO_WIN).stdout
+    return str(pid) in out
+
+
+def _game_running():
+    out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq ' + GAME, '/NH'],
+                         capture_output=True, text=True,
+                         timeout=5, **NO_WIN).stdout
+    return GAME.lower() in out.lower()
+
+
+def _chat_mode():
+    try:
+        import json
+        cfg = json.load(open(os.path.join(BASE_DIR, 'config.json'),
+                             encoding='utf-8'))
+        return cfg.get('chat_mode', 'suggest')
+    except Exception:
+        return 'suggest'
+
+
+def _worker_alive():
+    """Worker vivo = lockfile con PID activo (escrito por --worker)."""
+    try:
+        pid = int(open(WORKER_LOCK).read().strip())
+        return pid != os.getpid() and _alive(pid)
+    except Exception:
+        return False
+
+
+def _single_instance():
+    """Una sola app: lockfile en %TEMP% (mismo criterio que auto_bot)."""
+    lock = os.path.join(os.environ['TEMP'], 'lastz_companion.lock')
+    try:
+        if os.path.exists(lock):
+            pid = int(open(lock).read().strip())
+            if pid != os.getpid() and _alive(pid):
+                return False
+        open(lock, 'w').write(str(os.getpid()))
+    except Exception:
+        pass
+    return True
+
+
+def _watchdog(state, stop):
+    """Thread: vigilante del juego -> spawn/kill del worker (--worker)."""
+    import auto_bot  # _log -> %TEMP%\\lastz_auto_bot.log
+    proc = None
+    state['proc'] = None
+    while not stop.is_set():
+        try:
+            if _game_running():
+                # no duplicar: lockfile del worker o proceso propio vivo
+                if (proc is None or proc.poll() is not None) \
+                        and not _worker_alive():
+                    auto_bot._log('[app] %s detectado -> worker' % GAME)
+                    flag = {'auto': '--auto', 'off': '--nochat'}.get(
+                        _chat_mode(), '')
+                    cmd = [sys.executable, '--worker', 'watch', '45']
+                    if flag:
+                        cmd.append(flag)
+                    proc = subprocess.Popen(
+                        cmd, cwd=BASE_DIR,
+                        stdout=open(WATCH_LOG, 'a', encoding='utf-8'),
+                        stderr=subprocess.STDOUT,
+                        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+                        if hasattr(subprocess, 'CREATE_NEW_PROCESS_GROUP')
+                        else 0)
+                    state['proc'] = proc
+            else:
+                if proc is not None and proc.poll() is None:
+                    auto_bot._log('[app] %s cerrado -> worker off' % GAME)
+                    proc.terminate()
+                    try:
+                        proc.wait(5)
+                    except Exception:
+                        proc.kill()
+                    proc = None
+                    state['proc'] = None
+        except Exception as e:
+            auto_bot._log('[app] watchdog: %s' % e)
+        stop.wait(10)
+    p = state.get('proc')
+    if p and p.poll() is None:
+        p.terminate()
+
+
+def _gui():
+    if not _single_instance():
+        return
+    import dashboard
+    state = {'proc': None}
+    stop = threading.Event()
+    threading.Thread(target=_watchdog, args=(state, stop),
+                     daemon=True).start()
+
+    dash = dashboard.App()
+
+    def _restart_bot():
+        """Mata el worker — el watchdog lo relanza fresco en ~10s."""
+        p = state.get('proc')
+        if p and p.poll() is None:
+            p.terminate()
+
+    def _restart_app():
+        """Cierra todo y relanza el exe (watchdog mata al worker)."""
+        p = state.get('proc')
+        if p and p.poll() is None:
+            try:
+                p.terminate()
+            except Exception:
+                pass
+        try:
+            subprocess.Popen([sys.executable])
+        except Exception:
+            pass
+        stop.set()
+        dash.destroy()
+
+    dash.restart_hook = _restart_bot
+    dash.restart_app_hook = _restart_app
+    try:
+        dash.mainloop()
+    finally:
+        stop.set()
+
+
+if __name__ == '__main__':
+    if not _dispatch():
+        _gui()

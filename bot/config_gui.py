@@ -186,6 +186,8 @@ class App(tk.Tk):
 
     def _agent_cmd(self, *args):
         if FROZEN:
+            if 'companion' in os.path.basename(sys.executable).lower():
+                return [sys.executable, '--agent'] + list(args)
             return [os.path.join(BASE_DIR, 'lastz_agent.exe')] + list(args)
         return [sys.executable, '-u',
                 os.path.join(HERE, 'lastz_agent.py')] + list(args)
