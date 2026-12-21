@@ -67,6 +67,7 @@ jobs:
           & "C:\Program Files (x86)\NSIS\makensis.exe" "/DSRC_DIR=$src" "/DOUT_FILE=$out" build_setup\lastz_setup.nsi
 
       - name: Firmar instalador con SignPath
+        continue-on-error: true
         shell: pwsh
         env:
           SP_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
