@@ -58,12 +58,43 @@ jobs:
           cd dist
           python -X utf8 -c "import zipfile,os;src='lastz-companion';out='lastz-companion.zip';z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=6);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),src)) for r,_,fs in os.walk(src) for f in fs];z.close();print(out,round(os.path.getsize(out)/1e6,1),'MB')"
 
+      - name: Generar instalador setup.exe (NSIS)
+        shell: pwsh
+        run: |
+          choco install nsis -y
+          $src = "$PWD\dist\lastz-companion"
+          $out = "$PWD\dist\lastz-companion-setup.exe"
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DSRC_DIR=$src" "/DOUT_FILE=$out" build_setup\lastz_setup.nsi
+
+      - name: Firmar instalador con SignPath
+        shell: pwsh
+        env:
+          SP_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          SP_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SP_PROJECT: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          SP_POLICY: ${{ secrets.SIGNPATH_POLICY_SLUG }}
+        run: |
+          Install-Module -Name SignPath -Force -Scope CurrentUser
+          Compress-Archive -Path dist/lastz-companion-setup.exe -DestinationPath setup-unsigned.zip -Force
+          Submit-SigningRequest `
+            -InputArtifactPath setup-unsigned.zip `
+            -ProjectSlug $env:SP_PROJECT `
+            -SigningPolicySlug $env:SP_POLICY `
+            -OrganizationId $env:SP_ORG `
+            -ApiToken $env:SP_TOKEN `
+            -WaitForCompletion `
+            -WaitForCompletionTimeoutInSeconds 600 `
+            -OutputArtifactPath setup-signed.zip
+          Expand-Archive setup-signed.zip -DestinationPath setup-signed -Force
+          Copy-Item setup-signed/lastz-companion-setup.exe dist/lastz-companion-setup.exe -Force
+
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: lastz-companion ${{ inputs.tag || github.ref_name }}
           files: |
+            dist/lastz-companion-setup.exe
             dist/lastz-companion.zip
             dist/lastz-companion/lastz-companion.exe
           generate_release_notes: true
