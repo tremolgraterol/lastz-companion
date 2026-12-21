@@ -26,7 +26,24 @@ import sys, os, threading, time
 import frida
 
 _here = os.path.dirname(os.path.abspath(__file__))
-AGENT_JS = os.path.join(_here, 'agent', 'agent.js')
+FROZEN = getattr(sys, 'frozen', False)
+# En exe (PyInstaller): BASE_DIR = carpeta del exe — ahi viven los
+# archivos editables por el usuario (config.json, game_knowledge.md).
+# BUNDLE_DIR = _MEIPASS con los datos empaquetados de solo-lectura.
+BASE_DIR = os.path.dirname(sys.executable) if FROZEN else _here
+BUNDLE_DIR = getattr(sys, '_MEIPASS', _here) if FROZEN else _here
+
+
+def _data_file(*parts):
+    """Ruta a un archivo de datos: primero junto al exe/script (editable),
+    si no existe cae al bundle de PyInstaller."""
+    p = os.path.join(BASE_DIR, *parts)
+    if os.path.exists(p):
+        return p
+    return os.path.join(BUNDLE_DIR, *parts)
+
+
+AGENT_JS = _data_file('agent', 'agent.js')
 if not os.path.exists(AGENT_JS):  # fallback al workspace de desarrollo
     AGENT_JS = os.path.join(_here, '..', '..', 'il2cpp_tools', 'agent.js')
 GAME_PROC = 'Survival.exe'
@@ -126,6 +143,20 @@ end
 emit('help', #ids)
 emit('helpNum', hm.helpNum)
 emit('acc', DataCenter.AllianceShopDataManager.accPoint)
+-- 1b. identidad: alianza + jugador (para el dashboard — dinamico,
+--     funciona en cualquier alianza/servidor)
+local okA, ab = pcall(function() return DataCenter.AllianceBaseDataManager.allianceBaseData end)
+if okA and type(ab) == 'table' then
+  emit('ally', string.format('%s|%s|%s/%s|%s',
+    tostring(ab.allianceName or '?'), tostring(ab.abbr or '?'),
+    tostring(ab.curMember or '?'), tostring(ab.maxMember or '?'),
+    tostring(ab.leaderName or '?')))
+end
+local p = LuaEntry.Player
+if p then
+  emit('me', string.format('%s|%s|%s', tostring(p.name or '?'),
+    tostring(p.serverId or '?'), tostring(p.armyPower or 0)))
+end
 -- 2. donacion tech (gratis -> oro con tope)
 local sci = DataCenter.AllianceScienceDataManager
 local gold_cap = GOLD_CAP_PLACEHOLDER
@@ -1105,8 +1136,10 @@ class LastZAgent:
             and parts[1].startswith('F|') else []
 
         iso = now.isocalendar()
-        # ranking/ de la raiz del repo (el watch corre con cwd=bot/)
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        # ranking/ de la raiz del repo (el watch corre con cwd=bot/);
+        # en exe la raiz del paquete ES la carpeta del exe
+        root = BASE_DIR if FROZEN else os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__)))
         wdir = os.path.join(root, 'ranking', 'vs',
                             '%04d-W%02d' % (iso[0], iso[1]))
         os.makedirs(wdir, exist_ok=True)
@@ -1652,6 +1685,15 @@ return table.concat(out, '\n')
                     rep = self.exec(self._claims_lua())
                     kv = dict(p.split('=', 1) for p in rep.split(';')
                               if '=' in p)
+                    # identidad (alianza/jugador) — el dashboard la muestra;
+                    # se imprime solo cuando cambia
+                    for ikey, fmt in (('ally', '[watch] ally: %s'),
+                                      ('me', '[watch] me: %s')):
+                        v = kv.get(ikey)
+                        if v and v != state.get(ikey):
+                            state[ikey] = v
+                            self._watch_state_save(state)
+                            print(fmt % v.replace('|', ' | '), flush=True)
                     if kv.get('help', '0') != '0':
                         print('[watch] help: %s ayudadas' % kv['help'],
                               flush=True)
@@ -2006,8 +2048,7 @@ def _load_config():
         'donate_gold_cap': 500, 'heal_speedup': True,
     }
     try:
-        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         'config.json')
+        p = os.path.join(BASE_DIR, 'config.json')
         cfg = defaults.copy()
         cfg.update(json.load(open(p, encoding='utf-8')))
         return cfg
@@ -2036,7 +2077,7 @@ def _bot_lang():
 LMS = os.path.expanduser(CFG['lms_path'])
 LMS_MODEL = CFG['llm_model']
 
-TECH_NAMES_FILE = os.path.join(_here, 'tech_names.json')
+TECH_NAMES_FILE = _data_file('tech_names.json')
 
 def _tech_names():
     """id(str) -> nombre legible de la tech de alianza. Editable sin codigo;
@@ -2049,8 +2090,7 @@ def _tech_names():
 def _load_game_knowledge():
     """Conocimiento del juego editable sin tocar codigo (game_knowledge.md)."""
     try:
-        p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         'game_knowledge.md')
+        p = _data_file('game_knowledge.md')
         return open(p, encoding='utf-8').read()
     except Exception:
         return ''
@@ -2433,7 +2473,7 @@ def presencia_report():
               % (name, len(u['con']), u['min'], hs))
 
 
-GAME_API_DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'game_api.md')
+GAME_API_DOC = _data_file('game_api.md')
 
 DO_SYSTEM = (
     "Eres un experto escribiendo Lua para automatizar Last Z: Survival Shooter. "

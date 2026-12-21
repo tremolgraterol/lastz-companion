@@ -18,7 +18,11 @@ except Exception:
     pass
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, '..'))
+FROZEN = getattr(sys, 'frozen', False)
+# En exe: paquete = carpeta del exe; los scripts .py del ranking no van
+# en el paquete (solo el admin los usa) — se desactiva "generar imagenes".
+BASE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE
+ROOT = BASE_DIR if FROZEN else os.path.abspath(os.path.join(HERE, '..'))
 RANK = os.path.join(ROOT, 'ranking')
 LOG = os.path.join(os.environ['TEMP'], 'lastz_watch.log')
 DASH_LOCK = os.path.join(os.environ['TEMP'], 'lastz_dashboard.lock')
@@ -55,7 +59,7 @@ class ScrollImgs(tk.Frame):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.canvas = tk.Canvas(self, width=IMG_W + 24, highlightthickness=0,
+        self.canvas = tk.Canvas(self, width=IMG_W + 64, highlightthickness=0,
                                 bg='#161b22')
         sb = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=sb.set)
@@ -67,6 +71,7 @@ class ScrollImgs(tk.Frame):
         """items = [(path, titulo), ...] — se dibujan apiladas."""
         self.canvas.delete('all')
         self._refs = []
+        self._maxw = 0
         y = 8
         W = IMG_W
         for path, title in items:
@@ -80,20 +85,22 @@ class ScrollImgs(tk.Frame):
                 y += 70
                 continue
             try:
-                from PIL import Image, ImageTk
-                im = Image.open(path).convert('RGB')
-                w = W
-                h = int(im.height * w / im.width)
-                im = im.resize((w, h), Image.LANCZOS)
-                ref = ImageTk.PhotoImage(im)
-                self._refs.append(ref)
-                self.canvas.create_image(12, y, image=ref, anchor='nw')
+                # PhotoImage nativo (Tk 8.6 lee PNG) + subsample para
+                # reducir — sin dependencia de PIL en el exe
+                im = tk.PhotoImage(file=path)
+                factor = max(1, im.width() // (W + 40))
+                if factor > 1:
+                    im = im.subsample(factor, factor)
+                w, h = im.width(), im.height()
+                self._maxw = max(getattr(self, '_maxw', 0), w)
+                self._refs.append(im)
+                self.canvas.create_image(12, y, image=im, anchor='nw')
                 y += h + 16
             except Exception as e:
                 self.canvas.create_text(12, y, text='error: %s' % e,
                                         fill='#f85149', anchor='nw')
                 y += 30
-        self.canvas.configure(scrollregion=(0, 0, W + 24, y + 8))
+        self.canvas.configure(scrollregion=(0, 0, self._maxw + 24, y + 8))
         self.canvas.yview_moveto(0)
 
 
@@ -137,6 +144,8 @@ class App(tk.Tk):
         self._pos = 0
         self._vs = None
         self._online = None
+        self._ally = None   # 'NOMBRE | ABR | cur/max | lider'
+        self._me = None     # 'nombre | server | poder'
         self._poll()
 
     def _on_close(self):
@@ -152,11 +161,13 @@ class App(tk.Tk):
         nb.add(f, text='  Estado  ')
         cards = ttk.Frame(f)
         cards.pack(fill='x', padx=10, pady=10)
-        self.card_game = self._card(cards, 0, 0, 'SERVIDOR / JUEGO')
+        self.card_game = self._card(cards, 0, 0, 'JUEGO')
         self.card_watch = self._card(cards, 0, 1, 'WATCH (bot)')
-        self.card_online = self._card(cards, 1, 0, 'MIEMBROS ONLINE')
-        self.card_vs = self._card(cards, 1, 1, 'VS HOY')
-        self.card_last = self._card(cards, 2, 0, 'ULTIMA ACTIVIDAD', span=2)
+        self.card_ally = self._card(cards, 1, 0, 'ALIANZA')
+        self.card_me = self._card(cards, 1, 1, 'JUGADOR')
+        self.card_online = self._card(cards, 2, 0, 'MIEMBROS ONLINE')
+        self.card_vs = self._card(cards, 2, 1, 'VS HOY')
+        self.card_last = self._card(cards, 3, 0, 'ULTIMA ACTIVIDAD', span=2)
 
         info = ttk.LabelFrame(f, text='Qué hace el bot ahora')
         info.pack(fill='both', expand=True, padx=10, pady=(0, 10))
@@ -213,10 +224,17 @@ class App(tk.Tk):
         nb.add(f, text='  Informes  ')
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=8)
-        ttk.Button(top, text='Generar imágenes del domingo',
-                   command=self._gen_informe).pack(side='left')
-        ttk.Button(top, text='Abrir carpeta',
-                   command=lambda: os.startfile(RANK)).pack(side='left', padx=8)
+        if not FROZEN:
+            ttk.Button(top, text='Generar imágenes del domingo',
+                       command=self._gen_informe).pack(side='left')
+        ttk.Button(top, text='Configuración',
+                   command=lambda: subprocess.Popen(
+                       [os.path.join(BASE_DIR, 'config_gui.exe')] if FROZEN
+                       else [sys.executable, os.path.join(HERE, 'config_gui.py')])
+                   ).pack(side='left', padx=6)
+        if os.path.isdir(RANK):
+            ttk.Button(top, text='Abrir carpeta',
+                       command=lambda: os.startfile(RANK)).pack(side='left')
         self.img_inf = ScrollImgs(f)
         self.img_inf.pack(fill='both', expand=True, padx=6, pady=(0, 6))
         self._load_informe_tab()
@@ -312,6 +330,12 @@ class App(tk.Tk):
             m2 = re.search(r'presencia: (\d+) conectados', l)
             if m2:
                 self._online = int(m2.group(1))
+            ma = re.search(r'\[watch\] ally: (.+)', l)
+            if ma:
+                self._ally = ma.group(1).strip()
+            mm = re.search(r'\[watch\] me: (.+)', l)
+            if mm:
+                self._me = mm.group(1).strip()
             if any(k in l for k in self.INTEREST):
                 self._lines.append(l)
 
@@ -319,6 +343,28 @@ class App(tk.Tk):
             text='VS hoy: ' + (format(self._vs, ',') if self._vs is not None else '—'))
         self.chips['online'].config(
             text='online: ' + (str(self._online) if self._online is not None else '—'))
+        # alianza: 'NOMBRE | ABR | cur/max | lider' -> tarjeta compacta
+        if self._ally:
+            parts = [p.strip() for p in self._ally.split('|')]
+            nombre = parts[0] if parts else '?'
+            abbr = parts[1] if len(parts) > 1 else ''
+            miembros = parts[2] if len(parts) > 2 else ''
+            self._set_card(self.card_ally,
+                           '%s [%s]\n%s miembros' % (nombre, abbr, miembros),
+                           '#58a6ff')
+        # jugador: 'nombre | server | poder'
+        if self._me:
+            parts = [p.strip() for p in self._me.split('|')]
+            nombre = parts[0] if parts else '?'
+            server = parts[1] if len(parts) > 1 else ''
+            try:
+                poder = int(float(parts[2])) if len(parts) > 2 else 0
+                ptxt = '%.1fM' % (poder / 1e6) if poder >= 1e6 else str(poder)
+            except Exception:
+                ptxt = ''
+            self._set_card(self.card_me,
+                           '%s\nsrv %s · %s' % (nombre, server, ptxt),
+                           '#d2a8ff')
         self._set_card(self.card_online,
                        str(self._online) if self._online is not None else '—',
                        '#58a6ff')

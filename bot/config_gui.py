@@ -11,7 +11,9 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CFG_FILE = os.path.join(HERE, 'config.json')
+FROZEN = getattr(sys, 'frozen', False)
+BASE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE
+CFG_FILE = os.path.join(BASE_DIR, 'config.json')
 
 DEFAULTS = {
     'llm_enabled': True,
@@ -112,8 +114,8 @@ class App(tk.Tk):
         ttk.Button(btns, text='Probar LLM',
                    command=self._test).pack(side='left')
         ttk.Button(btns, text='Abrir game_knowledge.md',
-                   command=lambda: os.startfile(
-                       os.path.join(HERE, 'game_knowledge.md'))).pack(side='left', padx=6)
+                   command=lambda: os.startfile(os.path.join(
+                       BASE_DIR, 'game_knowledge.md'))).pack(side='left', padx=6)
 
         data = ttk.LabelFrame(self, text='Recursos generados')
         data.pack(fill='x', **pad)
@@ -121,8 +123,9 @@ class App(tk.Tk):
                    command=self._export_rank).pack(side='left', padx=4, pady=4)
         ttk.Button(data, text='Informe de presencia',
                    command=self._export_pres).pack(side='left', padx=4)
-        ttk.Button(data, text='Abrir carpeta de datos',
-                   command=self._open_data).pack(side='left', padx=4)
+        if not FROZEN:
+            ttk.Button(data, text='Abrir carpeta de datos',
+                       command=self._open_data).pack(side='left', padx=4)
 
         self.lbl = ttk.Label(self, text='', foreground='#555')
         self.lbl.pack(fill='x', padx=10, pady=(0, 8))
@@ -181,21 +184,23 @@ class App(tk.Tk):
                       '-p', 'responde solo: OK', '--reasoning', 'off', '-y'],
                      'Prueba:')
 
+    def _agent_cmd(self, *args):
+        if FROZEN:
+            return [os.path.join(BASE_DIR, 'lastz_agent.exe')] + list(args)
+        return [sys.executable, '-u',
+                os.path.join(HERE, 'lastz_agent.py')] + list(args)
+
     def _data_dir(self):
-        return os.path.join(HERE, '..', 'ranking')
+        return os.path.join(BASE_DIR, 'ranking')
 
     def _open_data(self):
         os.startfile(os.path.abspath(self._data_dir()))
 
     def _export_rank(self):
-        self._run_bg([sys.executable, '-u',
-                      os.path.join(HERE, 'lastz_agent.py'), 'rank'],
-                     'Rank:')
+        self._run_bg(self._agent_cmd('rank'), 'Rank:')
 
     def _export_pres(self):
-        self._run_bg([sys.executable, '-u',
-                      os.path.join(HERE, 'lastz_agent.py'), 'presencia'],
-                     'Presencia:')
+        self._run_bg(self._agent_cmd('presencia'), 'Presencia:')
 
 
 if __name__ == '__main__':

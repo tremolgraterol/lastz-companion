@@ -14,7 +14,10 @@ GAME = 'Survival.exe'
 INTERVAL = 10          # segundos entre chequeos de proceso
 WATCH_INTERVAL = '45'  # segundos entre ciclos del bot
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
+FROZEN = getattr(sys, 'frozen', False)
+# En exe: todo vive junto al ejecutable (lastz_agent.exe hermano).
+BASE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE
+REPO = BASE_DIR if FROZEN else os.path.dirname(HERE)
 LOCK = os.path.join(os.environ['TEMP'], 'lastz_auto_bot.lock')
 DASH_LOCK = os.path.join(os.environ['TEMP'], 'lastz_dashboard.lock')
 PULL_EVERY = 300       # git pull cada 5 min — repo auto-actualiza
@@ -78,8 +81,8 @@ def _repo_update(proc):
     nuevas: reinicia el watch (se relanza solo con codigo nuevo) y el
     dashboard (taskkill + relanzar si estaba abierto)."""
     global _last_pull
-    if time.time() - _last_pull < PULL_EVERY:
-        return
+    if FROZEN or time.time() - _last_pull < PULL_EVERY:
+        return  # el exe no es un repo git — las mejoras llegan por zip nuevo
     _last_pull = time.time()
     try:
         h0 = _git('rev-parse', 'HEAD').stdout.strip()
@@ -101,9 +104,9 @@ def _repo_update(proc):
                 os.remove(DASH_LOCK)
             except OSError:
                 pass
-            subprocess.Popen([sys.executable,
-                              os.path.join(HERE, 'dashboard.py')],
-                             cwd=HERE)
+            dcmd = ([os.path.join(BASE_DIR, 'dashboard.exe')] if FROZEN
+                    else [sys.executable, os.path.join(HERE, 'dashboard.py')])
+            subprocess.Popen(dcmd, cwd=BASE_DIR)
             print('[auto] dashboard reiniciado con la version nueva', flush=True)
     except Exception as e:
         print('[auto] repo check: %s' % e, flush=True)
@@ -128,11 +131,17 @@ def main():
                     print('[auto] %s detectado -> arrancando watch' % GAME, flush=True)
                     flag = {'auto': '--auto', 'off': '--nochat'}.get(
                         _chat_mode(), '')
+                    if FROZEN:
+                        cmd = [os.path.join(BASE_DIR, 'lastz_agent.exe'),
+                               'watch', WATCH_INTERVAL]
+                    else:
+                        cmd = [sys.executable, '-u',
+                               os.path.join(HERE, 'lastz_agent.py'),
+                               'watch', WATCH_INTERVAL]
+                    if flag:
+                        cmd.append(flag)
                     proc = subprocess.Popen(
-                        [sys.executable, '-u',
-                         os.path.join(HERE, 'lastz_agent.py'), 'watch', WATCH_INTERVAL]
-                        + ([flag] if flag else []),
-                        cwd=HERE,
+                        cmd, cwd=BASE_DIR,
                         stdout=open(os.path.join(
                             os.environ['TEMP'], 'lastz_watch.log'), 'a',
                             encoding='utf-8'),

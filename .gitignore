@@ -14,3 +14,8 @@ ranking/.watch_state.json
 ranking/net_log.csv
 bot/miembros_ot.txt
 ranking/vs/
+
+# build PyInstaller (grande, no versionar)
+build_pkg*/
+dist_pkg/
+dist/
