@@ -104,7 +104,7 @@ def live_presence(ranking_dir):
         nombre = evs[-1][1] or '?'
         segs, abierto = [], None
         for t, _, ev in evs:
-            if ev == 'conecto':
+            if ev in ('conecto', 'base'):
                 if abierto is None:
                     abierto = t
             elif ev == 'desconecto' and abierto:
