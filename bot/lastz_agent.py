@@ -46,6 +46,10 @@ def _data_file(*parts):
 AGENT_JS = _data_file('agent', 'agent.js')
 if not os.path.exists(AGENT_JS):  # fallback al workspace de desarrollo
     AGENT_JS = os.path.join(_here, '..', '..', 'il2cpp_tools', 'agent.js')
+# ranking/ = datos del bot (vs/, presencia_log, historial) — junto al exe
+# en frozen, en la raiz del repo en desarrollo
+_RANK_DIR = os.path.join(BASE_DIR if FROZEN else os.path.join(_here, '..'),
+                         'ranking')
 GAME_PROC = 'Survival.exe'
 CMD_FILE = os.path.join(os.environ['TEMP'], 'lastz_bot_cmd_v10.lua')
 
@@ -1389,9 +1393,9 @@ return table.concat(out, '\n')
         poder/matanzas se ordenan local; diario/semanal via DonaterRank."""
         import csv, datetime
         outdir = outdir or os.path.join(
-            _here, '..', 'ranking', 'historial', datetime.date.today().isoformat())
+            _RANK_DIR, 'historial', datetime.date.today().isoformat())
         os.makedirs(outdir, exist_ok=True)
-        roster_csv = os.path.join(_here, '..', 'ranking', 'miembros_todos.csv')
+        roster_csv = os.path.join(_RANK_DIR, 'miembros_todos.csv')
 
         mems = []
         for ln in (self.exec(self.LUA_MEMBERS_DUMP) or '').splitlines():
@@ -1452,7 +1456,7 @@ end
 return table.concat(out, '\n')
 """
 
-    PRESENCE_LOG = os.path.join(_here, '..', 'ranking', 'presencia_log.csv')
+    PRESENCE_LOG = os.path.join(_RANK_DIR, 'presencia_log.csv')
 
     def _presence_snapshot(self):
         """-> {uid: (name, online_bool)}"""
@@ -1480,8 +1484,7 @@ return table.concat(out, '\n')
                 print('[presencia] log bloqueado (abierto en otro programa?)',
                       flush=True)
 
-    _WATCH_STATE = os.path.join(_here, '..', 'ranking',
-                                '.watch_state.json')
+    _WATCH_STATE = os.path.join(_RANK_DIR, '.watch_state.json')
 
     def _watch_state_load(self):
         try:
@@ -2408,7 +2411,7 @@ def _overlap_min(a, b):
 
 def presencia_report():
     """Analiza presencia_log.csv: horas, dia×franja, solapamiento con Tr3w0L."""
-    log = os.path.join(_here, '..', 'ranking', 'presencia_log.csv')
+    log = os.path.join(_RANK_DIR, 'presencia_log.csv')
     if not os.path.exists(log):
         print('sin datos aun — deja el watch corriendo un rato')
         return

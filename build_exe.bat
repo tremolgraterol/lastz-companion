@@ -24,30 +24,7 @@ mkdir ..\dist\lastz-companion\agent
 copy /y ..\dist_pkg\lastz-companion.exe ..\dist\lastz-companion\ >nul
 copy /y agent\agent.js ..\dist\lastz-companion\agent\ >nul
 copy /y game_knowledge.md game_api.md tech_names.json config.json ..\dist\lastz-companion\ >nul
-(
-  echo @echo off
-  echo cd /d %%~dp0
-  echo start "" lastz-companion.exe
-) > ..\dist\lastz-companion\INICIAR.bat
-(
-  echo @echo off
-  echo cd /d %%~dp0
-  echo start "" lastz-companion.exe --config
-) > ..\dist\lastz-companion\CONFIGURAR.bat
-(
-  echo @echo off
-  echo cd /d %%~dp0
-  echo set "EXE=%%~dp0lastz-companion.exe"
-  echo reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v LastZCompanion /t REG_SZ /d "\"%%EXE%%\"" /f ^>nul
-  echo set "STARTUP=%%APPDATA%%\Microsoft\Windows\Start Menu\Programs\Startup"
-  echo (
-  echo   echo @echo off
-  echo   echo start "" "%%EXE%%"
-  echo ) ^> "%%STARTUP%%\lastz_companion.bat"
-  echo echo.
-  echo echo  Listo — el bot arrancara solo con Windows.
-  echo pause
-) > ..\dist\lastz-companion\AUTOARRANQUE.bat
+copy /y ..\pkg\INICIAR.bat ..\pkg\CONFIGURAR.bat ..\pkg\AUTOARRANQUE.bat ..\dist\lastz-companion\ >nul
 copy /y ..\LEEME.txt ..\dist\lastz-companion\ >nul
 
 echo Comprimiendo zip...

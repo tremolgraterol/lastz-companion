@@ -8,7 +8,8 @@ Pestanas:
 
 Uso: python dashboard.py   (o doble click en dashboard.bat)
 """
-import os, re, sys, time, glob, subprocess, threading
+import os, re, sys, time, glob, csv, subprocess, threading
+import collections, datetime as dt
 import tkinter as tk
 from tkinter import ttk
 
@@ -52,6 +53,83 @@ def watch_alive():
 def _latest_informe():
     fs = glob.glob(os.path.join(RANK, 'historial', '*', 'informe.png'))
     return max(fs, key=os.path.getmtime) if fs else None
+
+
+# ================= DATOS VIVOS (CSV del watch — no imagenes) =================
+
+def _ov(a, b, c, d):
+    """Minutos de solape entre sesiones [a,b) y ventana [c,d)."""
+    return max(0.0, (min(b, d) - max(a, c)).total_seconds() / 60)
+
+
+def live_presence(ranking_dir):
+    """presencia_log.csv -> {nombre: {estado,min_hoy,min_sem,last}}.
+
+    estado='on' si su ultima sesion sigue abierta. min_hoy = minutos
+    online hoy; min_sem = minutos en la semana ISO actual.
+    """
+    pres = os.path.join(ranking_dir, 'presencia_log.csv')
+    hoy = dt.date.today()
+    iso = hoy.isocalendar()
+    ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
+    fin_sem = ini_sem + dt.timedelta(days=7)
+    ini_dia = dt.datetime.combine(hoy, dt.time.min)
+    ahora = dt.datetime.now()
+
+    por_uid = collections.defaultdict(list)
+    if os.path.exists(pres):
+        try:
+            for e in csv.DictReader(open(pres, encoding='utf-8-sig')):
+                try:
+                    t = dt.datetime.fromisoformat(e['ts'])
+                except Exception:
+                    continue
+                por_uid[e['uid']].append((t, e.get('nombre', '?'),
+                                          e.get('evento', '')))
+        except Exception:
+            pass
+
+    out = {}
+    for uid, evs in por_uid.items():
+        evs.sort()
+        nombre = evs[-1][1] or '?'
+        segs, abierto = [], None
+        for t, _, ev in evs:
+            if ev == 'conecto':
+                if abierto is None:
+                    abierto = t
+            elif ev == 'desconecto' and abierto:
+                segs.append((abierto, t))
+                abierto = None
+        estado = 'off'
+        if abierto:
+            segs.append((abierto, min(ahora, fin_sem)))
+            estado = 'on'
+        mh = ms = 0.0
+        for a, b in segs:
+            mh += _ov(a, b, ini_dia, ahora)
+            ms += _ov(a, b, ini_sem, fin_sem)
+        out[nombre] = dict(estado=estado, min_hoy=round(mh),
+                           min_sem=round(ms), last=evs[-1][0], uid=uid)
+    return out
+
+
+def live_vs(ranking_dir):
+    """ranking/vs/<semana ISO actual>/*.csv -> {nombre: score} (mia)."""
+    iso = dt.date.today().isocalendar()
+    vdir = os.path.join(ranking_dir, 'vs', '%04d-W%02d' % (iso[0], iso[1]))
+    tot = collections.defaultdict(int)
+    for f in glob.glob(os.path.join(vdir, '*.csv')):
+        if os.path.basename(f) == 'resumen.json':
+            continue
+        try:
+            for r in csv.DictReader(open(f, encoding='utf-8-sig')):
+                if (r.get('alianza') or '').strip().lower() == 'mia':
+                    tot[r['nombre']] += int(
+                        re.sub(r'\D', '', r.get('score') or '0') or 0)
+        except Exception:
+            pass
+    return dict(tot)
 
 
 class ScrollImgs(tk.Frame):
@@ -245,49 +323,116 @@ class App(tk.Tk):
         val.pack(fill='both', expand=True)
         return val
 
-    # ================= TAB ACTIVIDAD =================
+    # ================= TAB ACTIVIDAD (vivo) =================
     def _tab_actividad(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text='  Actividad  ')
-        self.img_act = ScrollImgs(f)
-        self.img_act.pack(fill='both', expand=True, padx=6, pady=6)
-        ttk.Label(f, text='Presencia: quién se conecta y cuándo '
-                  '(día × hora). Actividad: análisis semanal por miembro. '
-                  'Se regeneran con los scripts gen_*_img.py',
-                  foreground='#8b949e').pack(fill='x', padx=10, pady=(0, 8))
-        self._load_activity_tab()
+        top = ttk.Frame(f)
+        top.pack(fill='x', padx=10, pady=8)
+        self.lbl_act = ttk.Label(top, text='cargando…', foreground='#8b949e')
+        self.lbl_act.pack(side='left')
+        ttk.Button(top, text='Actualizar',
+                   command=self._load_activity).pack(side='right')
+        cols = [('pos', '#', 34), ('nombre', 'Jugador', 170),
+                ('estado', 'Estado', 60), ('min_hoy', 'Min hoy', 70),
+                ('min_sem', 'Min sem', 70), ('vs', 'VS sem', 90)]
+        self.tv_act = self._tree(f, cols)
+        self.tv_act.pack(fill='both', expand=True, padx=6, pady=(0, 4))
+        # imagenes del proyecto DEBAJO — solo si existen (admin local)
+        if any(os.path.exists(p) for p, _ in (
+                (os.path.join(RANK, 'presencia.png'), ''),
+                (os.path.join(RANK, 'actividad.png'), ''))):
+            ttk.Label(f, text='Reportes imagen (semanal) ↓',
+                      foreground='#8b949e').pack(fill='x', padx=10)
+            self.img_act = ScrollImgs(f)
+            self.img_act.pack(fill='both', expand=True, padx=6, pady=4)
+            self._load_activity_images()
+        self._load_activity()
 
-    def _load_activity_tab(self):
+    def _tree(self, parent, cols):
+        tv = ttk.Treeview(parent, columns=[c[0] for c in cols],
+                          show='headings', height=14)
+        tv.tag_configure('on', foreground='#3fb950')
+        tv.tag_configure('off', foreground='#8b949e')
+        for cid, label, w in cols:
+            tv.heading(cid, text=label)
+            tv.column(cid, width=w, anchor='center',
+                      stretch=(cid == 'nombre'))
+        return tv
+
+    def _load_activity(self):
+        pres = live_presence(RANK)
+        vs = live_vs(RANK)
+        on = sum(1 for s in pres.values() if s['estado'] == 'on')
+        min_hoy = sum(s['min_hoy'] for s in pres.values())
+        self.lbl_act.config(
+            text='%d online ahora · %.1fh hoy entre todos · datos vivos '
+                 '(presencia_log + vs/)' % (on, min_hoy / 60))
+        rows = []
+        for n, s in pres.items():
+            rows.append(dict(vals=(0, n,
+                                   'EN LÍNEA' if s['estado'] == 'on' else 'off',
+                                   s['min_hoy'], s['min_sem'],
+                                   format(vs.get(n, 0), ',')),
+                             sort=(s['min_sem'], vs.get(n, 0))))
+        rows.sort(key=lambda r: (-r['sort'][0], -r['sort'][1]))
+        self.tv_act.delete(*self.tv_act.get_children())
+        for i, r in enumerate(rows, 1):
+            v = list(r['vals']); v[0] = i
+            tag = 'on' if r['vals'][2] == 'EN LÍNEA' else 'off'
+            self.tv_act.insert('', 'end', values=tuple(v), tags=(tag,))
+        # auto-refresh suave cada 60s
+        self.after(60000, self._load_activity)
+
+    def _load_activity_images(self):
         self.img_act.load([
             (os.path.join(RANK, 'presencia.png'),
-             'PRESENCIA — mapa día × hora + más conectados'),
+             'PRESENCIA — mapa día × hora (reporte semanal)'),
             (os.path.join(RANK, 'actividad.png'),
-             'ACTIVIDAD — bandas, top 15, farms aparte, inactivos >24h'),
+             'ACTIVIDAD — análisis semanal (reporte)'),
         ])
 
-    # ================= TAB INFORMES =================
+    # ================= TAB INFORMES (vivo + imagenes si hay) =================
     def _tab_informes(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text='  Informes  ')
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=8)
-        if not FROZEN:
-            ttk.Button(top, text='Generar imágenes del domingo',
-                       command=self._gen_informe).pack(side='left')
+        ttk.Label(top, text='VS semanal por jugador (snapshots del watch)',
+                  foreground='#8b949e').pack(side='left')
+        ttk.Button(top, text='Actualizar',
+                   command=self._load_informe).pack(side='right')
         ttk.Button(top, text='Configuración',
                    command=lambda: subprocess.Popen(self._config_cmd())
-                   ).pack(side='left', padx=6)
+                   ).pack(side='right', padx=6)
+        cols = [('pos', '#', 34), ('nombre', 'Jugador', 170),
+                ('vs', 'Puntos VS sem', 110)]
+        self.tv_inf = self._tree(f, cols)
+        self.tv_inf.pack(fill='both', expand=True, padx=6, pady=(0, 4))
+        if not FROZEN:
+            ttk.Button(top, text='Generar imágenes del domingo',
+                       command=self._gen_informe).pack(side='right', padx=6)
         if os.path.isdir(RANK):
             ttk.Button(top, text='Abrir carpeta',
-                       command=lambda: os.startfile(RANK)).pack(side='left')
-        self.img_inf = ScrollImgs(f)
-        self.img_inf.pack(fill='both', expand=True, padx=6, pady=(0, 6))
-        self._load_informe_tab()
-        ttk.Label(f, text='Informe semanal (baremo + deltas) — '
-                  'historial/<fecha>/informe.png',
-                  foreground='#8b949e').pack(fill='x', padx=10, pady=(0, 8))
+                       command=lambda: os.startfile(RANK)).pack(side='right')
+        # imagenes semanales — solo si existen
+        if _latest_informe() or os.path.exists(
+                os.path.join(ROOT, 'captures', 'baremo_cargos.png')):
+            self.img_inf = ScrollImgs(f)
+            self.img_inf.pack(fill='both', expand=True, padx=6, pady=4)
+            self._load_informe_images()
+        self._load_informe()
 
-    def _load_informe_tab(self):
+    def _load_informe(self):
+        vs = live_vs(RANK)
+        rows = sorted(vs.items(), key=lambda kv: -kv[1])
+        self.tv_inf.delete(*self.tv_inf.get_children())
+        for i, (n, sc) in enumerate(rows, 1):
+            self.tv_inf.insert('', 'end',
+                               values=(i, n, format(sc, ',')))
+        self.after(60000, self._load_informe)
+
+    def _load_informe_images(self):
         self.img_inf.load([
             (_latest_informe(), 'INFORME SEMANAL — baremo + deltas'),
             (os.path.join(ROOT, 'captures', 'baremo_cargos.png'),
@@ -305,8 +450,16 @@ class App(tk.Tk):
         threading.Thread(target=work, daemon=True).start()
 
     def _reload_images(self):
-        self._load_activity_tab()
-        self._load_informe_tab()
+        try:
+            self._load_activity_images()
+        except Exception:
+            pass
+        try:
+            self._load_informe_images()
+        except Exception:
+            pass
+        self._load_activity()
+        self._load_informe()
 
     # ================= TAB LOGS =================
     def _tab_logs(self, nb):
