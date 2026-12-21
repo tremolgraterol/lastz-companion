@@ -83,9 +83,13 @@ tocarlo nunca más:
 │    claims 45s · chats 15s · colas por eventos · hospital    │
 │    · cierra popups · noticias oficiales ~8min               │
 ├─────────────────────────────────────────────────────────────┤
-│ 4. PANEL VISUAL  (dashboard.py — opcional, doble click)    │
-│    estado juego/watch + actividad en vivo + VS del dia     │
-│    lee %TEMP%\lastz_watch.log — se actualiza cada 2s       │
+│ 4. PANEL VISUAL  (dashboard.py — doble click)                 │
+│    pestañas: Estado · Actividad · Informes · Logs             │
+│    estado juego/watch + actividad en vivo + imágenes del      │
+│    proyecto (presencia/actividad/informe) + VS del día        │
+├─────────────────────────────────────────────────────────────┤
+│ 5. AUTO-UPDATE  (auto_bot hace git pull --ff-only cada 5min) │
+│    si el repo sube mejoras: reinicia watch y dashboard solo   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -102,9 +106,10 @@ abierto. O mira `%TEMP%\lastz_auto_bot.log` — debe decir
 `Survival.exe detectado -> arrancando watch`.
 
 **Verlo con tus ojos**: doble click en `bot\dashboard.bat` — ventana con
-el estado del juego/watch, el feed de actividad en vivo (claims, chat,
-alertas de ataque entrante) y tu score VS del día. Es la forma más fácil
-de confirmar que el bot trabaja mientras juegas.
+pestañas **Estado** (salud del juego/watch, online, VS del día),
+**Actividad** (mapa de presencia + análisis semanal), **Informes**
+(informe semanal + baremo de cargos, con botón para regenerar) y
+**Logs** (feed en vivo: claims, chat, alertas de ataque).
 
 **Si no arranca solo** (encendiste el PC y no hay bot): doble click en
 `bot\auto_bot.bat` — corre bajo tu sesión y sobrevive a todo.

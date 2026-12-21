@@ -85,6 +85,14 @@ need to touch it again:
 │ 3. WORKER  (lastz_agent.py watch 45 --auto)                 │
 │    claims 45s · chats 15s · event-driven queues · hospital  │
 │    · closes popups · official news ~8min                    │
+├─────────────────────────────────────────────────────────────┤
+│ 4. VISUAL PANEL  (dashboard.py — double-click)              │
+│    tabs: Status · Activity · Reports · Logs                 │
+│    live game/watch status + project images (presence,       │
+│    activity, weekly report) + today's VS score              │
+├─────────────────────────────────────────────────────────────┤
+│ 5. AUTO-UPDATE  (auto_bot runs git pull --ff-only /5min)    │
+│    repo pushes new code → watch & dashboard restart alone   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -99,6 +107,11 @@ LLM on/off, daily VS briefing, cooldown. `auto_bot` re-reads
 **Check it's alive**: `python -u lastz_agent.py status` with the game
 open. Or look at `%TEMP%\lastz_auto_bot.log` — it should say
 `Survival.exe detectado -> arrancando watch`.
+
+**See it with your eyes**: double-click `bot\dashboard.bat` — a window
+with live status, the activity feed (claims, chat, incoming-attack
+alerts) and your daily VS score, plus the project's report images
+(presence/activity/weekly report) on their own tabs.
 
 **If it doesn't auto-start** (booted the PC and no bot): double-click
 `bot\auto_bot.bat` — runs under your session and survives anything.

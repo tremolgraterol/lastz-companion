@@ -14,7 +14,11 @@ GAME = 'Survival.exe'
 INTERVAL = 10          # segundos entre chequeos de proceso
 WATCH_INTERVAL = '45'  # segundos entre ciclos del bot
 HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
 LOCK = os.path.join(os.environ['TEMP'], 'lastz_auto_bot.lock')
+DASH_LOCK = os.path.join(os.environ['TEMP'], 'lastz_dashboard.lock')
+PULL_EVERY = 300       # git pull cada 5 min — repo auto-actualiza
+_last_pull = 0.0
 
 try:
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -51,6 +55,60 @@ def _chat_mode():
         return 'suggest'
 
 
+def _git(*args):
+    return subprocess.run(['git', '-C', REPO] + list(args),
+                          capture_output=True, text=True,
+                          timeout=60, **_NO_WIN)
+
+
+def _dashboard_pid():
+    """PID del dashboard si esta corriendo (lockfile), si no None."""
+    try:
+        pid = int(open(DASH_LOCK).read().strip())
+        out = subprocess.run(['tasklist', '/FI', 'PID eq %d' % pid, '/NH'],
+                             capture_output=True, text=True,
+                             **_NO_WIN).stdout
+        return pid if str(pid) in out else None
+    except Exception:
+        return None
+
+
+def _repo_update(proc):
+    """git pull --ff-only cada ~5min. Si HEAD cambio -> repo con mejoras
+    nuevas: reinicia el watch (se relanza solo con codigo nuevo) y el
+    dashboard (taskkill + relanzar si estaba abierto)."""
+    global _last_pull
+    if time.time() - _last_pull < PULL_EVERY:
+        return
+    _last_pull = time.time()
+    try:
+        h0 = _git('rev-parse', 'HEAD').stdout.strip()
+        if not h0:
+            return  # no es repo git / sin git
+        r = _git('pull', '--ff-only')
+        h1 = _git('rev-parse', 'HEAD').stdout.strip()
+        if h0 == h1:
+            return
+        print('[auto] repo actualizado %s..%s -> reiniciando' % (h0[:7], h1[:7]),
+              flush=True)
+        if proc is not None and proc.poll() is None:
+            proc.terminate()   # el loop lo relanza con el codigo nuevo
+        dpid = _dashboard_pid()
+        if dpid:
+            subprocess.run(['taskkill', '/F', '/PID', str(dpid)],
+                           capture_output=True, **_NO_WIN)
+            try:
+                os.remove(DASH_LOCK)
+            except OSError:
+                pass
+            subprocess.Popen([sys.executable,
+                              os.path.join(HERE, 'dashboard.py')],
+                             cwd=HERE)
+            print('[auto] dashboard reiniciado con la version nueva', flush=True)
+    except Exception as e:
+        print('[auto] repo check: %s' % e, flush=True)
+
+
 def game_running():
     out = subprocess.run(
         ['tasklist', '/FI', 'IMAGENAME eq ' + GAME, '/NH'],
@@ -64,6 +122,7 @@ def main():
     proc = None
     try:
         while True:
+            _repo_update(proc)
             if game_running():
                 if proc is None or proc.poll() is not None:
                     print('[auto] %s detectado -> arrancando watch' % GAME, flush=True)
