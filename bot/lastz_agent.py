@@ -162,8 +162,18 @@ if okA and type(ab) == 'table' then
 end
 local p = LuaEntry.Player
 if p then
+  -- armyPower = solo tropas; el poder del ranking esta en el member
+  local pw = p.armyPower or 0
+  pcall(function()
+    for uid, m in pairs(
+        DataCenter.AllianceMemberDataManager.allianceMembers or {}) do
+      if m.name == p.name and tonumber(m.power) then
+        pw = tonumber(m.power) break
+      end
+    end
+  end)
   emit('me', string.format('%s|%s|%s', tostring(p.name or '?'),
-    tostring(p.serverId or '?'), tostring(p.armyPower or 0)))
+    tostring(p.serverId or '?'), tostring(pw)))
 end
 -- 2. donacion tech (gratis -> oro con tope)
 local sci = DataCenter.AllianceScienceDataManager
