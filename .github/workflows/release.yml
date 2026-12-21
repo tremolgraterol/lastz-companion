@@ -76,7 +76,9 @@ jobs:
           SP_POLICY: ${{ secrets.SIGNPATH_POLICY_SLUG }}
         run: |
           Install-Module -Name SignPath -Force -Scope CurrentUser
-          Compress-Archive -Path dist/lastz-companion-setup.exe -DestinationPath setup-unsigned.zip -Force
+          # El artifact config exige que el PE dentro del zip se llame lastz-companion.exe
+          Copy-Item dist/lastz-companion-setup.exe dist/lastz-companion.exe -Force
+          Compress-Archive -Path dist/lastz-companion.exe -DestinationPath setup-unsigned.zip -Force
           Submit-SigningRequest `
             -InputArtifactPath setup-unsigned.zip `
             -ProjectSlug $env:SP_PROJECT `
@@ -87,7 +89,7 @@ jobs:
             -WaitForCompletionTimeoutInSeconds 600 `
             -OutputArtifactPath setup-signed.zip
           Expand-Archive setup-signed.zip -DestinationPath setup-signed -Force
-          Copy-Item setup-signed/lastz-companion-setup.exe dist/lastz-companion-setup.exe -Force
+          Move-Item setup-signed/lastz-companion.exe dist/lastz-companion-setup.exe -Force
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
