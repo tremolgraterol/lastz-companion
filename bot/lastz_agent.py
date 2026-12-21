@@ -14,6 +14,7 @@ Uso:
   python -u lastz_agent.py chatbot [--auto]  # vigila alliance+r4r5, sugiere o responde
   python -u lastz_agent.py news [--msg]      # feed oficial de noticias (codes incl.)
   python -u lastz_agent.py announce <txt>    # publica en el tablon Anuncio (R4+)
+  python -u lastz_agent.py vote "pregunta" "opt1;opt2" [horas]  # votacion nativa
   python -u lastz_agent.py exec "..." # ejecuta Lua arbitrario en el juego
   python -u lastz_agent.py do "..."   # LLM genera+ejecuta Lua (usa game_api.md)
   python -u lastz_agent.py serve      # sesion interactiva (lua por stdin)
@@ -479,6 +480,22 @@ end
 return table.concat(out, ';')
 """
 
+# Snapshot VS por jugador: ranking diario de AMBAS alianzas compactado
+# 'M|n=s;n=s||F|n=s;n=s'. Lo llama el watch con throttle (no en cada tick)
+LUA_VS_DUMP = r"""
+local acd = DataCenter.AllianceCompeteDataManager
+if not acd then return '' end
+local function pack(lst)
+  local a = {}
+  for _, p in pairs(lst or {}) do
+    local nm = tostring(p.name or '?'):gsub('[;=|]', ' ')
+    a[#a+1] = nm..'='..tostring(tonumber(p.score) or 0)
+  end
+  return table.concat(a, ';')
+end
+return 'M|'..pack(acd.myAllianceDailyRank)..'||F|'..pack(acd.enemyAllianceDailyRank)
+"""
+
 # Hooks EVENT-DRIVEN sobre los push de colas (reaccion ~0s, cero polling):
 #   push.queue.update -> QueueFinishHandle: cobra + encola lote hospital
 #   push.queue.add    -> UpdateQueueData: pide ayuda en colas nuevas
@@ -539,48 +556,48 @@ if not _G.__sniff_log then
   end
 end
 -- __march_send: marcha a un punto del mundo con el formato REAL capturado
--- por sniffer (game_api.md §5.1). Wire:
+-- por deep-dump del sniffer (dic-2026). Wire EXACTO del juego:
 --   world.march.formation.new <fid> <target> <targetUid>
---     '<src>;<dst>' 0 -1 true <formationParam:SFSObject> 789 -1 false -1 false 0
--- formationParam: formations=SFSArray de 3 dataHolders (c/u con sus
--- heroInfos), heroInfos=los heroes de ESTA formacion, uuid, power.
--- heroInfos son HEROES {heroUuid,index}, no soldados.
+--     '<src>;<dst>' 0 <nil> true <formationParam:SFSObject> 789 -1 false -1 false 0
+-- formationParam REAL: {uuid=fuuid, power=N, heroInfos=[{heroUuid,index}] de
+-- ESTA formacion, formations={armyId=count} = SOLDADOS (no holders!).
+-- arg6 va NIL — el sniffer lo muestra ausente (salta de arg5 a arg7).
 _G.__march_send = function(fid, dstPoint, target, targetUid)
   local ok0, err0 = pcall(function()
     local afd = DataCenter.ArmyFormationDataManager
-    local function holder(uuid, heroes)
-      local dh = SFSObject.New()
-      local arr = SFSArray.New()
-      for hu, idx in pairs(heroes or {}) do
-        local ho = SFSObject.New()
-        ho:PutLong('heroUuid', hu)
-        ho:PutInt('index', tonumber(idx) or 0)
-        arr:AddSFSObject(ho)
-      end
-      dh:PutSFSArray('heroInfos', arr)
-      dh:PutLong('uuid', uuid)
-      dh:PutLong('power', tonumber(FormationUtil.GetFormationPowerByUuid(uuid)) or 0)
-      return dh, arr
-    end
-    local fps = SFSArray.New()
-    local myHeroes
+    local fi = nil
     for i = 1, 3 do
-      local fi = afd:GetOneArmyInfoByIndex(i)
-      if fi then
-        local dh, harr = holder(fi.uuid, fi.heroes)
-        fps:AddSFSObject(dh)
-        if tostring(fi.uuid) == tostring(fid) then myHeroes = harr end
-      end
+      local x = afd:GetOneArmyInfoByIndex(i)
+      if x and tostring(x.uuid) == tostring(fid) then fi = x break end
+    end
+    if not fi then print('[MARCH] formacion no hallada') return end
+    local nh = 0
+    for _ in pairs(fi.heroes or {}) do nh = nh + 1 end
+    local harr = SFSArray.New()
+    for hu, idx in pairs(fi.heroes or {}) do
+      local ho = SFSObject.New()
+      ho:PutLong('heroUuid', hu)
+      ho:PutInt('index', tonumber(idx) or 0)
+      harr:AddSFSObject(ho)
     end
     local fp = SFSObject.New()
-    fp:PutSFSArray('formations', fps)
-    fp:PutSFSArray('heroInfos', myHeroes or SFSArray.New())
     fp:PutLong('uuid', fid)
     fp:PutLong('power', tonumber(FormationUtil.GetFormationPowerByUuid(fid)) or 0)
+    fp:PutSFSArray('heroInfos', harr)
+    -- formations = ARRAY de objetos {armyId,count} (soldados) — NO mapa:
+    -- dump real: formations={1={armyId=107107|count=2354}}
+    local sold = SFSArray.New()
+    for aid, cnt in pairs(fi.soldiers or {}) do
+      local so = SFSObject.New()
+      so:PutInt('armyId', tonumber(aid) or 0)
+      so:PutInt('count', tonumber(cnt) or 0)
+      sold:AddSFSObject(so)
+    end
+    fp:PutSFSArray('formations', sold)
     pcall(SFSNetwork.SendMessage, 'world.march.formation.new',
       fid, target, targetUid,
       tostring(LuaEntry.Player.world_main_pos)..';'..tostring(dstPoint),
-      0, -1, true, fp, 789, -1, false, -1, false, 0)
+      0, nh, true, fp, 789, -1, false, -1, false, 0)
     print('[MARCH] enviada fid='..tostring(fid)..' -> '..tostring(dstPoint))
   end)
   if not ok0 then print('[MARCH] error: '..tostring(err0)) end
@@ -692,6 +709,8 @@ if not _G.__hhook_v2 then
     end
   end
 end
+-- boss hunt: DESACTIVADO (el usuario lo quito — el find devolvia bosses
+-- muertos y las marchas eran no-op). __bosshook ya no se instala.
 if _G.__qhook_v1 then return 'logica actualizada' end
 _G.__qhook_v1 = true
 if type(qdt.QueueFinishHandle) == 'function' then
@@ -1053,6 +1072,74 @@ class LastZAgent:
     def _donate_lua(self):
         return LUA_DONATE_ONE.replace(
             'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
+
+    # --- progreso VS por semana: general + por jugador ---------------
+    VS_DAY_NAME = {0: 'vehiculo', 1: 'edificios', 2: 'ciencia',
+                   3: 'heroes', 4: 'crecimiento', 5: 'combate', 6: 'prep'}
+
+    def _vs_snapshot(self, state, now):
+        """Cada ~30min vuelca el ranking VS del dia (ambas alianzas, por
+        jugador) a ranking/vs/<YYYY-Www>/<fecha>_<tema>.csv — el ultimo
+        snapshot del dia queda como marcador final. Ademas mantiene
+        resumen.json de la semana con los totales por fecha."""
+        if time.time() - float(state.get('vs_snap_ts', 0)) \
+                < float(CFG.get('vs_snap_secs', 1800)):
+            return
+        r = self.exec(LUA_VS_DUMP) or ''
+        if '||' not in r:
+            return
+        state['vs_snap_ts'] = time.time()
+
+        def _parse(seg):
+            rows = []
+            for it in seg.split(';'):
+                nm, _, sc = it.rpartition('=')
+                if nm:
+                    rows.append((nm.strip(), int(sc) if sc.isdigit() else 0))
+            rows.sort(key=lambda x: -x[1])
+            return rows
+
+        parts = r.split('||')
+        mine = _parse(parts[0][2:]) if parts[0].startswith('M|') else []
+        foe = _parse(parts[1][2:]) if len(parts) > 1 \
+            and parts[1].startswith('F|') else []
+
+        iso = now.isocalendar()
+        # ranking/ de la raiz del repo (el watch corre con cwd=bot/)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        wdir = os.path.join(root, 'ranking', 'vs',
+                            '%04d-W%02d' % (iso[0], iso[1]))
+        os.makedirs(wdir, exist_ok=True)
+        tema = self.VS_DAY_NAME.get(now.weekday(), '?')
+        fcsv = os.path.join(wdir, '%s_%s.csv' % (now.date(), tema))
+        with open(fcsv, 'w', newline='', encoding='utf-8') as f:
+            w = csv.writer(f)
+            w.writerow(['alianza', 'pos', 'nombre', 'score'])
+            for i, (nm, sc) in enumerate(mine, 1):
+                w.writerow(['mia', i, nm, sc])
+            for i, (nm, sc) in enumerate(foe, 1):
+                w.writerow(['rival', i, nm, sc])
+            w.writerow(['total_mia', '', '', sum(s for _, s in mine)])
+            w.writerow(['total_rival', '', '', sum(s for _, s in foe)])
+
+        # resumen semanal: un registro por fecha (ultimo gana)
+        rj = os.path.join(wdir, 'resumen.json')
+        res = {}
+        if os.path.exists(rj):
+            try:
+                res = json.load(open(rj, encoding='utf-8'))
+            except Exception:
+                res = {}
+        res[str(now.date())] = {
+            'tema': tema,
+            'mia': sum(s for _, s in mine), 'rival': sum(s for _, s in foe),
+            'n_mia': len(mine), 'n_rival': len(foe),
+            'top_mia': mine[0] if mine else None,
+            'top_rival': foe[0] if foe else None,
+            'ts': int(time.time())}
+        with open(rj, 'w', encoding='utf-8') as f:
+            json.dump(res, f, ensure_ascii=False, indent=1)
+        self._watch_state_save(state)
 
     def _claims_lua(self):
         res_ok = (time.time() - getattr(self, '_res_last', 0)
@@ -1661,6 +1748,14 @@ return table.concat(out, '\n')
                                          kv.get('vsfoe', '?')), flush=True)
                             state['vsme'] = cur
                             self._watch_state_save(state)
+                    # snapshot VS por jugador (throttle ~30min interno)
+                    try:
+                        self._vs_snapshot(state, self._game_now())
+                    except Exception as e:
+                        print('[watch] vs_snapshot err: %s' % e, flush=True)
+                # --- caza de boss ("bummer"): DESACTIVADA — el find del
+                # server devuelve bosses ya muertos y las marchas eran
+                # no-op; el usuario prefirio quitarla ---
                 # --- cerrar popups de recompensa: cada tick ---
                 # Los sends de claims/colas son ASYNC: el modal
                 # (UICommonRewardPopUp) lo abre la respuesta del server
@@ -2471,6 +2566,18 @@ def main():
                 print(_news_message(it, _news_fetch(it['id'])))
     elif cmd == 'announce':
         print(agent.announce(' '.join(args[1:])))
+    elif cmd == 'vote':
+        # vote "pregunta" "opt1;opt2;..." [duracion] — votacion nativa
+        # del tablon (wire real capturado: update.alliance.vote)
+        q = args[1] if len(args) > 1 else ''
+        opts = [o.strip() for o in (args[2] if len(args) > 2 else 'Si;No').split(';') if o.strip()]
+        dur = args[3] if len(args) > 3 else '2'
+        lua_opts = '{' + ','.join(
+            "{type=0,input='%s'}" % o.replace("'", ' ') for o in opts) + '}'
+        print(agent.exec(
+            "local ok,e=pcall(SFSNetwork.SendMessage,'update.alliance.vote',"
+            "'%s',1,%s,1,%s,false) return tostring(ok)..' '..tostring(e)"
+            % (q.replace("'", ' '), lua_opts, dur)))
     elif cmd == 'watch':
         iv = int(args[1]) if len(args) > 1 and args[1].isdigit() else 45
         chat = 'auto' if '--auto' in args else ('off' if '--nochat' in args else 'suggest')
