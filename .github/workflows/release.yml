@@ -48,7 +48,6 @@ jobs:
             -InputArtifactPath unsigned-input.zip `
             -ProjectSlug $env:SP_PROJECT `
             -SigningPolicySlug $env:SP_POLICY `
-            -ArtifactConfigurationSlug "initial-version" `
             -OrganizationId $env:SP_ORG `
             -ApiToken $env:SP_TOKEN `
             -WaitForCompletion `
