@@ -58,6 +58,11 @@ class App(tk.Tk):
         self.var_healsu = tk.BooleanVar(value=cfg.get('heal_speedup', True))
         self.var_cool = tk.IntVar(value=cfg['auto_cooldown_sec'])
         self.var_goldcap = tk.IntVar(value=cfg['donate_gold_cap'])
+        self.var_kofi = tk.StringVar(value=cfg.get('kofi_token', ''))
+        self.var_kofiv = tk.StringVar(value=cfg.get('kofi_verify', ''))
+        self.var_kofipoll = tk.IntVar(value=cfg.get('kofi_poll_secs', 900))
+        self.var_kofithanks = tk.BooleanVar(
+            value=cfg.get('kofi_thanks', False))
         self.var_rooms = tk.StringVar(value=', '.join(cfg['chat_rooms']))
         label_to_mode = {v: k for k, v in MODE_LABELS.items()}
         cur = MODE_LABELS.get(cfg['chat_mode'], MODE_LABELS['suggest'])
@@ -106,6 +111,22 @@ class App(tk.Tk):
         ttk.Checkbutton(f, text='Acelerar curas del hospital con speedups',
                         variable=self.var_healsu).grid(row=9, column=0, columnspan=3, sticky='w')
 
+        ttk.Label(f, text='Ko-fi token (webhook.site):').grid(
+            row=10, column=0, sticky='w')
+        ttk.Entry(f, textvariable=self.var_kofi, width=42).grid(
+            row=10, column=1, columnspan=2, sticky='w')
+        ttk.Label(f, text='Ko-fi verify token:').grid(
+            row=11, column=0, sticky='w')
+        ttk.Entry(f, textvariable=self.var_kofiv, width=42).grid(
+            row=11, column=1, columnspan=2, sticky='w')
+        ttk.Label(f, text='Ko-fi poll (seg):').grid(
+            row=12, column=0, sticky='w')
+        ttk.Spinbox(f, textvariable=self.var_kofipoll, from_=60, to=86400,
+                    increment=60, width=8).grid(row=12, column=1, sticky='w')
+        ttk.Checkbutton(f, text='Agradecer donaciones Ko-fi en el chat',
+                        variable=self.var_kofithanks).grid(
+            row=13, column=0, columnspan=3, sticky='w')
+
         btns = ttk.Frame(self)
         btns.pack(fill='x', **pad)
         ttk.Button(btns, text='Guardar', command=self._save).pack(side='left')
@@ -153,6 +174,10 @@ class App(tk.Tk):
             'donate_gold_cap': int(self.var_goldcap.get()),
             'lang': self.var_lang.get(),
             'heal_speedup': bool(self.var_healsu.get()),
+            'kofi_token': self.var_kofi.get().strip(),
+            'kofi_verify': self.var_kofiv.get().strip(),
+            'kofi_poll_secs': int(self.var_kofipoll.get()),
+            'kofi_thanks': bool(self.var_kofithanks.get()),
         }
 
     def _save(self):

@@ -6,5 +6,9 @@
   "vs_briefing": true,
   "auto_cooldown_sec": 120,
   "chat_rooms": ["alliance", "r4r5"],
-  "donate_gold_cap": 500
+  "donate_gold_cap": 500,
+  "kofi_token": "",
+  "kofi_verify": "",
+  "kofi_poll_secs": 900,
+  "kofi_thanks": false
 }

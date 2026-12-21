@@ -29,6 +29,9 @@ CREATE INDEX IF NOT EXISTS ix_vs_dia ON vs_snapshots(dia, tema, ts);
 CREATE TABLE IF NOT EXISTS imported_files(
   path TEXT PRIMARY KEY, mtime REAL, rows INTEGER);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS kofi_events(
+  message_id TEXT PRIMARY KEY, ts TEXT, type TEXT, amount TEXT,
+  currency TEXT, from_name TEXT, message TEXT, url TEXT);
 """
 
 

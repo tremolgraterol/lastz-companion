@@ -1254,15 +1254,9 @@ class LastZAgent:
                          'true' if CFG.get('heal_speedup', True) else 'false')
                 .replace('SU_PLAN_PLACEHOLDER', self._su_plan_lua()))
 
-    def _alert_attack(self, inc):
-        """Alerta visible de ataque entrante: toast NATIVO de Windows
-        (ToastNotificationManager — el NotifyIcon/balloon esta silenciado
-        por Focus Assist en Win10/11) + sonido de alarma + webhook opcional
-        (alert_webhook en config — POST JSON, ej. Discord/Telegram)."""
-        detalles = '; '.join(inc.split(','))
-        msg = 'ATAQUE ENTRANTE: %s' % detalles
-        # escapar: XML (&<>") y luego comilla simple de PowerShell ('')
-        safe = (msg.replace('&', '&amp;').replace('<', '&lt;')
+    def _toast(self, title, text):
+        """Toast nativo de Windows (ToastNotificationManager) + sonido."""
+        safe = (text.replace('&', '&amp;').replace('<', '&lt;')
                 .replace('>', '&gt;').replace('"', '&quot;')
                 .replace("'", "''"))
         try:
@@ -1273,20 +1267,31 @@ class LastZAgent:
                 "Windows.Data.Xml.Dom,ContentType=WindowsRuntime]|Out-Null;"
                 "$x=New-Object Windows.Data.Xml.Dom.XmlDocument;"
                 "$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\">"
-                "<text>LAST Z</text><text>%s</text></binding></visual>"
+                "<text>%s</text><text>%s</text></binding></visual>"
                 "<audio src=\"ms-winsoundevent:Notification.Looping.Alarm\"/>"
                 "</toast>');"
                 "$t=[Windows.UI.Notifications.ToastNotification]::new($x);"
                 "[Windows.UI.Notifications.ToastNotificationManager]::"
                 "CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}"
                 "\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)"
-                % safe)
+                % (title.replace('&', '&amp;').replace('<', '&lt;')
+                   .replace('>', '&gt;').replace('"', '&quot;')
+                   .replace("'", "''"), safe))
             subprocess.Popen(
                 ['powershell', '-NoProfile', '-WindowStyle', 'Hidden', '-c', ps],
                 creationflags=subprocess.CREATE_NO_WINDOW
                 if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0)
         except Exception as e:
             print('[watch] toast fallo: %s' % e, flush=True)
+
+    def _alert_attack(self, inc):
+        """Alerta visible de ataque entrante: toast NATIVO de Windows
+        (ToastNotificationManager — el NotifyIcon/balloon esta silenciado
+        por Focus Assist en Win10/11) + sonido de alarma + webhook opcional
+        (alert_webhook en config — POST JSON, ej. Discord/Telegram)."""
+        detalles = '; '.join(inc.split(','))
+        msg = 'ATAQUE ENTRANTE: %s' % detalles
+        self._toast('LAST Z', msg)
         url = CFG.get('alert_webhook', '')
         if url:
             try:
@@ -1298,6 +1303,37 @@ class LastZAgent:
                     timeout=8)
             except Exception as e:
                 print('[watch] webhook fallo: %s' % e, flush=True)
+
+    def _kofi_check(self, state):
+        """Polling de donaciones Ko-fi (via webhook.site). Throttle por
+        state['kofi_next']; desactivado si config kofi_token vacio."""
+        token = CFG.get('kofi_token', '')
+        if not token:
+            return
+        now = time.time()
+        if now < float(state.get('kofi_next', 0)):
+            return
+        state['kofi_next'] = now + float(CFG.get('kofi_poll_secs', 900))
+        try:
+            import kofi
+            nuevos = kofi.poll(_RANK_DIR, token,
+                               verify=CFG.get('kofi_verify', ''))
+        except Exception as e:
+            print('[watch] kofi err: %s' % e, flush=True)
+            return
+        for ev in nuevos:
+            monto = '%s %s' % (ev.get('amount') or '?',
+                               ev.get('currency') or '')
+            nombre = ev.get('from_name') or '?'
+            print('[kofi] %s %s — %s' % (ev.get('type'), nombre, monto),
+                  flush=True)
+            self._toast('KO-FI', '%s donó %s' % (nombre, monto))
+            if CFG.get('kofi_thanks'):
+                msg = ev.get('message') or ''
+                txt = ('¡Gracias %s por el apoyo! ☕ %s'
+                       % (nombre, ('— ' + msg) if msg else '')).strip()
+                r = self.chat_send(txt, 'alliance')
+                print('[kofi] gracias: %s' % r, flush=True)
 
     def _request_help_list(self):
         """otherHelpInfoList NO se auto-puebla — el server solo manda la
@@ -1812,6 +1848,11 @@ return table.concat(out, '\n')
                         self._vs_snapshot(state, self._game_now())
                     except Exception as e:
                         print('[watch] vs_snapshot err: %s' % e, flush=True)
+                    # donaciones Ko-fi (throttle ~15min interno)
+                    try:
+                        self._kofi_check(state)
+                    except Exception as e:
+                        print('[watch] kofi err: %s' % e, flush=True)
                 # --- caza de boss ("bummer"): DESACTIVADA — el find del
                 # server devuelve bosses ya muertos y las marchas eran
                 # no-op; el usuario prefirio quitarla ---
