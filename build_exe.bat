@@ -6,6 +6,7 @@ REM     + dist\lastz-companion.zip  (~74MB)
 REM ============================================================
 setlocal
 cd /d %~dp0bot
+taskkill /F /IM lastz-companion.exe >nul 2>&1
 if not exist ..\dist_pkg mkdir ..\dist_pkg
 if exist ..\dist_pkg\lastz-companion rmdir /s /q ..\dist_pkg\lastz-companion
 if exist ..\dist_pkg\lastz-companion.exe del /q ..\dist_pkg\lastz-companion.exe
@@ -21,9 +22,10 @@ python -m PyInstaller --noconfirm --onedir --noconsole --name lastz-companion ^
 
 echo.
 echo Armando paquete dist\lastz-companion\...
+taskkill /F /IM lastz-companion.exe >nul 2>&1
 if exist ..\dist\lastz-companion rmdir /s /q ..\dist\lastz-companion
 mkdir ..\dist\lastz-companion\agent
-xcopy /e /i /y /q ..\dist_pkg\lastz-companion\_internal ..\dist\lastz-companion\_internal >nul
+robocopy ..\dist_pkg\lastz-companion\_internal ..\dist\lastz-companion\_internal /E /NFL /NDL /NJH /NJS /NP >nul
 copy /y ..\dist_pkg\lastz-companion\lastz-companion.exe ..\dist\lastz-companion\ >nul
 copy /y agent\agent.js ..\dist\lastz-companion\agent\ >nul
 copy /y game_knowledge.md ..\dist\lastz-companion\ >nul
