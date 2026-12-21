@@ -64,7 +64,9 @@ jobs:
           choco install nsis -y
           $src = "$PWD\dist\lastz-companion"
           $out = "$PWD\dist\lastz-companion-setup.exe"
-          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DSRC_DIR=$src" "/DOUT_FILE=$out" build_setup\lastz_setup.nsi
+          & "C:\Program Files (x86)\NSIS\makensis.exe" `
+            "/DSRC_DIR=$src" "/DOUT_FILE=$out" "/DICON_FILE=$PWD\img\lastz-companion.ico" `
+            build_setup\lastz_setup.nsi
 
       - name: Firmar instalador con SignPath
         continue-on-error: true

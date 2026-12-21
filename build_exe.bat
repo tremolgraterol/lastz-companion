@@ -13,6 +13,7 @@ if exist ..\dist_pkg\lastz-companion.exe del /q ..\dist_pkg\lastz-companion.exe
 
 echo Compilando lastz-companion.exe (PyInstaller --noconsole --onedir)...
 python -m PyInstaller --noconfirm --onedir --noconsole --name lastz-companion ^
+  --icon "%CD%\..\img\lastz-companion.ico" ^
   --add-data "%CD%\agent\agent.js;agent" ^
   --add-data "%CD%\game_api.md;." ^
   --add-data "%CD%\tech_names.json;." ^
