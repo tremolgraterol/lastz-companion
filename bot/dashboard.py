@@ -204,9 +204,11 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('lastz-companion')
-        self.geometry('600x640')
-        self.minsize(520, 480)
+        self.geometry('680x720')
+        self.minsize(560, 560)
         self.attributes('-topmost', True)
+        self.configure(bg='#0d1117')
+        self._style_dark()
         # lockfile: auto_bot lo usa para reiniciar el dashboard tras un
         # git pull (repo actualizado -> codigo nuevo -> relanzar)
         try:
@@ -248,6 +250,8 @@ class App(tk.Tk):
         ttk.Button(bar, text='☕ Ko-fi',
                    command=self._open_kofi).pack(side='left', padx=6)
         ttk.Button(bar, text='Cerrar', command=self._on_close).pack(side='right')
+        ttk.Separator(self, orient='horizontal').pack(
+            fill='x', padx=8, pady=(0, 4))
 
         # estado del log
         self._lines = []
@@ -257,6 +261,48 @@ class App(tk.Tk):
         self._ally = None   # 'NOMBRE | ABR | cur/max | lider'
         self._me = None     # 'nombre | server | poder'
         self._poll()
+
+    def _style_dark(self):
+        """Tema oscuro tipo GitHub para todos los widgets ttk."""
+        s = ttk.Style(self)
+        try:
+            s.theme_use('clam')
+        except Exception:
+            return
+        BG, PANEL, FG, DIM = '#0d1117', '#161b22', '#c9d1d9', '#8b949e'
+        s.configure('.', background=BG, foreground=FG,
+                    fieldbackground='#0d1117', bordercolor='#30363d')
+        s.configure('TFrame', background=BG)
+        s.configure('TLabel', background=BG, foreground=FG)
+        s.configure('TButton', background='#21262d', foreground=FG,
+                    padding=(12, 5), borderwidth=1)
+        s.map('TButton',
+              background=[('active', '#30363d'), ('pressed', '#388bfd')],
+              foreground=[('pressed', '#ffffff')])
+        s.configure('TNotebook', background=BG, borderwidth=0,
+                    tabmargins=(4, 4, 4, 0))
+        s.configure('TNotebook.Tab', background=PANEL, foreground=DIM,
+                    padding=(14, 7), font=('Segoe UI', 10))
+        s.map('TNotebook.Tab',
+              background=[('selected', '#1f6feb'), ('active', '#21262d')],
+              foreground=[('selected', '#ffffff'), ('active', FG)])
+        s.configure('Treeview', background='#0d1117', fieldbackground='#0d1117',
+                    foreground=FG, rowheight=24, borderwidth=0)
+        s.map('Treeview',
+              background=[('selected', '#1f6feb')],
+              foreground=[('selected', '#ffffff')])
+        s.configure('Treeview.Heading', background=PANEL, foreground=FG,
+                    font=('Segoe UI', 9, 'bold'), relief='flat',
+                    padding=(4, 5))
+        s.map('Treeview.Heading', background=[('active', '#21262d')])
+        s.configure('TLabelframe', background=BG, foreground=DIM,
+                    bordercolor='#30363d')
+        s.configure('TLabelframe.Label', background=BG, foreground=DIM,
+                    font=('Segoe UI', 9, 'bold'))
+        s.configure('TScrollbar', background=PANEL, troughcolor=BG,
+                    bordercolor=BG, arrowcolor=FG)
+        s.configure('Combobox', fieldbackground='#0d1117',
+                    background='#21262d', foreground=FG)
 
     def _kofi_url(self):
         try:
@@ -694,6 +740,14 @@ class App(tk.Tk):
                 shown += 1
             self.txt.see('end')
             self.txt.configure(state='disabled')
+        # auto-refresh de tablas cada ~60s (30 polls x 2s)
+        self._tick = getattr(self, '_tick', 0) + 1
+        if self._tick % 30 == 0:
+            try:
+                self._load_activity()
+                self._load_informe()
+            except Exception:
+                pass
         self.after(2000, self._poll)
 
 
