@@ -218,11 +218,13 @@ class App(tk.Tk):
         # ---------- cabecera de estado ----------
         head = ttk.Frame(self)
         head.pack(fill='x', padx=10, pady=(10, 4))
-        ttk.Label(head, text='lastz-companion',
-                  font=('Segoe UI', 13, 'bold')).pack(side='left')
+        ttk.Label(head, text='⚔ lastz-companion',
+                  font=('Segoe UI', 14, 'bold')).pack(side='left')
+        ttk.Label(head, text='v1.0', foreground='#8b949e',
+                  font=('Segoe UI', 9)).pack(side='left', padx=8)
         self.chips = {}
-        for key, label in (('game', 'juego'), ('watch', 'watch'),
-                           ('online', 'online'), ('vs', 'VS hoy')):
+        for key, label in (('game', '🎮 juego'), ('watch', '🤖 watch'),
+                           ('online', '👥 online'), ('vs', '⚔ VS hoy')):
             self.chips[key] = ttk.Label(head, text='%s: —' % label)
             self.chips[key].pack(side='right', padx=6)
 
@@ -234,6 +236,7 @@ class App(tk.Tk):
         self._tab_actividad(nb)
         self._tab_informes(nb)
         self._tab_logs(nb)
+        self._tab_about(nb)
 
         # ---------- barra inferior: reinicios ----------
         bar = ttk.Frame(self)
@@ -319,16 +322,16 @@ class App(tk.Tk):
     # ================= TAB ESTADO =================
     def _tab_estado(self, nb):
         f = ttk.Frame(nb)
-        nb.add(f, text='  Estado  ')
+        nb.add(f, text='  📊 Estado  ')
         cards = ttk.Frame(f)
         cards.pack(fill='x', padx=10, pady=10)
-        self.card_game = self._card(cards, 0, 0, 'JUEGO')
-        self.card_watch = self._card(cards, 0, 1, 'WATCH (bot)')
-        self.card_ally = self._card(cards, 1, 0, 'ALIANZA')
-        self.card_me = self._card(cards, 1, 1, 'JUGADOR')
-        self.card_online = self._card(cards, 2, 0, 'MIEMBROS ONLINE')
-        self.card_vs = self._card(cards, 2, 1, 'VS HOY')
-        self.card_last = self._card(cards, 3, 0, 'ULTIMA ACTIVIDAD', span=2)
+        self.card_game = self._card(cards, 0, 0, '🎮 JUEGO')
+        self.card_watch = self._card(cards, 0, 1, '🤖 WATCH (bot)')
+        self.card_ally = self._card(cards, 1, 0, '🛡️ ALIANZA')
+        self.card_me = self._card(cards, 1, 1, '👤 JUGADOR')
+        self.card_online = self._card(cards, 2, 0, '👥 MIEMBROS ONLINE')
+        self.card_vs = self._card(cards, 2, 1, '⚔ VS HOY')
+        self.card_last = self._card(cards, 3, 0, '📋 ÚLTIMA ACTIVIDAD', span=2)
 
         info = ttk.LabelFrame(f, text='Qué hace el bot ahora')
         info.pack(fill='both', expand=True, padx=10, pady=(0, 10))
@@ -362,7 +365,7 @@ class App(tk.Tk):
     # ================= TAB ACTIVIDAD (vivo) =================
     def _tab_actividad(self, nb):
         f = ttk.Frame(nb)
-        nb.add(f, text='  Actividad  ')
+        nb.add(f, text='  👥 Actividad  ')
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=8)
         self.lbl_act = ttk.Label(top, text='cargando…', foreground='#8b949e')
@@ -431,7 +434,7 @@ class App(tk.Tk):
     # ================= TAB INFORMES (vivo + imagenes si hay) =================
     def _tab_informes(self, nb):
         f = ttk.Frame(nb)
-        nb.add(f, text='  Informes  ')
+        nb.add(f, text='  📈 Informes  ')
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=8)
         ttk.Label(top, text='VS semanal por jugador (snapshots del watch)',
@@ -500,7 +503,7 @@ class App(tk.Tk):
     # ================= TAB LOGS =================
     def _tab_logs(self, nb):
         f = ttk.Frame(nb)
-        nb.add(f, text='  Logs  ')
+        nb.add(f, text='  📜 Logs  ')
         self.txt = tk.Text(f, wrap='none', font=('Consolas', 9),
                            bg='#0d1117', fg='#c9d1d9', state='disabled')
         self.txt.tag_config('alert', foreground='#ff7b72')
@@ -511,6 +514,69 @@ class App(tk.Tk):
         self.txt.configure(yscrollcommand=sb.set)
         sb.pack(side='right', fill='y')
         self.txt.pack(fill='both', expand=True, padx=6, pady=6)
+
+    # ================= TAB ACERCA DE =================
+    def _tab_about(self, nb):
+        f = ttk.Frame(nb)
+        nb.add(f, text='  ℹ️ Acerca de  ')
+        wrap = tk.Frame(f, bg='#161b22')
+        wrap.pack(fill='both', expand=True, padx=10, pady=8)
+        txt = tk.Text(wrap, wrap='word', font=('Segoe UI', 10),
+                      bg='#161b22', fg='#c9d1d9', relief='flat',
+                      padx=10, pady=8, state='disabled')
+        txt.tag_config('h', foreground='#58a6ff',
+                       font=('Segoe UI', 12, 'bold'))
+        txt.tag_config('b', foreground='#d2a8ff')
+        txt.tag_config('dim', foreground='#8b949e')
+        txt.tag_config('kofi', foreground='#ff9f43')
+        sb = ttk.Scrollbar(wrap, command=txt.yview)
+        txt.configure(yscrollcommand=sb.set)
+        sb.pack(side='right', fill='y')
+        txt.pack(fill='both', expand=True)
+
+        ver = '?'
+        try:
+            import json as _j
+            ver = _j.load(open(os.path.join(BASE_DIR, 'config.json'),
+                               encoding='utf-8')).get('version', '1.0')
+        except Exception:
+            pass
+
+        about = (
+            '⚔ lastz-companion  v%s\n\n'
+            'Bot de rutina para Last Z: Survival Shooter. Automati-\n'
+            'za las tareas diarias dentro del juego por inyeccion\n'
+            'Lua (Frida) — sin macros, sin clicks, sin OCR.\n\n'
+            'QUÉ HACE (solo, mientras el juego esté abierto)\n'
+            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+            '🤝 Ayuda a todos los aliados (puntos de alianza)\n'
+            '🔧 Repara colas terminadas + cura heridos (hospital)\n'
+            '📬 Reclama correo, regalos, radar, tareas, recursos\n'
+            '💬 Responde chats de alianza / R4-R5 con IA local\n'
+            '🔔 Notificación de Windows + sonido si te atacan\n'
+            '📊 Ranking VS semanal + presencia de miembros\n'
+            '💾 Base de datos local (SQLite) con todo el historial\n\n'
+            'Pestañas\n'
+            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+            '📊 Estado      salud del bot + tu alianza/jugador\n'
+            '👥 Actividad   quién está online y minutos jugados\n'
+            '📈 Informes    puntos VS semanales por jugador\n'
+            '📜 Logs        todo lo que hace el bot, en vivo\n\n'
+            'CONFIGURACIÓN\n'
+            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+            'Botón "Configuración" → chatbot, LLM, idioma,\n'
+            'alertas y ajustes de donaciones Ko-fi.\n\n'
+            'DATOS\n'
+            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+            'ranking/lastz.db  todo se guarda solo (SQLite)\n'
+            'El watch se reinicia solo si el juego se cierra.\n\n'
+            'Código: github.com/tremolgraterol/lastz-companion\n'
+            'Proyecto de fans — sin afiliación al juego.\n\n'
+            '☕ Si te sirve, puedes invitarme un café:\n'
+            '   ko-fi.com/tr3w0l\n' % ver)
+        txt.config(state='normal')
+        txt.insert('1.0', about)
+        txt.config(state='disabled')
 
     # ---------- polling ----------
     INTEREST = ('[watch]', '[alliance]', '[r4r5]', '[chat->', '[sugerido',
