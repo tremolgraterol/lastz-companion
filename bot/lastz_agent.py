@@ -174,6 +174,22 @@ if p then
   end)
   emit('me', string.format('%s|%s|%s', tostring(p.name or '?'),
     tostring(p.serverId or '?'), tostring(pw)))
+  -- volcado de campos *power* del Player para identificar el del HQ
+  -- (armyPower=solo tropas; el total ~112M esta en otro campo)
+  pcall(function()
+    local parts = {}
+    for _, src in ipairs({p, p.data, p.playerData, p.baseData}) do
+      if type(src) == 'table' then
+        for k, v in pairs(src) do
+          if type(v) == 'number' and type(k) == 'string'
+              and k:lower():find('power') then
+            parts[#parts + 1] = string.format('%s=%d', k, v)
+          end
+        end
+      end
+    end
+    if #parts > 0 then emit('pwf', table.concat(parts, ',')) end
+  end)
 end
 -- 2. donacion tech (gratis -> oro con tope)
 local sci = DataCenter.AllianceScienceDataManager
@@ -1751,7 +1767,8 @@ return table.concat(out, '\n')
                     # identidad (alianza/jugador) — el dashboard la muestra;
                     # se imprime solo cuando cambia
                     for ikey, fmt in (('ally', '[watch] ally: %s'),
-                                      ('me', '[watch] me: %s')):
+                                      ('me', '[watch] me: %s'),
+                                      ('pwf', '[watch] pwf: %s')):
                         v = kv.get(ikey)
                         if v and v != state.get(ikey):
                             state[ikey] = v
