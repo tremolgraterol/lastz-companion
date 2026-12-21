@@ -2109,6 +2109,10 @@ def _load_config():
         p = os.path.join(BASE_DIR, 'config.json')
         cfg = defaults.copy()
         cfg.update(json.load(open(p, encoding='utf-8')))
+        # override local con secretos/datos privados — NO se versiona
+        lp = os.path.join(BASE_DIR, 'config.local.json')
+        if os.path.exists(lp):
+            cfg.update(json.load(open(lp, encoding='utf-8')))
         return cfg
     except Exception:
         return defaults
