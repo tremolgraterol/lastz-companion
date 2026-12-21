@@ -98,14 +98,44 @@ def _worker_alive():
         return False
 
 
+def _kill_tree(pid):
+    """Mata el proceso y su arbol (worker incluido)."""
+    try:
+        subprocess.run(['taskkill', '/F', '/T', '/PID', str(pid)],
+                       capture_output=True, timeout=10, **NO_WIN)
+    except Exception:
+        try:
+            subprocess.run(['taskkill', '/F', '/PID', str(pid)],
+                           capture_output=True, timeout=5, **NO_WIN)
+        except Exception:
+            pass
+
+
 def _single_instance():
-    """Una sola app: lockfile en %TEMP% (mismo criterio que auto_bot)."""
+    """Una sola app: si hay otra viva se mata y esta toma el control
+    (nunca conviven dos watchers peleando por el mismo archivo de
+    comandos del juego)."""
     lock = os.path.join(os.environ['TEMP'], 'lastz_companion.lock')
     try:
+        # worker primero: si muere la GUI queda huerfano pero con lock
+        try:
+            wpid = int(open(WORKER_LOCK).read().strip())
+            if wpid != os.getpid() and _alive(wpid):
+                _kill_tree(wpid)
+        except Exception:
+            pass
         if os.path.exists(lock):
             pid = int(open(lock).read().strip())
             if pid != os.getpid() and _alive(pid):
-                return False
+                # SIN /T: en "reiniciar app" esta instancia es hija de la
+                # anterior y /T se suicidaria; el worker ya murio arriba.
+                try:
+                    subprocess.run(['taskkill', '/F', '/PID', str(pid)],
+                                   capture_output=True, timeout=10,
+                                   **NO_WIN)
+                except Exception:
+                    pass
+                time.sleep(1)
         open(lock, 'w').write(str(os.getpid()))
     except Exception:
         pass
