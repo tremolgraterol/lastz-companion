@@ -526,6 +526,12 @@ class App(tk.Tk):
         cols = [('pos', '#', 34), ('nombre', _('Jugador'), 170),
                 ('vs', _('Puntos VS sem'), 110)]
         self.tv_inf = self._tree(f, cols)
+        # click en cabecera = ordenar
+        self.tv_inf.heading('vs', command=lambda: self._sort_vs('vs'))
+        self.tv_inf.heading('nombre',
+                            command=lambda: self._sort_vs('nombre'))
+        self._vs_rows = []
+        self._vs_sort = ('vs', True)  # (col, descendente)
         self.tv_inf.pack(fill='both', expand=True, padx=6, pady=(0, 4))
         if not FROZEN:
             ttk.Button(top, text=_('Generar imágenes del domingo'),
@@ -533,6 +539,9 @@ class App(tk.Tk):
         if os.path.isdir(RANK):
             ttk.Button(top, text=_('Abrir carpeta'),
                        command=lambda: os.startfile(RANK)).pack(side='right')
+        # --- baremo semanal completo (si hay datos en historial/) ---
+        if self._latest_baremo():
+            self._tab_baremo(f)
         # imagenes semanales — solo si existen
         if _latest_informe() or os.path.exists(
                 os.path.join(ROOT, 'captures', 'baremo_cargos.png')):
@@ -541,13 +550,167 @@ class App(tk.Tk):
             self._load_informe_images()
         self._load_informe()
 
-    def _load_informe(self):
-        vs = live_vs(RANK)
-        rows = sorted(vs.items(), key=lambda kv: -kv[1])
+    def _latest_baremo(self):
+        fs = glob.glob(os.path.join(RANK, 'historial', '*', 'baremo.csv'))
+        return max(fs, key=os.path.getmtime) if fs else None
+
+    # ---------- baremo: tabla completa con filtros y orden ----------
+    BAREMO_COLS = [('miembro', _('Miembro'), 170, 's'),
+                   ('score', _('Score'), 56, 'n'),
+                   ('sugerencia', _('Cargo'), 64, 's'),
+                   ('poder', _('Poder'), 76, 'n'),
+                   ('contrib_sem', _('Semanal'), 84, 'n'),
+                   ('contrib_hoy', _('Hoy'), 70, 'n'),
+                   ('matanzas', _('Matanzas'), 80, 'n'),
+                   ('dias_off', _('Días off'), 58, 'n'),
+                   ('rk_vs', _('VS'), 44, 'n'),
+                   ('farm', _('Farm'), 44, 's'),
+                   ('delta', _('Delta'), 56, 'n')]
+
+    def _tab_baremo(self, parent):
+        sec = ttk.LabelFrame(parent, text=_('BAREMO SEMANAL — score + datos'))
+        sec.pack(fill='both', expand=True, padx=6, pady=(4, 0))
+        bar = ttk.Frame(sec)
+        bar.pack(fill='x', padx=6, pady=(6, 2))
+        ttk.Label(bar, text=_('Buscar:')).pack(side='left')
+        self.ent_bm = ttk.Entry(bar, width=18)
+        self.ent_bm.pack(side='left', padx=(2, 8))
+        self.ent_bm.bind('<KeyRelease>', lambda e: self._render_baremo())
+        ttk.Label(bar, text=_('Cargo:')).pack(side='left')
+        self.cmb_bm = ttk.Combobox(bar, width=9, state='readonly',
+                                   values=[_('Todos'), 'R4', 'R3',
+                                            'R1/R2', 'EXENTA'])
+        self.cmb_bm.current(0)
+        self.cmb_bm.pack(side='left', padx=(2, 8))
+        self.cmb_bm.bind('<<ComboboxSelected>>',
+                         lambda e: self._render_baremo())
+        self.var_bm_farm = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text=_('Ocultar farms'),
+                        variable=self.var_bm_farm,
+                        command=self._render_baremo).pack(side='left')
+        self.lbl_bm = ttk.Label(bar, text='', foreground='#7f848e')
+        self.lbl_bm.pack(side='right')
+
+        self.tv_bm = ttk.Treeview(sec, show='headings', height=10)
+        self.tv_bm.tag_configure('r4', foreground='#e5c07b')
+        self.tv_bm.tag_configure('r3', foreground='#98c379')
+        self.tv_bm.tag_configure('ex', foreground='#e06c75')
+        for cid, label, w, _k in self.BAREMO_COLS:
+            self.tv_bm.heading(cid, text=label,
+                               command=lambda c=cid: self._bm_sort(c))
+            self.tv_bm.column(cid, width=w, anchor='center',
+                              stretch=(cid == 'miembro'))
+        sb = ttk.Scrollbar(sec, command=self.tv_bm.yview)
+        self.tv_bm.configure(yscrollcommand=sb.set)
+        sb.pack(side='right', fill='y')
+        self.tv_bm.pack(fill='both', expand=True, padx=6, pady=(0, 6))
+
+        path = self._latest_baremo()
+        self._bm_all = []
+        try:
+            for r in csv.DictReader(open(path, encoding='utf-8-sig')):
+                def num(k):
+                    try:
+                        return float(r.get(k) or 0)
+                    except Exception:
+                        return 0.0
+                poder = num('poder')
+                try:
+                    dl = float(r.get('delta'))
+                except Exception:
+                    dl = None
+                self._bm_all.append(dict(
+                    miembro=r.get('miembro', ''),
+                    score=num('score'), sug=r.get('sugerencia', ''),
+                    poder='%.1fM' % (poder / 1e6) if poder >= 1e6 else
+                    format(int(poder), ','),
+                    contrib_sem=num('contrib_sem'),
+                    contrib_hoy=num('contrib_hoy'),
+                    matanzas=num('matanzas'), dias_off=num('dias_off'),
+                    rk_vs=r.get('rk_vs') or '',
+                    farm=r.get('farm', ''), delta=dl))
+        except Exception:
+            pass
+        self._bm_sort_key, self._bm_desc = 'score', True
+        self._render_baremo()
+
+    def _bm_sort(self, cid):
+        if self._bm_sort_key == cid:
+            self._bm_desc = not self._bm_desc
+        else:
+            self._bm_sort_key, self._bm_desc = cid, True
+        self._render_baremo()
+
+    def _bm_val(self, r, cid):
+        v = r.get(cid)
+        if cid in ('score', 'contrib_sem', 'contrib_hoy', 'matanzas',
+                   'dias_off', 'delta'):
+            return float(v) if isinstance(v, (int, float)) else 0.0
+        if cid == 'rk_vs':
+            try:
+                return int(v)
+            except Exception:
+                return 9999
+        return str(v or '').lower()
+
+    def _bm_display(self, r, cid):
+        v = r.get(cid)
+        if cid == 'score':
+            return '%.1f' % v if v else ''
+        if cid in ('contrib_sem', 'contrib_hoy', 'matanzas', 'dias_off'):
+            return format(int(v), ',') if v else ''
+        if cid == 'delta':
+            return ('%+.1f' % v) if isinstance(v, (int, float)) else ''
+        if cid == 'rk_vs':
+            return str(v) if v not in ('', None) else '—'
+        return str(v or '')
+
+    def _render_baremo(self):
+        if not hasattr(self, 'tv_bm'):
+            return
+        q = self.ent_bm.get().strip().lower()
+        cargo = self.cmb_bm.get()
+        if cargo == _('Todos'):
+            cargo = ''
+        hide_farm = self.var_bm_farm.get()
+        rows = [r for r in self._bm_all
+                if (not q or q in r['miembro'].lower())
+                and (not cargo or r['sug'] == cargo)
+                and not (hide_farm and r['farm'] == 'si')]
+        rows.sort(key=lambda r: self._bm_val(r, self._bm_sort_key),
+                  reverse=self._bm_desc)
+        self.tv_bm.delete(*self.tv_bm.get_children())
+        for r in rows:
+            vals = tuple(self._bm_display(r, cid)
+                         for cid, _l, _w, _k in self.BAREMO_COLS)
+            tag = {'R4': 'r4', 'R3': 'r3',
+                   'EXENTA': 'ex'}.get(r['sug'], '')
+            self.tv_bm.insert('', 'end', values=vals, tags=(tag,))
+        self.lbl_bm.config(
+            text='%d / %d' % (len(rows), len(self._bm_all)))
+
+    def _sort_vs(self, col):
+        if self._vs_sort[0] == col:
+            self._vs_sort = (col, not self._vs_sort[1])
+        else:
+            self._vs_sort = (col, col == 'vs')
+        self._render_vs()
+
+    def _render_vs(self):
+        col, desc = self._vs_sort
+        rows = list(self._vs_rows)
+        if col == 'vs':
+            rows.sort(key=lambda r: -r[1] if desc else r[1])
+        else:
+            rows.sort(key=lambda r: r[0].lower(), reverse=desc)
         self.tv_inf.delete(*self.tv_inf.get_children())
         for i, (n, sc) in enumerate(rows, 1):
-            self.tv_inf.insert('', 'end',
-                               values=(i, n, format(sc, ',')))
+            self.tv_inf.insert('', 'end', values=(i, n, format(sc, ',')))
+
+    def _load_informe(self):
+        vs = live_vs(RANK)
+        self._vs_rows = sorted(vs.items(), key=lambda kv: -kv[1])
+        self._render_vs()
         self.after(60000, self._load_informe)
 
     def _load_informe_images(self):

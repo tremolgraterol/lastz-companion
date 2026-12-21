@@ -60,7 +60,12 @@ def _dispatch():
         return True
     if mode == '--config':
         import config_gui
-        config_gui.App().mainloop()
+        c = config_gui.App()
+        # la ventana principal puede quedar encima: topmost breve la
+        # fuerza al frente y luego vuelve a z-order normal
+        c.attributes('-topmost', True)
+        c.after(600, lambda: c.attributes('-topmost', False))
+        c.mainloop()
         return True
     return False
 

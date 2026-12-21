@@ -137,6 +137,13 @@ EN = {
     'Ejecutando...': 'Running...',
     'Descarga:': 'Download:', 'Prueba:': 'Test:',
     'Presencia:': 'Presence:',
+    # --- baremo (informes) ---
+    'Miembro': 'Member', 'Cargo': 'Rank', 'Poder': 'Power',
+    'Semanal': 'Weekly', 'Hoy': 'Today', 'Matanzas': 'Kills',
+    'Días off': 'Days off', 'Farm': 'Farm', 'Delta': 'Delta',
+    'BAREMO SEMANAL — score + datos': 'WEEKLY SCORECARD — score + data',
+    'Buscar:': 'Search:', 'Cargo:': 'Rank:', 'Todos': 'All',
+    'Ocultar farms': 'Hide farms',
 }
 
 ABOUT_EN = (
