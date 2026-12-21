@@ -11,9 +11,9 @@
 birlikte PC'de çalışır. Günlük rutini otomatikleştirir, ittifak sohbetinde
 soruları yanıtlar ve resmi haberleri paylaşır — 7/24.
 
-<p align="center">
-  <a href='https://ko-fi.com/W8H623GFSK' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/ghbtn_v2.svg' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
-</p>
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
+
+
 
 
 ## Ne yapar

@@ -22,9 +22,9 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 ![LLM](https://img.shields.io/badge/LLM-local%20(LM%20Studio)-6B4FBB)
 ![Licencia](https://img.shields.io/badge/Licencia-MIT-green)
 
-<p align="center">
-  <a href='https://ko-fi.com/W8H623GFSK' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/ghbtn_v2.svg' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
-</p>
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
+
+
 
 
 ---

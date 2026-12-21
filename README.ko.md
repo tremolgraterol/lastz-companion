@@ -11,9 +11,9 @@
 PC에서 실행됩니다. 일일 루틴을 자동화하고, 연맹 채팅에서 질문에 답하며,
 공식 소식을 게시합니다 — 24/7.
 
-<p align="center">
-  <a href='https://ko-fi.com/W8H623GFSK' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/ghbtn_v2.svg' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
-</p>
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
+
+
 
 
 ## 기능
