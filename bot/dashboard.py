@@ -282,28 +282,37 @@ class App(tk.Tk):
         s.configure('TFrame', background=BG)
         s.configure('TLabel', background=BG, foreground=FG)
         s.configure('TButton', background=FIELD, foreground=FG,
-                    padding=(14, 6), borderwidth=1)
+                    padding=(14, 6), borderwidth=1,
+                    lightcolor=FIELD, darkcolor=FIELD)
         s.map('TButton',
               background=[('active', BORDER), ('pressed', ACCENT)],
+              lightcolor=[('active', BORDER), ('pressed', ACCENT)],
+              darkcolor=[('active', BORDER), ('pressed', ACCENT)],
               foreground=[('pressed', ON_ACCENT)])
         s.configure('TNotebook', background=BG, borderwidth=0,
-                    tabmargins=(6, 6, 6, 0))
-        # padding generoso y uniforme: en clam la tab seleccionada se
-        # dibuja con borde interno y "encoge" si el padding es justo
+                    bordercolor=BORDER, tabmargins=(6, 6, 6, 0))
+        # clam dibuja borde 3D con lightcolor/darkcolor y da padding
+        # distinto a la tab seleccionada -> planas y padding uniforme
         s.configure('TNotebook.Tab', background=PANEL, foreground=DIM,
-                    padding=(20, 9), font=('Segoe UI', 10))
+                    padding=(20, 9), font=('Segoe UI', 10),
+                    lightcolor=PANEL, darkcolor=PANEL,
+                    bordercolor=BORDER)
         s.map('TNotebook.Tab',
               background=[('selected', ACCENT), ('active', FIELD)],
-              foreground=[('selected', ON_ACCENT), ('active', FG)])
+              lightcolor=[('selected', ACCENT), ('active', FIELD)],
+              darkcolor=[('selected', ACCENT), ('active', FIELD)],
+              bordercolor=[('selected', ACCENT)],
+              foreground=[('selected', ON_ACCENT), ('active', FG)],
+              padding=[('selected', (20, 9)), ('!selected', (20, 9))])
         s.configure('Treeview', background=FIELD, fieldbackground=FIELD,
                     foreground=FG, rowheight=24, borderwidth=0)
         s.map('Treeview',
               background=[('selected', ACCENT)],
               foreground=[('selected', ON_ACCENT)])
-        s.configure('Treeview.Heading', background=PANEL, foreground=FG,
+        s.configure('Heading', background=PANEL, foreground=FG,
                     font=('Segoe UI', 9, 'bold'), relief='flat',
                     padding=(4, 5))
-        s.map('Treeview.Heading', background=[('active', FIELD)])
+        s.map('Heading', background=[('active', FIELD)])
         s.configure('TLabelframe', background=BG, foreground=DIM,
                     bordercolor=BORDER)
         s.configure('TLabelframe.Label', background=BG, foreground=DIM,
