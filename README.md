@@ -221,6 +221,7 @@ bot/
   game_knowledge.md game knowledge for the chatbot (editable, no code)
   config.json       settings: LLM, model, chat mode, VS briefing, cooldown
   config_gui.py     settings UI — double-click `config_gui.bat`
+  dashboard.py      live status panel — double-click `dashboard.bat`
 ranking/            weekly officer scoring, reports, CSV history
 tools/              loose utilities
 ```

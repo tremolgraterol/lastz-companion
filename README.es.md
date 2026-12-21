@@ -82,6 +82,10 @@ tocarlo nunca más:
 │ 3. WORKER  (lastz_agent.py watch 45 --auto)                 │
 │    claims 45s · chats 15s · colas por eventos · hospital    │
 │    · cierra popups · noticias oficiales ~8min               │
+├─────────────────────────────────────────────────────────────┤
+│ 4. PANEL VISUAL  (dashboard.py — opcional, doble click)    │
+│    estado juego/watch + actividad en vivo + VS del dia     │
+│    lee %TEMP%\lastz_watch.log — se actualiza cada 2s       │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -96,6 +100,11 @@ cada vez que lanza el watch.
 **Verificar que corre**: `python -u lastz_agent.py status` con el juego
 abierto. O mira `%TEMP%\lastz_auto_bot.log` — debe decir
 `Survival.exe detectado -> arrancando watch`.
+
+**Verlo con tus ojos**: doble click en `bot\dashboard.bat` — ventana con
+el estado del juego/watch, el feed de actividad en vivo (claims, chat,
+alertas de ataque entrante) y tu score VS del día. Es la forma más fácil
+de confirmar que el bot trabaja mientras juegas.
 
 **Si no arranca solo** (encendiste el PC y no hay bot): doble click en
 `bot\auto_bot.bat` — corre bajo tu sesión y sobrevive a todo.
@@ -220,6 +229,7 @@ bot/
   game_knowledge.md conocimiento del juego para el chatbot (editable)
   config.json       config: LLM, modelo, modo de chat, briefing VS, cooldown
   config_gui.py     interfaz de configuración — doble click `config_gui.bat`
+  dashboard.py      panel de estado en vivo — doble click `dashboard.bat`
 ranking/            baremo semanal de cargos, informes, historial CSV
 tools/              utilidades sueltas
 ```

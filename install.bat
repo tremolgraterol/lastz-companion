@@ -167,8 +167,15 @@ echo.
 echo  ================================================
 echo   Instalacion completa / done
 echo   Comandos: cd bot ^&^& python -u lastz_agent.py daily
+echo   Estado visual: doble click en bot\dashboard.bat
 echo   Docs: README.md (EN) / README.es.md (ES)
 echo  ================================================
+echo.
+REM lanzar el panel de estado - el usuario VE que el bot trabaja
+if exist "%CD%\bot\dashboard.py" (
+    start "" pythonw "%CD%\bot\dashboard.py"
+    echo    Panel de estado abierto - se actualiza solo.
+)
 echo.
 echo   Presiona una tecla para cerrar / Press any key to close
 pause >nul
