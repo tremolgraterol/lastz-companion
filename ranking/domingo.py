@@ -5,7 +5,8 @@ Uso (repite por cada pestana, con el panel abierto EN esa pestana):
   python -u domingo.py matanzas
   python -u domingo.py diario
   python -u domingo.py semanal
-  python -u domingo.py informe      <- al final, calcula baremo + correo
+  python -u domingo.py informe      <- al final, calcula baremo + vrtx + correo
+  python -u domingo.py vrtx         <- solo la tabla estilo VRTX (esfuerzo semanal)
 """
 import sys, os, datetime, subprocess, glob
 import bot
@@ -25,10 +26,14 @@ def main():
     paso = sys.argv[1]
     if paso == 'informe':
         run(['informe_domingo.py'])
+        run(['vrtx.py'])
         run(['gen_informe_img.py'])
         return
+    if paso == 'vrtx':
+        run(['vrtx.py'])
+        return
     if paso not in TAB2CSV:
-        print('pestanas validas:', ', '.join(TAB2CSV), '+ informe')
+        print('pestanas validas:', ', '.join(TAB2CSV), '+ informe, + vrtx')
         return
     fecha = datetime.date.today().isoformat()
     hdir = os.path.join(bot.BASE_DIR, 'historial', fecha)
