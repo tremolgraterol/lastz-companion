@@ -1,11 +1,11 @@
-"""Pipeline del jueves en un solo comando por pestana.
+"""Pipeline del domingo en un solo comando por pestana.
 
 Uso (repite por cada pestana, con el panel abierto EN esa pestana):
-  python -u jueves.py poder
-  python -u jueves.py matanzas
-  python -u jueves.py diario
-  python -u jueves.py semanal
-  python -u jueves.py informe      <- al final, calcula baremo + correo
+  python -u domingo.py poder
+  python -u domingo.py matanzas
+  python -u domingo.py diario
+  python -u domingo.py semanal
+  python -u domingo.py informe      <- al final, calcula baremo + correo
 """
 import sys, os, datetime, subprocess, glob
 import bot
@@ -24,7 +24,7 @@ def main():
         return
     paso = sys.argv[1]
     if paso == 'informe':
-        run(['informe_jueves.py'])
+        run(['informe_domingo.py'])
         run(['gen_informe_img.py'])
         return
     if paso not in TAB2CSV:
@@ -35,7 +35,7 @@ def main():
     run(['captura_tab.py', paso])
     tabdir = os.path.join(hdir, paso)
     run(['parse_ranking.py', tabdir, '--out', os.path.join(hdir, f'{paso}.csv')])
-    print(f'listo {paso}. Falta alguna? -> repite con otra pestana, o `jueves.py informe`')
+    print(f'listo {paso}. Falta alguna? -> repite con otra pestana, o `domingo.py informe`')
 
 
 if __name__ == '__main__':

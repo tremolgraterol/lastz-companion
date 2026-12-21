@@ -159,7 +159,7 @@ y saber en qué zonas horarias vive tu alianza.
 
 ```bash
 python -u lastz_agent.py rank          # ~5s, juego en cualquier pantalla
-python -u ../ranking/informe_jueves.py # baremo + correo.txt + informe.png
+python -u ../ranking/informe_domingo.py # baremo + correo.txt + informe.png
 ```
 
 Genera `poder/matanzas/diario/semanal.csv` + `miembros_todos.csv` con valores

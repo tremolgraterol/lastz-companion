@@ -49,7 +49,7 @@ def card(h):
 
 line("OMEGA", F_T, GOLD, centered=True)
 line(f"INFORME SEMANAL - {fecha}", F_H, WHITE, centered=True)
-line("El rango se defiende cada jueves con datos", f("arial.ttf", 22), GRAY, centered=True)
+line("El rango se defiende cada domingo con datos", f("arial.ttf", 22), GRAY, centered=True)
 y += 14
 
 card(380)
@@ -85,7 +85,7 @@ card(170)
 line("RECORDATORIO", F_H, GOLD, x=70)
 line("R4: score >=70 y poder >=80M  |  R3: score >=45", F_S, WHITE, x=80)
 line("Los cargos rotan: quien aporta sube, quien desaparece baja.", F_S, WHITE, x=80)
-line("Proximo informe: jueves que viene.", F_S, GRAY, x=80)
+line("Proximo informe: domingo que viene.", F_S, GRAY, x=80)
 y += 40
 
 d.text((60, y + 10), "OMEGA Nv.13 - datos del ranking de alianza", font=f("arial.ttf", 18), fill=GRAY)

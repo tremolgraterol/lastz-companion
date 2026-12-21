@@ -1,8 +1,8 @@
-"""Informe semanal de los jueves: baremo + deltas + correo para el grupo.
+"""Informe semanal de los domingos: baremo + deltas + correo para el grupo.
 
 Uso:
-  python -u informe_jueves.py                     # usa historial/<hoy>/
-  python -u informe_jueves.py --fecha 2025-01-09
+  python -u informe_domingo.py                     # usa historial/<hoy>/
+  python -u informe_domingo.py --fecha 2025-01-09
 
 Espera en historial/<fecha>/ los CSVs de cada pestana:
   poder.csv, matanzas.csv, semanal.csv, diario.csv
@@ -29,7 +29,11 @@ def es_farm(nombre):
     return bool(re.search(r'[\s\-_]f$', nk))
 
 # ponderacion editable en ponderacion.csv (estos valores son el default)
-P = {'peso_semanal': 40, 'peso_kills': 20, 'peso_actividad': 15, 'peso_diaria': 15, 'peso_poder': 10,
+# Formula acordada en sala R4/R5 (Inglorious F4rm): kills + VS semanal +
+# contribucion semanal + nivel HQ (aprox. por poder), cada parametro por percentil.
+# '4 semanas VS' se ira completando conforme se acumulan los snapshots en vs/.
+P = {'peso_semanal': 25, 'peso_kills': 20, 'peso_actividad': 10, 'peso_diaria': 5,
+     'peso_poder': 10, 'peso_vs': 30,
      'umbral_R4': 70, 'poder_min_R4_M': 80, 'umbral_R3': 45, 'horas_conexion': 48, 'semanas_gracia': 2}
 pf = os.path.join(BASE, 'ponderacion.csv')
 if os.path.exists(pf):
@@ -75,6 +79,38 @@ def load_rank(path):
     return out
 
 
+def load_vs_sem(fecha):
+    """Score VS semanal por jugador (solo alianza mia) -> rankmap {key:(rank,score)}.
+
+    Lee ranking/vs/<semana-ISO>/<fecha>_<tema>.csv (snapshots del watch) y suma
+    el score de cada miembro a lo largo de la semana del informe.
+    """
+    try:
+        iso = datetime.date.fromisoformat(fecha).isocalendar()
+    except Exception:
+        iso = datetime.date.today().isocalendar()
+    vdir = os.path.join(BASE, 'vs', f'{iso[0]}-W{iso[1]:02d}')
+    tot = {}
+    for f in glob.glob(os.path.join(vdir, '*.csv')):
+        if os.path.basename(f) == 'resumen.json':
+            continue
+        try:
+            for r in csv.DictReader(open(f, encoding='utf-8-sig')):
+                if (r.get('alianza') or '').strip().lower() != 'mia':
+                    continue
+                nk = k(r.get('nombre') or '')
+                if not nk:
+                    continue
+                try:
+                    tot[nk] = tot.get(nk, 0) + int(re.sub(r'\D', '', r.get('score') or '0') or 0)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+    order = sorted(tot.items(), key=lambda kv: -kv[1])
+    return {kk: (i, v) for i, (kk, v) in enumerate(order, 1)}
+
+
 def dias(conn):
     m = re.search(r'(\d+)d', conn or '')
     return int(m.group(1)) if m else 0
@@ -87,6 +123,7 @@ def main():
     matanzas = load_rank(os.path.join(hdir, 'matanzas.csv'))
     semanal = load_rank(os.path.join(hdir, 'semanal.csv'))
     diario = load_rank(os.path.join(hdir, 'diario.csv'))
+    vs_sem = load_vs_sem(fecha)
 
     roster = list(csv.DictReader(open(os.path.join(BASE, 'miembros_todos.csv'), encoding='utf-8-sig')))
     # semana anterior = carpeta historial mas reciente anterior a fecha
@@ -115,7 +152,8 @@ def main():
         p_act = WA if d == 0 else int(WA * 2 / 3) if d == 1 else int(WA / 3) if d == 2 else 0
         p_dia = round(P['peso_diaria'] * pct(diario, kk), 1)
         p_pow = round(P['peso_poder'] * pct(poder, kk), 1)
-        score = round(p_sem + p_kl + p_act + p_dia + p_pow, 1)
+        p_vs = round(P['peso_vs'] * pct(vs_sem, kk), 1)
+        score = round(p_sem + p_kl + p_act + p_dia + p_pow + p_vs, 1)
         s_prev = prev.get(kk)
         exc = exento(n)
         sug = 'EXENTA' if exc else 'R4' if eleg and score >= UMBRAL_R4 and pw >= PODER_MIN_R4 and not farm else 'R3' if eleg and score >= UMBRAL_R3 else 'R1/R2'
@@ -123,9 +161,11 @@ def main():
                         farm='si' if farm else '', eleg='si' if eleg else 'no', prev=s_prev, exc=exc or '',
                         rk_sem=semanal.get(kk, ('', 0))[0], rk_kills=matanzas.get(kk, ('', 0))[0],
                         rk_dia=diario.get(kk, ('', 0))[0], rk_pow=poder.get(kk, ('', 0))[0],
+                        rk_vs=vs_sem.get(kk, ('', 0))[0],
                         pct_sem=round(pct(semanal, kk), 3), pct_kills=round(pct(matanzas, kk), 3),
                         pct_dia=round(pct(diario, kk), 3), pct_pow=round(pct(poder, kk), 3),
-                        pts_sem=p_sem, pts_kills=p_kl, pts_act=p_act, pts_dia=p_dia, pts_pow=p_pow))
+                        pct_vs=round(pct(vs_sem, kk), 3),
+                        pts_sem=p_sem, pts_kills=p_kl, pts_act=p_act, pts_dia=p_dia, pts_pow=p_pow, pts_vs=p_vs))
 
     out.sort(key=lambda x: -x['score'])
     # racha: semanas consecutivas bajo el nivel (<45 o sin donar)
@@ -152,12 +192,14 @@ def main():
     w.writerow(['miembro', 'score', 'sugerencia', 'poder', 'contrib_sem', 'contrib_hoy', 'matanzas', 'dias_off',
                 'rk_sem', 'pct_sem', 'pts_sem', 'rk_kills', 'pct_kills', 'pts_kills', 'pts_act',
                 'rk_dia', 'pct_dia', 'pts_dia', 'rk_pow', 'pct_pow', 'pts_pow',
+                'rk_vs', 'pct_vs', 'pts_vs',
                 'farm', 'elegible', 'score_prev', 'delta', 'excepcion'])
     for r in out:
         delta = '' if r['prev'] is None else round(r['score'] - r['prev'], 1)
         w.writerow([r['miembro'], r['score'], r['sug'], r['poder'], r['sem'], r['hoy'], r['kills'], r['dias'],
                     r['rk_sem'], r['pct_sem'], r['pts_sem'], r['rk_kills'], r['pct_kills'], r['pts_kills'], r['pts_act'],
                     r['rk_dia'], r['pct_dia'], r['pts_dia'], r['rk_pow'], r['pct_pow'], r['pts_pow'],
+                    r['rk_vs'], r['pct_vs'], r['pts_vs'],
                     r['farm'], r['eleg'], '' if r['prev'] is None else r['prev'], delta, r['exc']])
 
     # ---- resumen en pantalla ----

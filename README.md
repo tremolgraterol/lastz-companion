@@ -162,7 +162,7 @@ learning where your alliance lives, timezone-wise.
 
 ```bash
 python -u lastz_agent.py rank          # ~5s, game on any screen
-python -u ../ranking/informe_jueves.py # scoring + correo.txt + informe.png
+python -u ../ranking/informe_domingo.py # scoring + correo.txt + informe.png
 ```
 
 Generates `poder/matanzas/diario/semanal.csv` + `miembros_todos.csv` with exact
