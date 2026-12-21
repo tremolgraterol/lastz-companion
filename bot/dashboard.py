@@ -156,7 +156,7 @@ class ScrollImgs(tk.Frame):
     def __init__(self, parent):
         super().__init__(parent)
         self.canvas = tk.Canvas(self, width=IMG_W + 64, highlightthickness=0,
-                                bg='#161b22')
+                                bg='#2c313a')
         sb = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=sb.set)
         sb.pack(side='right', fill='y')
@@ -172,12 +172,12 @@ class ScrollImgs(tk.Frame):
         W = IMG_W
         for path, title in items:
             self.canvas.create_text(W // 2 + 12, y, text=title,
-                                    fill='#58a6ff', font=('Segoe UI', 10, 'bold'))
+                                    fill='#61afef', font=('Segoe UI', 10, 'bold'))
             y += 18
             if not path or not os.path.exists(path):
                 self.canvas.create_text(W // 2 + 12, y + 30,
                                         text='sin imagen — genera el reporte',
-                                        fill='#8b949e')
+                                        fill='#7f848e')
                 y += 70
                 continue
             try:
@@ -194,7 +194,7 @@ class ScrollImgs(tk.Frame):
                 y += h + 16
             except Exception as e:
                 self.canvas.create_text(12, y, text='error: %s' % e,
-                                        fill='#f85149', anchor='nw')
+                                        fill='#e06c75', anchor='nw')
                 y += 30
         self.canvas.configure(scrollregion=(0, 0, self._maxw + 24, y + 8))
         self.canvas.yview_moveto(0)
@@ -207,7 +207,7 @@ class App(tk.Tk):
         self.geometry('680x720')
         self.minsize(560, 560)
         self.attributes('-topmost', True)
-        self.configure(bg='#0d1117')
+        self.configure(bg='#282c34')
         self._style_dark()
         # lockfile: auto_bot lo usa para reiniciar el dashboard tras un
         # git pull (repo actualizado -> codigo nuevo -> relanzar)
@@ -222,7 +222,12 @@ class App(tk.Tk):
         head.pack(fill='x', padx=10, pady=(10, 4))
         ttk.Label(head, text='⚔ lastz-companion',
                   font=('Segoe UI', 14, 'bold')).pack(side='left')
-        ttk.Label(head, text='v1.0', foreground='#8b949e',
+        try:
+            _ver = open(os.path.join(BASE_DIR, 'VERSION'),
+                        encoding='utf-8').read().strip() or '1.0'
+        except Exception:
+            _ver = '1.0'
+        ttk.Label(head, text='v' + _ver, foreground='#7f848e',
                   font=('Segoe UI', 9)).pack(side='left', padx=8)
         self.chips = {}
         for key, label in (('game', '🎮 juego'), ('watch', '🤖 watch'),
@@ -263,46 +268,50 @@ class App(tk.Tk):
         self._poll()
 
     def _style_dark(self):
-        """Tema oscuro tipo GitHub para todos los widgets ttk."""
+        """Tema oscuro moderno (One Dark) para todos los widgets ttk."""
         s = ttk.Style(self)
         try:
             s.theme_use('clam')
         except Exception:
             return
-        BG, PANEL, FG, DIM = '#0d1117', '#161b22', '#c9d1d9', '#8b949e'
+        BG, PANEL, FIELD = '#282c34', '#2c313a', '#21252b'
+        FG, DIM, BORDER = '#abb2bf', '#7f848e', '#3e4451'
+        ACCENT, ON_ACCENT = '#61afef', '#282c34'
         s.configure('.', background=BG, foreground=FG,
-                    fieldbackground='#0d1117', bordercolor='#30363d')
+                    fieldbackground=FIELD, bordercolor=BORDER)
         s.configure('TFrame', background=BG)
         s.configure('TLabel', background=BG, foreground=FG)
-        s.configure('TButton', background='#21262d', foreground=FG,
-                    padding=(12, 5), borderwidth=1)
+        s.configure('TButton', background=FIELD, foreground=FG,
+                    padding=(14, 6), borderwidth=1)
         s.map('TButton',
-              background=[('active', '#30363d'), ('pressed', '#388bfd')],
-              foreground=[('pressed', '#ffffff')])
+              background=[('active', BORDER), ('pressed', ACCENT)],
+              foreground=[('pressed', ON_ACCENT)])
         s.configure('TNotebook', background=BG, borderwidth=0,
-                    tabmargins=(4, 4, 4, 0))
+                    tabmargins=(6, 6, 6, 0))
+        # padding generoso y uniforme: en clam la tab seleccionada se
+        # dibuja con borde interno y "encoge" si el padding es justo
         s.configure('TNotebook.Tab', background=PANEL, foreground=DIM,
-                    padding=(14, 7), font=('Segoe UI', 10))
+                    padding=(20, 9), font=('Segoe UI', 10))
         s.map('TNotebook.Tab',
-              background=[('selected', '#1f6feb'), ('active', '#21262d')],
-              foreground=[('selected', '#ffffff'), ('active', FG)])
-        s.configure('Treeview', background='#0d1117', fieldbackground='#0d1117',
+              background=[('selected', ACCENT), ('active', FIELD)],
+              foreground=[('selected', ON_ACCENT), ('active', FG)])
+        s.configure('Treeview', background=FIELD, fieldbackground=FIELD,
                     foreground=FG, rowheight=24, borderwidth=0)
         s.map('Treeview',
-              background=[('selected', '#1f6feb')],
-              foreground=[('selected', '#ffffff')])
+              background=[('selected', ACCENT)],
+              foreground=[('selected', ON_ACCENT)])
         s.configure('Treeview.Heading', background=PANEL, foreground=FG,
                     font=('Segoe UI', 9, 'bold'), relief='flat',
                     padding=(4, 5))
-        s.map('Treeview.Heading', background=[('active', '#21262d')])
+        s.map('Treeview.Heading', background=[('active', FIELD)])
         s.configure('TLabelframe', background=BG, foreground=DIM,
-                    bordercolor='#30363d')
+                    bordercolor=BORDER)
         s.configure('TLabelframe.Label', background=BG, foreground=DIM,
                     font=('Segoe UI', 9, 'bold'))
         s.configure('TScrollbar', background=PANEL, troughcolor=BG,
                     bordercolor=BG, arrowcolor=FG)
-        s.configure('Combobox', fieldbackground='#0d1117',
-                    background='#21262d', foreground=FG)
+        s.configure('Combobox', fieldbackground=FIELD,
+                    background=FIELD, foreground=FG)
 
     def _kofi_url(self):
         try:
@@ -382,8 +391,8 @@ class App(tk.Tk):
         info = ttk.LabelFrame(f, text='Qué hace el bot ahora')
         info.pack(fill='both', expand=True, padx=10, pady=(0, 10))
         self.lbl_info = tk.Label(info, justify='left', anchor='nw',
-                                 font=('Segoe UI', 9), bg='#161b22',
-                                 fg='#c9d1d9', padx=10, pady=8)
+                                 font=('Segoe UI', 9), bg='#2c313a',
+                                 fg='#abb2bf', padx=10, pady=8)
         self.lbl_info.pack(fill='both', expand=True)
         self._info_text = (
             'El watch trabaja solo cada ~45s:\n\n'
@@ -404,7 +413,7 @@ class App(tk.Tk):
         for i in range(span):
             parent.columnconfigure(c + i, weight=1)
         val = tk.Label(fr, text='—', font=('Segoe UI', 16, 'bold'),
-                       bg='#161b22', fg='#3fb950', padx=8, pady=6)
+                       bg='#2c313a', fg='#98c379', padx=8, pady=6)
         val.pack(fill='both', expand=True)
         return val
 
@@ -414,7 +423,7 @@ class App(tk.Tk):
         nb.add(f, text='  👥 Actividad  ')
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=8)
-        self.lbl_act = ttk.Label(top, text='cargando…', foreground='#8b949e')
+        self.lbl_act = ttk.Label(top, text='cargando…', foreground='#7f848e')
         self.lbl_act.pack(side='left')
         ttk.Button(top, text='Actualizar',
                    command=self._load_activity).pack(side='right')
@@ -428,7 +437,7 @@ class App(tk.Tk):
                 (os.path.join(RANK, 'presencia.png'), ''),
                 (os.path.join(RANK, 'actividad.png'), ''))):
             ttk.Label(f, text='Reportes imagen (semanal) ↓',
-                      foreground='#8b949e').pack(fill='x', padx=10)
+                      foreground='#7f848e').pack(fill='x', padx=10)
             self.img_act = ScrollImgs(f)
             self.img_act.pack(fill='both', expand=True, padx=6, pady=4)
             self._load_activity_images()
@@ -437,8 +446,8 @@ class App(tk.Tk):
     def _tree(self, parent, cols):
         tv = ttk.Treeview(parent, columns=[c[0] for c in cols],
                           show='headings', height=14)
-        tv.tag_configure('on', foreground='#3fb950')
-        tv.tag_configure('off', foreground='#8b949e')
+        tv.tag_configure('on', foreground='#98c379')
+        tv.tag_configure('off', foreground='#7f848e')
         for cid, label, w in cols:
             tv.heading(cid, text=label)
             tv.column(cid, width=w, anchor='center',
@@ -484,7 +493,7 @@ class App(tk.Tk):
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=8)
         ttk.Label(top, text='VS semanal por jugador (snapshots del watch)',
-                  foreground='#8b949e').pack(side='left')
+                  foreground='#7f848e').pack(side='left')
         ttk.Button(top, text='Actualizar',
                    command=self._load_informe).pack(side='right')
         ttk.Button(top, text='Configuración',
@@ -551,11 +560,11 @@ class App(tk.Tk):
         f = ttk.Frame(nb)
         nb.add(f, text='  📜 Logs  ')
         self.txt = tk.Text(f, wrap='none', font=('Consolas', 9),
-                           bg='#0d1117', fg='#c9d1d9', state='disabled')
-        self.txt.tag_config('alert', foreground='#ff7b72')
-        self.txt.tag_config('ok', foreground='#3fb950')
-        self.txt.tag_config('chat', foreground='#79c0ff')
-        self.txt.tag_config('dim', foreground='#8b949e')
+                           bg='#21252b', fg='#abb2bf', state='disabled')
+        self.txt.tag_config('alert', foreground='#e06c75')
+        self.txt.tag_config('ok', foreground='#98c379')
+        self.txt.tag_config('chat', foreground='#56b6c2')
+        self.txt.tag_config('dim', foreground='#7f848e')
         sb = ttk.Scrollbar(f, command=self.txt.yview)
         self.txt.configure(yscrollcommand=sb.set)
         sb.pack(side='right', fill='y')
@@ -565,16 +574,16 @@ class App(tk.Tk):
     def _tab_about(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text='  ℹ️ Acerca de  ')
-        wrap = tk.Frame(f, bg='#161b22')
+        wrap = tk.Frame(f, bg='#2c313a')
         wrap.pack(fill='both', expand=True, padx=10, pady=8)
         txt = tk.Text(wrap, wrap='word', font=('Segoe UI', 10),
-                      bg='#161b22', fg='#c9d1d9', relief='flat',
+                      bg='#2c313a', fg='#abb2bf', relief='flat',
                       padx=10, pady=8, state='disabled')
-        txt.tag_config('h', foreground='#58a6ff',
+        txt.tag_config('h', foreground='#61afef',
                        font=('Segoe UI', 12, 'bold'))
-        txt.tag_config('b', foreground='#d2a8ff')
-        txt.tag_config('dim', foreground='#8b949e')
-        txt.tag_config('kofi', foreground='#ff9f43')
+        txt.tag_config('b', foreground='#c678dd')
+        txt.tag_config('dim', foreground='#7f848e')
+        txt.tag_config('kofi', foreground='#d19a66')
         sb = ttk.Scrollbar(wrap, command=txt.yview)
         txt.configure(yscrollcommand=sb.set)
         sb.pack(side='right', fill='y')
@@ -662,10 +671,10 @@ class App(tk.Tk):
 
         self._set_card(self.card_game,
                        'CORRIENDO' if game else 'CERRADO',
-                       '#3fb950' if game else '#8b949e')
+                       '#98c379' if game else '#7f848e')
         self._set_card(self.card_watch,
                        'ACTIVO' if watch else 'INACTIVO',
-                       '#3fb950' if watch else '#f85149')
+                       '#98c379' if watch else '#e06c75')
         self.chips['game'].config(
             text='juego: ' + ('ON' if game else 'off'))
         self.chips['watch'].config(
@@ -701,7 +710,7 @@ class App(tk.Tk):
             miembros = parts[2] if len(parts) > 2 else ''
             self._set_card(self.card_ally,
                            '%s [%s]\n%s miembros' % (nombre, abbr, miembros),
-                           '#58a6ff')
+                           '#61afef')
         # jugador: 'nombre | server | poder'
         if self._me:
             parts = [p.strip() for p in self._me.split('|')]
@@ -714,16 +723,16 @@ class App(tk.Tk):
                 ptxt = ''
             self._set_card(self.card_me,
                            '%s\nsrv %s · %s' % (nombre, server, ptxt),
-                           '#d2a8ff')
+                           '#c678dd')
         self._set_card(self.card_online,
                        str(self._online) if self._online is not None else '—',
-                       '#58a6ff')
+                       '#61afef')
         self._set_card(self.card_vs,
                        format(self._vs, ',') if self._vs is not None else '—',
-                       '#d29922')
+                       '#e5c07b')
         self._set_card(self.card_last,
                        'hace %ds' % age if age >= 0 else 'sin log',
-                       '#8b949e' if age < 90 else '#f85149')
+                       '#7f848e' if age < 90 else '#e06c75')
 
         if len(self._lines) > MAX_LINES:
             self._lines = self._lines[-MAX_LINES:]
