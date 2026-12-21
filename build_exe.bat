@@ -23,9 +23,15 @@ if exist ..\dist\lastz-companion rmdir /s /q ..\dist\lastz-companion
 mkdir ..\dist\lastz-companion\agent
 copy /y ..\dist_pkg\lastz-companion.exe ..\dist\lastz-companion\ >nul
 copy /y agent\agent.js ..\dist\lastz-companion\agent\ >nul
-copy /y game_knowledge.md game_api.md tech_names.json config.json ..\dist\lastz-companion\ >nul
-copy /y ..\pkg\INICIAR.bat ..\pkg\CONFIGURAR.bat ..\pkg\AUTOARRANQUE.bat ..\dist\lastz-companion\ >nul
-copy /y ..\LEEME.txt ..\VERSION ..\dist\lastz-companion\ >nul
+copy /y game_knowledge.md ..\dist\lastz-companion\ >nul
+copy /y game_api.md ..\dist\lastz-companion\ >nul
+copy /y tech_names.json ..\dist\lastz-companion\ >nul
+copy /y config.json ..\dist\lastz-companion\ >nul
+copy /y ..\pkg\INICIAR.bat ..\dist\lastz-companion\ >nul
+copy /y ..\pkg\CONFIGURAR.bat ..\dist\lastz-companion\ >nul
+copy /y ..\pkg\AUTOARRANQUE.bat ..\dist\lastz-companion\ >nul
+copy /y ..\LEEME.txt ..\dist\lastz-companion\ >nul
+copy /y ..\VERSION ..\dist\lastz-companion\ >nul
 
 echo Comprimiendo zip...
 cd ..\dist
