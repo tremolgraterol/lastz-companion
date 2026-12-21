@@ -28,37 +28,33 @@ jobs:
         shell: cmd
         run: build_exe.bat
 
-      # --- firma con SignPath ---
-      - name: Subir exe sin firmar como artifact
-        id: upload-unsigned-artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-exe
-          path: dist_pkg/lastz-companion/lastz-companion.exe
-          archive: false
-          if-no-files-found: error
+      # --- firma con SignPath via REST API (sin trusted build system) ---
+      - name: Empaquetar exe para firma
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist_pkg/lastz-companion/lastz-companion.exe `
+            -DestinationPath unsigned-input.zip -Force
 
       - name: Firmar con SignPath
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ secrets.SIGNPATH_POLICY_SLUG }}
-          github-artifact-id: ${{ steps.upload-unsigned-artifact.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: signed/
-
-      - name: Descargar exe firmado
-        uses: actions/download-artifact@v4
-        with:
-          name: lastz-companion
-          path: signed/
-
-      - name: Reemplazar exe en el paquete y re-comprimir zip
-        shell: cmd
+        shell: pwsh
+        env:
+          SP_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          SP_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SP_PROJECT: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          SP_POLICY: ${{ secrets.SIGNPATH_POLICY_SLUG }}
         run: |
-          copy /y signed\lastz-companion.exe dist\lastz-companion\lastz-companion.exe
+          Install-Module -Name SignPath -Force -Scope CurrentUser
+          Submit-SigningRequest `
+            -InputArtifactPath unsigned-input.zip `
+            -ProjectSlug $env:SP_PROJECT `
+            -SigningPolicySlug $env:SP_POLICY `
+            -OrganizationId $env:SP_ORG `
+            -ApiToken $env:SP_TOKEN `
+            -WaitForCompletion `
+            -WaitForCompletionTimeoutInSeconds 600 `
+            -OutputArtifactPath signed-output.zip
+          Expand-Archive signed-output.zip -DestinationPath signed -Force
+          Copy-Item signed/lastz-companion.exe dist/lastz-companion/lastz-companion.exe -Force
           cd dist
           python -X utf8 -c "import zipfile,os;src='lastz-companion';out='lastz-companion.zip';z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=6);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),src)) for r,_,fs in os.walk(src) for f in fs];z.close();print(out,round(os.path.getsize(out)/1e6,1),'MB')"
 
