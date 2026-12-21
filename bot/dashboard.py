@@ -265,7 +265,7 @@ class App(tk.Tk):
                 return u
         except Exception:
             pass
-        return 'https://ko-fi.com/W8H623GFSK'
+        return 'https://ko-fi.com/tr3w0l'
 
     def _open_kofi(self):
         import webbrowser
