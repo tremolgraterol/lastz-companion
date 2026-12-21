@@ -15,8 +15,9 @@ Config (config.json):
 import json
 import urllib.request, urllib.parse
 
-TYPES_OK = ('Donation', 'Subscription', 'Commission', 'Shop order',
-            'Payment')
+# tipos reales del webhook de Ko-fi (docs oficiales)
+TYPES_OK = ('Tip', 'Subscription', 'Commission', 'Shop Order',
+            'Donation', 'Payment')
 
 
 def _get(url, timeout=12):
@@ -60,6 +61,9 @@ def fetch_events(token, per_page=50):
             'message': payload.get('message'),
             'url': payload.get('url'),
             'is_public': payload.get('is_public'),
+            'tier_name': payload.get('tier_name'),
+            'is_subscription_payment':
+                payload.get('is_subscription_payment'),
             'verification_token': payload.get('verification_token'),
             'ts': r.get('created_at'),
         })
@@ -84,10 +88,12 @@ def poll(ranking_dir, token, verify='', per_page=50):
             con.execute(
                 'INSERT OR IGNORE INTO kofi_events'
                 '(message_id,ts,type,amount,currency,from_name,message,'
-                ' url) VALUES(?,?,?,?,?,?,?,?)',
+                ' url,tier_name,is_public)'
+                ' VALUES(?,?,?,?,?,?,?,?,?,?)',
                 (mid, ev.get('ts'), ev.get('type'), ev.get('amount'),
                  ev.get('currency'), ev.get('from_name'),
-                 ev.get('message'), ev.get('url')))
+                 ev.get('message'), ev.get('url'), ev.get('tier_name'),
+                 1 if ev.get('is_public') else 0))
             if con.execute('SELECT changes()').fetchone()[0]:
                 nuevos.append(ev)
         except Exception:

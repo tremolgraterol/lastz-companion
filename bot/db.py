@@ -31,8 +31,14 @@ CREATE TABLE IF NOT EXISTS imported_files(
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS kofi_events(
   message_id TEXT PRIMARY KEY, ts TEXT, type TEXT, amount TEXT,
-  currency TEXT, from_name TEXT, message TEXT, url TEXT);
+  currency TEXT, from_name TEXT, message TEXT, url TEXT,
+  tier_name TEXT, is_public INTEGER);
 """
+
+# columnas agregadas despues — ALTER si la tabla ya existia sin ellas
+_MIGRATE_COLS = {
+    'kofi_events': [('tier_name', 'TEXT'), ('is_public', 'INTEGER')],
+}
 
 
 def _db_path(ranking_dir):
@@ -45,6 +51,13 @@ def connect(ranking_dir):
     con = sqlite3.connect(_db_path(ranking_dir), timeout=10)
     con.execute('PRAGMA journal_mode=WAL')
     con.executescript(SCHEMA)
+    for tbl, cols in _MIGRATE_COLS.items():
+        have = {r[1] for r in con.execute('PRAGMA table_info(%s)' % tbl)}
+        for col, typ in cols:
+            if col not in have:
+                con.execute('ALTER TABLE %s ADD COLUMN %s %s'
+                            % (tbl, col, typ))
+    con.commit()
     _migrate(con, ranking_dir)
     return con
 
