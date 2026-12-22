@@ -2184,7 +2184,7 @@ def _load_config():
         'llm_model': 'qwen/qwen3.5-9b', 'chat_mode': 'suggest',
         'vs_briefing': True, 'auto_cooldown_sec': 120,
         'chat_rooms': ['alliance', 'r4r5'], 'lang': 'auto',
-        'donate_gold_cap': 500, 'heal_speedup': True,
+        'donate_gold_cap': 0, 'heal_speedup': True,
     }
     try:
         p = os.path.join(BASE_DIR, 'config.json')

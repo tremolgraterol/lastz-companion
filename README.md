@@ -17,8 +17,8 @@ of its publisher; no game assets are used here.</sub>
 [tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
 
 > Automating an online game may violate its Terms of Service.
-> Use at your own risk — this project aims to **keep the community active and
-> connected**, not to gain a competitive edge.
+> Use at your own risk — this project is built to **reduce repetitive daily
+> clicks and help alliance officers manage their community**.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Frida](https://img.shields.io/badge/Frida-instrumentation-E95420)
@@ -217,8 +217,11 @@ new queue     → SendCallHelp        (requests alliance help to speed it)
 The real `hospital.cure` schema was captured by sniffing
 `SFSNetwork.SendMessage` during a manual UI click — `arr` is an
 **armyId → count map**, not an object array (the pitfall that blocked ~15
-blind guesses). No speed-up items are spent: batches ride the natural ~2h
-queue. Details + pitfalls in [`bot/game_api.md`](bot/game_api.md) §6.
+blind guesses). Batches ride the ~2h queue with alliance help; optional
+healing speed-ups (`heal_speedup`), VS-day speed-ups (`vs_day_speedups`:
+Wed science / Fri growth) and diamond tech donations (`donate_gold_cap`,
+**`0` by default** for F2P safety) can all be configured in **Settings**.
+Details + pitfalls in [`bot/game_api.md`](bot/game_api.md) §6.
 
 ## How it works inside
 
@@ -292,7 +295,7 @@ tools/              loose utilities
 2. Verify the flow live and document it in `bot/game_api.md`.
 3. If stable, expose it as a `LUA_*` command + `daily`/`watch` step.
 
-Known gaps: arena (5 wins), bounty, idle rewards, fuel claims.
+Known gaps: arena (5 wins), bounty, idle rewards.
 
 ## Game links
 

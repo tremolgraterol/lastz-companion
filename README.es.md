@@ -14,8 +14,8 @@ proceso del juego: sin clics, sin macros, sin OCR.
 de su publisher; aquí no se usa ningún asset del juego.</sub>
 
 > Automatizar un juego online puede violar sus Términos de Servicio.
-> Úsalo bajo tu responsabilidad — el objetivo de este proyecto es **mantener a
-> la comunidad activa y conectada**, no obtener ventaja competitiva.
+> Úsalo bajo tu responsabilidad — este proyecto busca **reducir los clics
+> diarios repetitivos y ayudar a los oficiales a gestionar su alianza**.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Frida](https://img.shields.io/badge/Frida-instrumentaci%C3%B3n-E95420)
@@ -218,8 +218,12 @@ cola nueva    → SendCallHelp        (pide ayuda de alianza para acelerarla)
 El schema real de `hospital.cure` se capturó con un sniffer de
 `SFSNetwork.SendMessage` durante un click manual en la UI — `arr` es un
 **mapa armyId → cantidad**, no un array de objetos (la trampa que bloqueó
-~15 intentos a ciegas). No gasta items de aceleración: la cola corre sus
-~2h naturales. Detalle y trampas en [`bot/game_api.md`](bot/game_api.md) §6.
+~15 intentos a ciegas). Los lotes corren con ayuda de alianza; tanto los
+aceleradores de curación opcionales (`heal_speedup`), como los de días VS
+(`vs_day_speedups`: mié ciencia / vie crecimiento) y el tope de donación
+con diamantes (`donate_gold_cap`, **`0` por defecto** para cuentas F2P) se
+ajustan en **Configuración / Settings**. Detalle y trampas en
+[`bot/game_api.md`](bot/game_api.md) §6.
 
 ## Cómo funciona por dentro
 
@@ -296,7 +300,7 @@ tools/              utilidades sueltas
 2. Verifica el flujo en vivo y documéntalo en `bot/game_api.md`.
 3. Si es estable, expónlo como comando `LUA_*` + entrada al `daily`/`watch`.
 
-Pendiente conocido: arena (5 victorias), bounty, idle rewards, fuel claims.
+Pendiente conocido: arena (5 victorias), bounty, idle rewards.
 
 ## Enlaces del juego
 

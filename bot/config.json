@@ -9,7 +9,7 @@
     "alliance",
     "r4r5"
   ],
-  "donate_gold_cap": 500,
+  "donate_gold_cap": 0,
   "kofi_token": "",
   "kofi_verify": "",
   "kofi_page": "https://ko-fi.com/tr3w0l",

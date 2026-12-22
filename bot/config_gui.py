@@ -25,7 +25,7 @@ DEFAULTS = {
     'vs_briefing': True,
     'auto_cooldown_sec': 120,
     'chat_rooms': ['alliance', 'r4r5'],
-    'donate_gold_cap': 500,
+    'donate_gold_cap': 0,
     'lang': 'auto',
     'ui_lang': 'auto',
     'heal_speedup': True,
