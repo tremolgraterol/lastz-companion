@@ -166,10 +166,16 @@ def _import_presence(con, ranking_dir):
         for ln in chunk.splitlines():
             p = next(csv.reader([ln]), [])
             if len(p) >= 4 and p[0] != 'ts':
-                rows.append((p[0], p[1], p[2], p[3]))
-        con.executemany(
-            'INSERT INTO presence_events(ts,uid,nombre,evento)'
-            ' VALUES(?,?,?,?)', rows)
+                exists = con.execute(
+                    'SELECT 1 FROM presence_events'
+                    ' WHERE ts=? AND uid=? AND evento=? LIMIT 1',
+                    (p[0], p[1], p[3])).fetchone()
+                if not exists:
+                    rows.append((p[0], p[1], p[2], p[3]))
+        if rows:
+            con.executemany(
+                'INSERT INTO presence_events(ts,uid,nombre,evento)'
+                ' VALUES(?,?,?,?)', rows)
         _set_meta(con, 'pres_csv_off', str(new_off))
         con.commit()
     except Exception:

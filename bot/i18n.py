@@ -89,6 +89,12 @@ EN = {
     '%d online now · %.1fh today across everyone · live data '
     '(presencia_log + vs/)',
     'EN LÍNEA': 'ONLINE',
+    'En línea': 'Online', 'Offline': 'Offline', 'Estado:': 'Status:',
+    'Semana': 'Week', 'Total': 'Total', 'Ses.': 'Sess.',
+    'Última vez': 'Last seen', 'ahora': 'now',
+    'hace %dm': '%dm ago', 'hace %dh': '%dh ago',
+    '%d online · %.1fh hoy · %.1fh sem · %.1fh acum.':
+    '%d online · %.1fh today · %.1fh wk · %.1fh total',
     'Reportes imagen (semanal) ↓': 'Image reports (weekly) ↓',
     'PRESENCIA — mapa día × hora (reporte semanal)':
     'PRESENCE — day × hour map (weekly report)',

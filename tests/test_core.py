@@ -88,6 +88,27 @@ class TestDashboardData(unittest.TestCase):
         pres = dashboard.live_presence(self.dir)
         self.assertEqual(pres['Ana']['estado'], 'on')
 
+        # Reconciliacion de oleadas 'base': si Bob estaba en ola 1 pero NO
+        # en ola 2 (reinicio del watch), se cierra su sesion (no fantasma 'on')
+        td2 = tempfile.mkdtemp()
+        try:
+            db.log_presence(td2, '2026-12-21T20:00:00', 'u1', 'Ana', 'base')
+            db.log_presence(td2, '2026-12-21T20:00:00', 'u2', 'Bob', 'base')
+            # Ola 2: 10 min despues solo sigue Ana -> Bob se desconecto
+            db.log_presence(td2, '2026-12-21T20:10:00', 'u1', 'Ana', 'base')
+            # Semana previa para probar acumulado total > semanal
+            db.log_presence(td2, '2026-12-18T10:00:00', 'u2', 'Bob', 'conecto')
+            db.log_presence(td2, '2026-12-18T12:00:00', 'u2', 'Bob', 'desconecto')
+            p2 = dashboard.live_presence(td2, semana='2026-W52')
+            self.assertEqual(p2['Ana']['estado'], 'on')
+            self.assertEqual(p2['Bob']['estado'], 'off')
+            self.assertEqual(p2['Bob']['min_sem'], 10)
+            self.assertEqual(p2['Bob']['min_total'], 130)
+            self.assertEqual(p2['Bob']['ses_total'], 2)
+        finally:
+            import shutil
+            shutil.rmtree(td2, ignore_errors=True)
+
     def test_live_vs_empty_ok(self):
         import dashboard
         self.assertEqual(dashboard.live_vs(self.dir), {})

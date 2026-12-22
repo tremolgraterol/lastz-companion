@@ -502,19 +502,63 @@ class App(tk.Tk):
         return val
 
     # ================= TAB ACTIVIDAD (vivo) =================
+    ACT_COLS = [
+        ('pos', '#', 32),
+        ('nombre', _('Jugador'), 155),
+        ('estado', _('Estado'), 72),
+        ('min_hoy', _('Hoy'), 64),
+        ('min_sem', _('Semana'), 68),
+        ('min_total', _('Total'), 68),
+        ('sesiones', _('Ses.'), 44),
+        ('last_ts', _('Última vez'), 92),
+        ('vs_sem', _('VS sem'), 84),
+    ]
+    ACT_FILTERS = [
+        ('todos', _('Todos')),
+        ('on', _('En línea')),
+        ('off', _('Offline')),
+    ]
+
     def _tab_actividad(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text=_('  👥 Actividad  '))
         top = ttk.Frame(f)
-        top.pack(fill='x', padx=10, pady=8)
+        top.pack(fill='x', padx=10, pady=(8, 4))
         self.lbl_act = ttk.Label(top, text=_('cargando…'), foreground='#7f848e')
         self.lbl_act.pack(side='left')
         ttk.Button(top, text=_('Actualizar'),
                    command=self._load_activity).pack(side='right')
-        cols = [('pos', '#', 34), ('nombre', _('Jugador'), 170),
-                ('estado', _('Estado'), 60), ('min_hoy', _('Min hoy'), 70),
-                ('min_sem', _('Min sem'), 70), ('vs', _('VS sem'), 90)]
-        self.tv_act = self._tree(f, cols)
+
+        bar = ttk.Frame(f)
+        bar.pack(fill='x', padx=10, pady=(0, 4))
+        ttk.Label(bar, text=_('Buscar:')).pack(side='left')
+        self.ent_act = ttk.Entry(bar, width=18)
+        self.ent_act.pack(side='left', padx=(4, 8))
+        self.ent_act.bind('<KeyRelease>', lambda e: self._render_activity())
+        ttk.Label(bar, text=_('Estado:')).pack(side='left')
+        act_flts = [lbl for _, lbl in self.ACT_FILTERS]
+        self.var_act_flt = tk.StringVar(value=act_flts[0])
+        self.cmb_act_flt = ttk.Combobox(bar, textvariable=self.var_act_flt,
+                                        width=11, state='readonly',
+                                        values=act_flts)
+        self.cmb_act_flt.pack(side='left', padx=(4, 8))
+        self.cmb_act_flt.bind('<<ComboboxSelected>>',
+                              lambda e: self._render_activity())
+        self.var_act_farm = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text=_('Ocultar farms'),
+                        variable=self.var_act_farm,
+                        command=self._render_activity).pack(side='left')
+        self.lbl_act_cnt = ttk.Label(bar, text='', foreground='#7f848e')
+        self.lbl_act_cnt.pack(side='right')
+
+        self._act_rows = []
+        self._act_sort = ('min_total', True)
+        self.tv_act = self._tree(f, self.ACT_COLS)
+        for cid, label, _w in self.ACT_COLS:
+            if cid != 'pos':
+                self.tv_act.heading(
+                    cid, text=label,
+                    command=lambda c=cid: self._sort_activity(c))
         self.tv_act.pack(fill='both', expand=True, padx=6, pady=(0, 4))
         # imagenes del proyecto DEBAJO — solo si existen (admin local)
         if any(os.path.exists(p) for p, _ in (
@@ -538,27 +582,95 @@ class App(tk.Tk):
                       stretch=(cid == 'nombre'))
         return tv
 
+    def _sort_activity(self, col):
+        if self._act_sort[0] == col:
+            self._act_sort = (col, not self._act_sort[1])
+        else:
+            self._act_sort = (col, col not in ('nombre', 'estado'))
+        self._render_activity()
+
+    def _fmt_last_seen(self, dt_val, estado):
+        if estado == 'on':
+            return _('ahora')
+        if not dt_val:
+            return '—'
+        try:
+            sec = max(0, int((dt.datetime.now() - dt_val).total_seconds()))
+            if sec < 3600:
+                return _('hace %dm') % max(1, sec // 60)
+            if sec < 86400:
+                return _('hace %dh') % (sec // 3600)
+            return dt_val.strftime('%d/%m %H:%M')
+        except Exception:
+            return '—'
+
     def _load_activity(self):
         pres = live_presence(RANK)
         vs = live_vs(RANK)
         on = sum(1 for s in pres.values() if s['estado'] == 'on')
         min_hoy = sum(s['min_hoy'] for s in pres.values())
+        min_sem = sum(s['min_sem'] for s in pres.values())
+        min_tot = sum(s.get('min_total', s['min_sem']) for s in pres.values())
         self.lbl_act.config(
-            text=_('%d online ahora · %.1fh hoy entre todos · datos vivos '
-                   '(presencia_log + vs/)') % (on, min_hoy / 60))
+            text=_('%d online · %.1fh hoy · %.1fh sem · %.1fh acum.')
+            % (on, min_hoy / 60, min_sem / 60, min_tot / 60))
         rows = []
         for n, s in pres.items():
-            rows.append(dict(vals=(0, n,
-                                   _('EN LÍNEA') if s['estado'] == 'on' else 'off',
-                                   s['min_hoy'], s['min_sem'],
-                                   format(vs.get(n, 0), ',')),
-                             sort=(s['min_sem'], vs.get(n, 0))))
-        rows.sort(key=lambda r: (-r['sort'][0], -r['sort'][1]))
+            last_dt = s.get('last')
+            rows.append(dict(
+                nombre=n,
+                estado=s['estado'],
+                min_hoy=int(s.get('min_hoy') or 0),
+                min_sem=int(s.get('min_sem') or 0),
+                min_total=int(s.get('min_total', s.get('min_sem') or 0)),
+                sesiones=int(s.get('ses_total', s.get('sesiones') or 0)),
+                last_dt=last_dt,
+                last_ts=last_dt.timestamp() if last_dt else 0.0,
+                vs_sem=int(vs.get(n, 0) or 0),
+                farm=_es_farm(n),
+            ))
+        self._act_rows = rows
+        self._render_activity()
+
+    def _render_activity(self):
+        q = self.ent_act.get().strip().lower() if hasattr(self, 'ent_act') else ''
+        hide_farm = self.var_act_farm.get() if hasattr(self, 'var_act_farm') else False
+        fk = 'todos'
+        if hasattr(self, 'var_act_flt'):
+            cur = self.var_act_flt.get()
+            for k, lbl in self.ACT_FILTERS:
+                if lbl == cur:
+                    fk = k
+                    break
+        rows = [r for r in self._act_rows
+                if (not q or q in r['nombre'].lower())
+                and not (hide_farm and r['farm'])
+                and (fk == 'todos' or r['estado'] == fk)]
+        col, desc = self._act_sort
+        if col == 'nombre':
+            rows.sort(key=lambda r: r['nombre'].lower(), reverse=desc)
+        elif col == 'estado':
+            rows.sort(key=lambda r: (0 if r['estado'] == 'on' else 1,
+                                     -r['min_total']), reverse=desc)
+        else:
+            rows.sort(key=lambda r: (r.get(col, 0), r['min_sem'], r['vs_sem']),
+                      reverse=desc)
         self.tv_act.delete(*self.tv_act.get_children())
         for i, r in enumerate(rows, 1):
-            v = list(r['vals']); v[0] = i
-            tag = 'on' if r['vals'][2] == _('EN LÍNEA') else 'off'
-            self.tv_act.insert('', 'end', values=tuple(v), tags=(tag,))
+            est = _('EN LÍNEA') if r['estado'] == 'on' else 'off'
+            vals = (
+                i, r['nombre'], est,
+                self._fmt_horas(r['min_hoy']),
+                self._fmt_horas(r['min_sem']),
+                self._fmt_horas(r['min_total']),
+                r['sesiones'] or '—',
+                self._fmt_last_seen(r['last_dt'], r['estado']),
+                self._fmt_num(r['vs_sem']),
+            )
+            self.tv_act.insert('', 'end', values=vals, tags=(r['estado'],))
+        if hasattr(self, 'lbl_act_cnt'):
+            self.lbl_act_cnt.config(
+                text='%d / %d' % (len(rows), len(self._act_rows)))
 
     def _load_activity_images(self):
         self.img_act.load([

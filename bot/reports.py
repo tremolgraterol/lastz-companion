@@ -68,25 +68,64 @@ def live_presence(ranking_dir, semana=None):
             except Exception:
                 pass
 
+    # Agrupar snapshots 'base' de cada arranque del watch (oleadas <=15s):
+    # si un jugador tenia sesion abierta antes de una oleada y NO aparece en
+    # esa oleada, se desconecto mientras el watch estaba reiniciando -> cerrar
+    # su sesion para evitar falsos "EN LINEA" y horas fantasma.
+    base_evs = []
+    for uid, evs in por_uid.items():
+        for t, _, ev in evs:
+            if ev == 'base':
+                base_evs.append((t, uid))
+    base_evs.sort()
+    waves = []  # [(t_start, set_uids)]
+    for t, uid in base_evs:
+        if not waves or (t - waves[-1][0]).total_seconds() > 15:
+            waves.append([t, {uid}])
+        else:
+            waves[-1][1].add(uid)
+
     out = {}
     for uid, evs in por_uid.items():
         evs.sort()
         nombre = evs[-1][1] or '?'
-        segs, abierto = [], None
-        for t, _, ev in evs:
+        last_real = evs[-1][0]
+        # Mezclar eventos reales del uid con oleadas donde estuvo ausente
+        stream = [(t, ev) for t, _, ev in evs]
+        first_t = evs[0][0]
+        for wt, wu in waves:
+            if wt > first_t and uid not in wu:
+                stream.append((wt, '__absent__'))
+        stream.sort(key=lambda x: (x[0], 0 if x[1] != '__absent__' else 1))
+
+        segs, abierto, last_seen = [], None, None
+        for t, ev in stream:
             if ev in ('conecto', 'base'):
                 if abierto is None:
                     abierto = t
-            elif ev == 'desconecto' and abierto:
-                segs.append((abierto, t))
+                last_seen = t
+            elif ev == 'desconecto' and abierto is not None:
+                if t > abierto:
+                    segs.append((abierto, t))
                 abierto = None
+            elif ev == '__absent__' and abierto is not None and last_seen is not None:
+                if (t - last_seen).total_seconds() > 15:
+                    # Tope 30m si el watch estuvo apagado horas: no inventar tiempo
+                    t_end = min(t, last_seen + dt.timedelta(minutes=30))
+                    if t_end > abierto:
+                        segs.append((abierto, t_end))
+                    abierto = None
+
         estado = 'off'
-        if abierto:
+        segs_tot = list(segs)
+        if abierto is not None:
             fin_ab = min(ahora, fin_sem)
             if abierto < fin_ab:
                 segs.append((abierto, fin_ab))
+            if abierto < ahora:
+                segs_tot.append((abierto, ahora))
             estado = 'on'
-        mh = ms = 0.0
+        mh = ms = mtot = 0.0
         ses = 0
         for a, b in segs:
             mh += _ov(a, b, ini_dia, ahora)
@@ -94,9 +133,12 @@ def live_presence(ranking_dir, semana=None):
             if ov_s > 0:
                 ms += ov_s
                 ses += 1
+        for a, b in segs_tot:
+            mtot += max(0.0, (b - a).total_seconds() / 60.0)
         out[nombre] = dict(estado=estado, min_hoy=round(mh),
-                           min_sem=round(ms), sesiones=ses,
-                           last=evs[-1][0], uid=uid)
+                           min_sem=round(ms), min_total=round(mtot),
+                           sesiones=ses, ses_total=len(segs_tot),
+                           last=last_real, uid=uid)
     return out
 
 
