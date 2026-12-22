@@ -152,5 +152,60 @@ class TestDashboardData(unittest.TestCase):
         self.assertEqual(rows[0]['contrib_sem'], 22000)
 
 
+class TestChatbotFilters(unittest.TestCase):
+    def test_detect_lang_multilingual(self):
+        import lastz_agent as la
+        self.assertEqual(
+            la._detect_lang("Pour le canyon clash vous aligner 1 ou 2 equipes?"),
+            'frances')
+        self.assertEqual(
+            la._detect_lang("C'est vrai que bella de blood rose apparait la semaine prochaine?"),
+            'frances')
+        self.assertEqual(
+            la._detect_lang("Y a quelqu'un qui veux qu'on echange nos codes d'invitation?"),
+            'frances')
+        self.assertEqual(la._detect_lang("Baby Kim? She will not join"), 'ingles')
+        self.assertEqual(la._detect_lang("ты добрался ?"), 'ruso')
+        self.assertEqual(la._detect_lang("영웅지원 하고 가세요~!!!"), 'coreano')
+        self.assertEqual(la._detect_lang("Vỗ tay chào đón chiến hữu mới"), 'vietnamita')
+        self.assertEqual(la._detect_lang("cuando se gastan los badges?"), 'espanol')
+
+    def test_social_chat_ignored_and_game_questions_allowed(self):
+        import lastz_agent as la
+        called = []
+        orig_llm = la.llm_answer
+        la.llm_answer = lambda text, sender, context=None, timeout=60: (
+            called.append(text) or 'LLM_OK')
+        try:
+            # Charlas sociales -> silencio (ni KB ni LLM)
+            for msg in (
+                "estás ahí?",
+                "You're here already?? Hahaha",
+                "Baby Kim? She will not join 😅",
+                "how do you feel kae",
+                "ты добрался ?",
+            ):
+                self.assertIsNone(la.responder(msg, 'User'), f"no debio responder: {msg}")
+            self.assertEqual(called, [])
+
+            # Preguntas en frances NO disparan el KB fijo en espanol (van al LLM en frances)
+            r_inv = la.responder(
+                "Y a quelqu'un qui veux qu'on echange nos codes d'invitation?",
+                'Aloaloa')
+            self.assertEqual(r_inv, 'LLM_OK')
+            r_fr = la.responder(
+                "Pour le canyon clash vous aligner 1 ou 2 equipes?", 'Aloaloa')
+            self.assertEqual(r_fr, 'LLM_OK')
+            r_bella = la.responder(
+                "C'est vrai que bella de blood rose apparait la semaine prochaine?",
+                'Aloaloa')
+            self.assertEqual(r_bella, 'LLM_OK')
+            # Espanol claro del KB sigue respondiendo rapido
+            r_es = la.responder("como funciona el radar?", 'User')
+            self.assertIn('radar', r_es.lower())
+        finally:
+            la.llm_answer = orig_llm
+
+
 if __name__ == '__main__':
     unittest.main()

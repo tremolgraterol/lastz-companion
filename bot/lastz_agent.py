@@ -1718,7 +1718,8 @@ return table.concat(out, '\n')
                         if (sender == me and not test_cmd) or chat == 'off':
                             continue
                         q = text[4:].strip() if test_cmd else text
-                        ans = responder(q, sender, context=history[room])
+                        ans = responder(q, sender, context=history[room],
+                                        force=test_cmd)
                         if ans:
                             if chat == 'auto':
                                 if not test_cmd and \
@@ -2020,7 +2021,7 @@ KB = [
     (r'(shield|escudo|protecc)',
      'escudos: compra en la tienda de alianza con puntos, guarda diamantes para el de larga duracion los viernes antes de SVS'),
     # gather/recursos
-    (r'(gather|recolect|farm|recurso|resource)',
+    (r'\b(gather|recolect|recurso|recursos|resource|resources|minas?)\b',
      'recursos: manten 4 minas ocupadas y tropas recolectando siempre. Prioriza minas de mayor nivel'),
     # teleport
     (r'(teleport|teletransporte|mover)',
@@ -2038,7 +2039,7 @@ KB = [
     (r'(duel|alliance duel|duelo)',
      'Alliance Duel: sigue el tema del dia (es la guia de lastzguides) — no gastes recursos guardados fuera de tema'),
     # codigos
-    (r'(code|codigo|gift|regalo|redeem)',
+    (r'(gift.?code|redeem|canje|codigo.*regalo|codigos?\s+(activ|nuevo|de\s+regalo))',
      'codigos: en lastzguides.com/codes hay lista activa — se canjean en Gift Center con tu UID'),
     # investigacion
     (r'(research|investig|tech|tecnolog|lab)',
@@ -2280,7 +2281,7 @@ _KB_ALIAS = {
     'troop':'tropas','troops':'tropas','truppen':'tropas','soldier':'tropas',
     'soldado':'tropas','兵':'tropas',
     'speedup':'speedups','acelerador':'speedups','beschleunigung':'speedups',
-    'code':'codigos','codigo':'codigos','gift':'codigos','兑换码':'codigos',
+    'giftcode':'codigos','redeem':'codigos','codigo':'codigos','codigos':'codigos','gift':'codigos','兑换码':'codigos',
     'building':'construccion','build':'construccion','construir':'construccion',
     'edificio':'construccion','bau':'construccion','建筑':'construccion',
     'research':'investigacion','lab':'investigacion','forschung':'investigacion',
@@ -2304,6 +2305,17 @@ _KB_ALIAS = {
     'club':'club','ticket':'tickets','warehouse':'warehouse','nap':'nap',
     'almacen':'warehouse','furylord':'furylord','preparedness':'preparedness',
     'plunder':'plunder','star':'star','escolta':'escolta','escort':'escolta',
+    # frances + nombres de heroes frecuentes
+    'bouclier':'escudo','heros':'heroes','equipe':'formaciones',
+    'equipes':'formaciones','troupes':'tropas','ressources':'recoleccion',
+    'carburant':'fuel','hopital':'hospital','blesses':'hospital',
+    'soin':'hospital','soigner':'hospital','recherche':'investigacion',
+    'batiment':'construccion','construire':'construccion','puissance':'poder',
+    'coffre':'cofres','coffres':'cofres','guerre':'pvp',
+    'bella':'heroes','licia':'heroes','alma':'heroes','liliana':'heroes',
+    'harleyena':'heroes','dodemeki':'heroes','nyx':'heroes','scarlett':'heroes',
+    'amelia':'heroes','laura':'heroes','chinatsu':'heroes','vivian':'heroes',
+    'hq':'hq','t10':'tropas','t9':'tropas','t8':'tropas',
 }
 
 def _kb_tokens(text):
@@ -2321,6 +2333,37 @@ def _kb_tokens(text):
         if len(k) >= 4 and k in t:
             toks.add(v)
     return toks
+
+
+def _kb_has_topic(kb, question):
+    """True solo si la PREGUNTA misma contiene al menos un termino real
+    del juego (alias, patron KB, titulo de seccion o termino del glosario).
+    Evita que el chatbot se meta en charlas sociales ('estas ahi?',
+    'how do you feel', 'Baby Kim?')."""
+    t = (question or '').lower()
+    for pat, _ in KB:
+        if _re.search(pat, t):
+            return True
+    q = _kb_tokens(question)
+    if not q:
+        return False
+    # 1. cualquier alias/valor de dominio conocido
+    domain = set(_KB_ALIAS.keys()) | set(_KB_ALIAS.values())
+    if q & domain:
+        return True
+    # 2. terminos definidos en el glosario ('- Termino: ...') o titulos '## '
+    kb_domain = set()
+    for line in (kb or '').splitlines():
+        if line.startswith('## '):
+            kb_domain |= _kb_tokens(line[3:])
+        elif line.startswith('- ') and ':' in line[:45]:
+            kb_domain |= _kb_tokens(line[2:].split(':', 1)[0])
+    # excluir palabras demasiado genericas de titulos
+    kb_domain -= {'como', 'que', 'mas', 'dia', 'dias', 'semanal', 'semanales',
+                  'diario', 'diaria', 'detalle', 'general', 'orden', 'caza',
+                  'segun', 'terminos', 'preguntas', 'responden', 'directo',
+                  'oculto', 'oficiales', 'enlaces', 'miscelanea'}
+    return bool(q & kb_domain)
 
 def _kb_select(kb, question, context=None, budget=_KB_BUDGET):
     """Devuelve el header + las secciones '## ' que matchean la pregunta
@@ -2415,9 +2458,17 @@ LLM_SYSTEM_POST = (
 
 def _detect_lang(text):
     """Heuristica ligera para el hint de idioma al LLM (la alianza habla
-    es/en/zh/sr/hu). El modelo puede equivocarse con latinos — el hint lo ancla."""
-    if _re.search(r'[一-鿿一-鿿぀-ヿ가-힯]', text):
-        return 'chino/japones/coreano'
+    es/en/fr/de/ru/vi/ko/zh/ja/sr/hu/nl). Ancla el idioma de respuesta."""
+    if _re.search(r'[\uac00-\ud7af]', text):
+        return 'coreano'
+    if _re.search(r'[\u3040-\u30ff]', text):
+        return 'japones'
+    if _re.search(r'[\u4e00-\u9fff]', text):
+        return 'chino'
+    if _re.search(r'[\u0400-\u04ff]', text):
+        return 'ruso'
+    if _re.search(r'[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]', text.lower()):
+        return 'vietnamita'
     t = ' %s ' % text.lower()
     if _re.search(r'[šđčćž]|\b(da li|neko|hvala|nije|sta|sve|mogu|tako)\b', t):
         return 'serbio/croata'
@@ -2427,7 +2478,17 @@ def _detect_lang(text):
             r'\b(ik|het|niet|voor|mijn|jij|hoe|waarom|welke|werkt|kun|krijg|zijn)\b',
             t)) >= 2:
         return 'holandes'
-    if _re.search(r'\b(the|what|how|when|where|who|why|can|can t|anyone|you|are)\b', t):
+    if (_re.search(r"\b(c'est|qu'est|quelqu'un|qu'on|pourquoi|comment|combien|semaine|prochaine|vous|equipes?|merci|bonjour)\b", t)
+            or len(_re.findall(
+                r'\b(pour|le|la|les|des|une|avec|dans|sur|qui|veux|vrai|est|pas|nos)\b',
+                t)) >= 2):
+        return 'frances'
+    if (_re.search(r'[äöüß]', t)
+            or len(_re.findall(
+                r'\b(ich|wie|was|wann|warum|kann|kannst|nicht|auch|der|die|das|und|ist|euch|wir)\b',
+                t)) >= 2):
+        return 'aleman'
+    if _re.search(r"\b(the|what|how|when|where|who|why|can|can't|anyone|you|you're|are|will|does|should|join|this|that)\b", t):
         return 'ingles'
     return 'espanol'
 
@@ -2483,22 +2544,30 @@ _PROBLEM = _re.compile(
     r"(no funciona|no puedo|not work|doesn.?t work|can.?t |cannot|"
     r"ne radi|nije|nem |bug|falla|error|roto|broken|blocad)")
 
-def responder(text, sender, context=None):
+def responder(text, sender, context=None, force=False):
     """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
     t = text.lower().strip()
     # un "?" suelto o mensaje de 1-2 palabras sin contexto -> silencio
     if len(t) < 4 or _re.match(r'^[?\W_]+$', t):
         return None
     # solo responder a preguntas o menciones directas
-    is_q = '?' in text or t.startswith(('como', 'que ', 'quien', 'donde', 'cuando', 'alguien sabe',
-                                        'how', 'what', 'who', 'where', 'when', 'anyone'))
+    is_q = (force or '?' in text or t.startswith((
+        'como', 'que ', 'quien', 'donde', 'cuando', 'alguien sabe',
+        'how', 'what', 'who', 'where', 'when', 'anyone',
+        'comment', 'pourquoi', 'quand', 'combien', "c'est vrai", 'est-ce',
+        'wie', 'was', 'wann', 'warum')))
     if not is_q:
         return None
-    # preguntas de termino ("que es X", "whats X", "was ist X") -> glosario
-    # via LLM primero: el KB da consejos genericos, no definiciones.
+    # gate de dominio: no meterse en charlas sociales ('estas ahi?',
+    # 'how do you feel kae', 'Baby Kim?') cuando la pregunta no menciona
+    # ningun tema real del juego (salvo prueba explicita !bot).
+    if not force and not _kb_has_topic(_load_game_knowledge(), text):
+        return None
+    # preguntas de termino ("que es X", "whats X", "was ist X", "c'est quoi X")
+    # -> glosario via LLM primero: el KB da consejos genericos, no definiciones.
     is_term = bool(_re.search(
-        r'(que es|que son|que significa|significa|whats|what is|what s|'
-        r'what are|was ist|sta je|mi az)', t))
+        r"(que es|que son|que significa|significa|whats|what is|what s|"
+        r"what are|was ist|c'est quoi|qu'est-ce que|sta je|mi az)", t))
     llm_tried = False
     if is_term and CFG.get('llm_enabled', True):
         llm_tried = True
