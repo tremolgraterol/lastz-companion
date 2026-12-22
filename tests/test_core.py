@@ -328,5 +328,38 @@ class TestChatbotFilters(unittest.TestCase):
             la.llm_answer = orig_llm
 
 
+class TestDomainModules(unittest.TestCase):
+    """Verifica que los modulos de negocio son independientes (sin Frida/Tk)
+    y mantienen compatibilidad con lastz_agent y dashboard."""
+
+    def test_domain_modules_standalone(self):
+        import config
+        import lua_scripts
+        import chatbot
+        import alliance_data
+        import reports
+
+        # config + lua_scripts
+        self.assertIn('llm_enabled', config.CFG)
+        self.assertTrue(lua_scripts.LUA_WATCH_CLAIMS)
+        self.assertTrue(lua_scripts.LUA_MEMBERS_DUMP)
+
+        # chatbot funciona directo sin pasar por lastz_agent
+        self.assertEqual(chatbot._detect_lang('cuando se gastan los badges?'), 'espanol')
+        self.assertIn('radar', chatbot.responder('como funciona el radar?', 'U').lower())
+
+        # alliance_data: formateo de gift code en noticias oficiales
+        msg = alliance_data._news_message(
+            {'title': 'Regalo'},
+            {'content': 'Código: ABC123 - 25 de diciembre'})
+        self.assertIn('ABC123', msg)
+        self.assertIn('last-z.com/giftCenter', msg)
+
+        # reports: re-export identico en dashboard
+        import dashboard
+        self.assertIs(dashboard.live_report, reports.live_report)
+        self.assertIs(dashboard.live_presence, reports.live_presence)
+
+
 if __name__ == '__main__':
     unittest.main()

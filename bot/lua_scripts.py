@@ -1,0 +1,960 @@
+"""lua_scripts.py — Payloads Lua puros inyectados en el cliente del juego.
+
+Solo constantes de texto Lua (sin dependencias ni side-effects).
+"""
+
+# ---- snippets Lua ----
+LUA_STATUS = r"""
+local mdm = DataCenter.MailDataManager
+local sci = DataCenter.AllianceScienceDataManager
+local pend = 0
+local n = 0
+for uid,m in pairs(mdm.mailList or {}) do
+  n = n + 1
+  if m.rewardStatus == 0 then pend = pend + 1 end
+end
+return string.format('donaciones_restantes=%s/%s | mails=%d pend_reward=%d | recommend=%s',
+  tostring(sci.useNum), tostring(sci.maxNum), n, pend, tostring(sci.recommendId))
+"""
+
+# Ayuda de alianza: dispara OnHelpAll (handler real del boton "ayudar a todos")
+# y ademas recorre otherHelpInfoList enviando AllianceRenderHelp por helpId
+# (VERIFICADO — vacia la lista). AlHelpAll solo no basta para todos los tipos.
+LUA_HELPALL = r"""
+local m = DataCenter.AllianceHelpDataManager
+local mt = getmetatable(m).__index
+local r1 = 'btnErr'
+local ok1,e1 = pcall(mt.OnHelpAll, m)
+r1 = tostring(ok1)..'/'..tostring(e1)
+local ids = {}
+for k,e in pairs(m.otherHelpInfoList or {}) do
+  ids[#ids+1] = e.helpId
+end
+local ok2,e2 = pcall(function()
+  for _,hid in ipairs(ids) do
+    SFSNetwork.SendMessage(MsgDefines.AllianceRenderHelp, hid)
+  end
+end)
+return 'boton='..r1..' por_id='..#ids..' sent='..tostring(ok2)..' helpNum='..tostring(m.helpNum)
+"""
+
+# Dona una carga por ciclo: primero las gratis (useNum), luego con oro
+# (al.science.donate.gold — capturado por sniffer; args extra de la UI son
+# posiciones de animacion y se omiten). El tope diario en diamantes viene
+# de config.json donate_gold_cap (goldNum=coste por donacion, tipicamente
+# 4 -> 500 dia = 125 donaciones). Contador real: maxGoldNum-useGoldNum.
+LUA_DONATE_ONE = r"""
+local sci = DataCenter.AllianceScienceDataManager
+local gold_cap = GOLD_CAP_PLACEHOLDER
+local t = (sci.alScienceList or {})[sci.recommendId] or {}
+local pct = tonumber(t.needPro) and tonumber(t.needPro) > 0
+  and math.floor(tonumber(t.currentPro or 0) / tonumber(t.needPro) * 100) or 0
+if sci.useNum > 0 then
+  SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)
+  return string.format('donada tech=%s (%d%%) restantes=%s',
+    tostring(sci.recommendId), pct, tostring(sci.useNum))
+end
+-- gratis agotadas: con oro hasta el tope diario
+-- useGoldNum cuenta DONACIONES (999999999->...); diamantes = count*goldNum
+local coste = tonumber(t.goldNum) or 4
+local usadas = tonumber(sci.maxGoldNum) - tonumber(sci.useGoldNum)
+local gastado = usadas * coste
+if gold_cap <= 0 or gastado + coste > gold_cap then
+  return string.format('agotado (oro hoy=%d/%d)', gastado, gold_cap)
+end
+SFSNetwork.SendMessage('al.science.donate.gold', sci.recommendId)
+return string.format('donada-oro tech=%s (%d%%) oro=%d/%d',
+  tostring(sci.recommendId), pct, gastado + coste, gold_cap)
+"""
+
+# Ciclo de claims CONSOLIDADO — un solo exec devuelve 'k=v;k=v'.
+# Misma logica que los bloques sueltos (verificados); Python imprime
+# solo los cambios notables. ~7 round-trips -> 1 por ciclo.
+LUA_WATCH_CLAIMS = r"""
+local out = {}
+local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
+-- 1. ayuda a aliados
+local hm = DataCenter.AllianceHelpDataManager
+local hmt = getmetatable(hm).__index
+pcall(hmt.OnHelpAll, hm)
+-- wire real del boton 'manito' (capturado por sniffer): un solo mensaje
+-- ayuda a TODOS los pendientes con timestamp como watermark
+pcall(SFSNetwork.SendMessage, 'al.help.all', os.time() * 1000)
+local ids = {}
+for k,e in pairs(hm.otherHelpInfoList or {}) do
+  local hid = e.helpId
+  if hid and not (_G.__helped_ids or {})[tostring(hid)] then
+    _G.__helped_ids = _G.__helped_ids or {}
+    _G.__helped_ids[tostring(hid)] = true
+    ids[#ids+1] = hid
+  end
+end
+for _,hid in ipairs(ids) do
+  pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
+end
+emit('help', #ids)
+emit('helpNum', hm.helpNum)
+emit('acc', DataCenter.AllianceShopDataManager.accPoint)
+-- 1b. identidad: alianza + jugador (para el dashboard — dinamico,
+--     funciona en cualquier alianza/servidor)
+local okA, ab = pcall(function() return DataCenter.AllianceBaseDataManager.allianceBaseData end)
+if okA and type(ab) == 'table' then
+  emit('ally', string.format('%s|%s|%s/%s|%s',
+    tostring(ab.allianceName or '?'), tostring(ab.abbr or '?'),
+    tostring(ab.curMember or '?'), tostring(ab.maxMember or '?'),
+    tostring(ab.leaderName or '?')))
+end
+local p = LuaEntry.Player
+if p then
+  -- armyPower = solo tropas; el poder del ranking esta en el member
+  local pw = p.armyPower or 0
+  pcall(function()
+    for uid, m in pairs(
+        DataCenter.AllianceMemberDataManager.allianceMembers or {}) do
+      if m.name == p.name and tonumber(m.power) then
+        pw = tonumber(m.power) break
+      end
+    end
+  end)
+  emit('me', string.format('%s|%s|%s', tostring(p.name or '?'),
+    tostring(p.serverId or '?'), tostring(pw)))
+  -- volcado de campos *power* del Player para identificar el del HQ
+  -- (armyPower=solo tropas; el total ~112M esta en otro campo)
+  pcall(function()
+    local parts = {}
+    for _, src in ipairs({p, p.data, p.playerData, p.baseData}) do
+      if type(src) == 'table' then
+        for k, v in pairs(src) do
+          if type(v) == 'number' and type(k) == 'string'
+              and k:lower():find('power') then
+            parts[#parts + 1] = string.format('%s=%d', k, v)
+          end
+        end
+      end
+    end
+    if #parts > 0 then emit('pwf', table.concat(parts, ',')) end
+  end)
+end
+-- 2. donacion tech (gratis -> oro con tope)
+local sci = DataCenter.AllianceScienceDataManager
+local gold_cap = GOLD_CAP_PLACEHOLDER
+local t = (sci.alScienceList or {})[sci.recommendId] or {}
+local pct = tonumber(t.needPro) and tonumber(t.needPro) > 0
+  and math.floor(tonumber(t.currentPro or 0) / tonumber(t.needPro) * 100) or 0
+if (tonumber(sci.useNum) or 0) > 0 then
+  -- vacia TODOS los usos disponibles (1 send por uso — verificado 10->9)
+  local nd = 0
+  for i = 1, tonumber(sci.useNum) do
+    pcall(SFSNetwork.SendMessage, MsgDefines.AlScienceDonate, sci.recommendId)
+    nd = nd + 1
+  end
+  emit('donate', string.format('donada x%d tech=%s (%d%%) rest=%s',
+    nd, tostring(sci.recommendId), pct, tostring(sci.useNum)))
+else
+  -- sin usos: countdown a la proxima recarga (timePoint=ultima + 18m)
+  local tp = tonumber(sci.timePoint) or 0
+  local bl = tonumber(sci.refreshTimeBlock) or 0
+  emit('dnext', math.floor((tp + bl - os.time() * 1000) / 1000))
+  local coste = tonumber(t.goldNum) or 4
+  local usadas = tonumber(sci.maxGoldNum) - tonumber(sci.useGoldNum)
+  local gastado = usadas * coste
+  if gold_cap > 0 and gastado + coste <= gold_cap then
+    SFSNetwork.SendMessage('al.science.donate.gold', sci.recommendId)
+    emit('donate', string.format('donada-oro tech=%s (%d%%) oro=%d/%d',
+      tostring(sci.recommendId), pct, gastado + coste, gold_cap))
+  end
+end
+emit('tech', sci.recommendId)
+-- 3. radar: reclama terminados + ayudas (type=19)
+-- RADAR_SAVE: en dias de guardado (jue->vie, dom->lun del VS) los FINISHED
+-- no se reclaman — los puntos del claim cuentan en el tema del dia VS.
+local save_radar = RADAR_SAVE_PLACEHOLDER
+local rm = DataCenter.RadarCenterDataManager
+local etm = DataCenter.DetectEventTemplateManager
+local uuids = {}
+local ayudas = 0
+local finished = 0
+for k,e in pairs(rm.events or {}) do
+  if e.state == 1 then
+    finished = finished + 1
+    if not save_radar then uuids[#uuids+1] = e.uuid end
+  elseif tonumber(e.state) == 0 then
+    -- eventos de ayuda a aliado: la UI envia help.start + help.end con
+    -- el uuid del evento (capturado por sniffer). type=19 = ayuda.
+    local t = etm:GetDetectEventTemplate(tonumber(e.eventId) or 0)
+    if t and tonumber(t.type) == 19 then
+      pcall(SFSNetwork.SendMessage, 'detect.event.help.start', e.uuid)
+      pcall(SFSNetwork.SendMessage, 'detect.event.help.end', e.uuid)
+      ayudas = ayudas + 1
+    end
+  end
+end
+if #uuids > 0 then
+  pcall(SFSNetwork.SendMessage, MsgDefines.BatchDetectEventRewardReceive, uuids)
+end
+emit('radar', #uuids)
+emit('radarsaved', save_radar and finished or 0)
+emit('radarhelp', ayudas)
+-- 4. correo: solo si hay no-leidos (gate barato)
+local f = DataCenter.MailFacade
+local gm = f._groupManager
+local gmt = getmetatable(gm).__index
+local un = 0
+for gid = 1, 18 do
+  local ok, g = pcall(gmt.GetGroup, gm, gid)
+  if ok and g then un = un + (tonumber(g.unreadCount) or 0) end
+end
+if un > 0 then
+  local rmm = f._rewardManager
+  local rmt = getmetatable(rmm).__index
+  pcall(rmt.SetAllReward, rmm, true)
+  local done = 0
+  for gid = 1, 18 do
+    if pcall(rmt.ReadAndRewardGroup, rmm, gid) then done = done + 1 end
+  end
+  emit('mail', 'unread='..un..' grupos='..done)
+end
+-- 5. regalos alianza — la lista es LAZY: hay que pedirla (alliance.reward.list)
+--    o el claim-all itera una lista vacia y no cobra nada. giftNum es
+--    contador parcial hasta que se hace fetch.
+local gm2 = DataCenter.AllianceGiftDataManager
+pcall(SFSNetwork.SendMessage, MsgDefines.AllianceGiftList)
+local gn = 0
+for _, g in pairs(gm2.giftInfoList or {}) do
+  if tonumber(g.receiveState) == 0 then gn = gn + 1 end
+end
+if gn > 0 then
+  pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
+end
+emit('gift', gn)
+-- 5b. skills de efecto de heroe (combustible/energia/recursos) — la burbuja
+--     del edificio envia use.hero.effect.skill; m:Use() arma los args solo.
+--     num>0 = cantidad reclamable; num=0 = buff ya activo (server lo ignora)
+local hes = DataCenter.HeroEffectSkillManager
+local fx = 0
+for id, d in pairs(hes.dataDict or {}) do
+  if hes:CanUse(id) and (tonumber(d.num) or 0) > 0 then
+    pcall(function() hes:Use(id) end)
+    fx = fx + 1
+  end
+end
+emit('fxskill', fx)
+-- 5c. tareas diarias — el boton "Reclamar todo" REAL manda
+--     DailyQuestGetAllReward (receive.daily.task.and.stage.reward),
+--     capturado con sniffer. Gate: DailyTaskManager.dailyQuestTasks
+--     state==1 = reclamable. (ReceiveOneTask del TaskManager NO sirve:
+--     solo muta la lista cliente, el server nunca recibe el claim)
+local dt = DataCenter.DailyTaskManager
+local tpend = 0
+for k,t in pairs(dt.dailyQuestTasks or {}) do
+  if tonumber(t.state or t.questState or -1) == 1 then tpend = tpend + 1 end
+end
+if tpend > 0 then
+  pcall(SFSNetwork.SendMessage, MsgDefines.DailyQuestGetAllReward)
+end
+emit('tasks', tpend)
+-- 5d. recursos de la base — IsHaveResource es el gate real del juego
+-- (burbujas sobre edificios); UseNewResBatchCollect VERIFICADO. Cadencia
+-- horaria: las burbujas se llenan por produccion, no tiene sentido antes.
+local bmr = DataCenter.BuildManager
+local okH, hasRes = pcall(function() return bmr:IsHaveResource() end)
+if okH and hasRes and RES_GATE_PLACEHOLDER then
+  pcall(function() bmr:UseNewResBatchCollect() end)
+  emit('res', 1)
+end
+-- 5e. recompensas de RECOLECCION (marchas gather terminadas) — capturado
+-- con sniffer: gather.collect.reward <array-lua de uuids>. La lista vive
+-- en CollectRewardDataManager.collectRewardList (uuid->obj).
+local gu = {}
+for u,_ in pairs(DataCenter.CollectRewardDataManager.collectRewardList or {}) do
+  gu[#gu+1] = u
+end
+if #gu > 0 then
+  pcall(SFSNetwork.SendMessage, 'gather.collect.reward', gu)
+end
+emit('gather', #gu)
+-- 6. ataques entrantes — RadarAlarmDataManager.IsMarchInMyAlarm es la
+--    MISMA logica con la que el juego pinta las alertas rojas del radar.
+--    Dedup en _G.__alarm_sent (uuid->true): detalle solo la 1a vez.
+if ALERTS_PLACEHOLDER then
+  local ram = DataCenter.RadarAlarmDataManager
+  local wm = DataCenter.WorldMarchDataManager
+  _G.__alarm_sent = _G.__alarm_sent or {}
+  local inc, newd = 0, {}
+  for _, m in pairs(wm.allMarches or {}) do
+    local okA, isMine = pcall(function() return ram:IsMarchInMyAlarm(m) end)
+    if okA and isMine then
+      inc = inc + 1
+      local uk = tostring(m.uuid)
+      if not _G.__alarm_sent[uk] then
+        _G.__alarm_sent[uk] = true
+        local eta = math.floor(((tonumber(m.endTime) or 0) - os.time()*1000) / 1000)
+        newd[#newd+1] = string.format('%s|%s|%d',
+          tostring(m.ownerName or '?'), tostring(m.allianceAbbr or '?'), eta)
+      end
+    end
+  end
+  emit('incoming', inc)
+  if #newd > 0 then emit('inc', table.concat(newd, ',')) end
+end
+-- 7. marcha automatica a eventos de radar type=21/22 (ver game_api §5.1):
+--    state=0 + type marchable + formacion libre + no enviada ya. Dedup
+--    por uuid de EVENTO (_G.__march_sent) — el evento persiste state=0
+--    hasta que la marcha llega, sin dedup reenviariamos cada ciclo.
+if MARCH_PLACEHOLDER and _G.__march_send then
+  local afd = DataCenter.ArmyFormationDataManager
+  local wmym = DataCenter.WorldMyMarchDataManager
+  _G.__march_sent = _G.__march_sent or {}
+  local marchok, marchwait = 0, 0
+  for k,e in pairs(rm.events or {}) do
+    if tonumber(e.state) == 0 and not _G.__march_sent[tostring(e.uuid)] then
+      local t = etm:GetDetectEventTemplate(tonumber(e.eventId) or 0)
+      local ty = t and tonumber(t.type) or -1
+      local tgt = ty == 21 and 2 or (ty == 22 and 47 or nil)
+      if tgt then
+        -- ya hay marcha mia hacia ese punto? (relog dedup)
+        local ya = false
+        for _, mm in pairs(wmym.allMarches or {}) do
+          if tostring(mm.targetPos) == tostring(e.pointId) then ya = true break end
+        end
+        if not ya then
+          local fid
+          for i = 1, 3 do
+            local fi = afd:GetOneArmyInfoByIndex(i)
+            if fi and tonumber(fi.state) == 0 then fid = fi.uuid break end
+          end
+          if fid then
+            _G.__march_sent[tostring(e.uuid)] = true
+            _G.__march_send(fid, e.pointId, tgt,
+              ty == 22 and e.relatedUuid or 0)
+            marchok = marchok + 1
+          else
+            marchwait = marchwait + 1
+          end
+        end
+      end
+    end
+  end
+  emit('marchok', marchok)
+  emit('marchwait', marchwait)
+end
+-- 8. puntos VS del dia (Alliance Duel): mi score + totales de equipo.
+--    Sirve para cerrar el loop: el bot sabe si sus acciones sumaron.
+--    Solo emitir si la lista esta poblada (nm>0): tras relogin/reinicio
+--    myAllianceDailyRank llega vacia y emitir 0 pisaba el marcador real.
+local acd = DataCenter.AllianceCompeteDataManager
+if acd then
+  local myUid = tostring(LuaEntry.Player.uid)
+  local me, mine, foe, nm = 0, 0, 0, 0
+  for _, p in pairs(acd.myAllianceDailyRank or {}) do
+    nm = nm + 1
+    local s = tonumber(p.score) or 0
+    mine = mine + s
+    if tostring(p.uid) == myUid then me = s end
+  end
+  for _, p in pairs(acd.enemyAllianceDailyRank or {}) do
+    foe = foe + (tonumber(p.score) or 0)
+  end
+  if nm > 0 then
+    emit('vsme', me)
+    emit('vsteam', mine)
+    emit('vsfoe', foe)
+  end
+end
+-- NOTA: el cierre de popups NO va aqui — los sends son async y el
+-- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
+-- llega despues de este exec. El watch corre LUA_DISMISS_REWARD al
+-- final de cada tick, cuando las ventanas ya existen.
+return table.concat(out, ';')
+"""
+
+# Speedups de cola — formato capturado por sniffer al pulsar "acelerar":
+#   queue.ccd.m.new {isGold=0, qUUID=<uuid>, itemIDs='<id>;<n>'}
+# El server RECHAZA en silencio items de type2 incorrecto (probado:
+# type2=3 sobre cola de hospital = sin efecto, item intacto). El type2
+# del template marca la categoria: curas=4 (familia 200240-246).
+# Greedy grande->chico cubriendo el tiempo restante; <90s no se gasta.
+LUA_SU_FN = r"""
+_G.__su_apply = function(q, t2)
+  local tm = DataCenter.ItemTemplateManager
+  local inv = {}
+  for k,v in pairs(DataCenter.ItemData.ItemInfos or {}) do
+    if type(v)=='table' and v.itemId then
+      local t = tm:GetItemTemplate(tonumber(v.itemId) or 0)
+      if t and tonumber(t.type2) == t2 then
+        local n = tonumber(v.count) or 0
+        local val,u = tostring(t.para1 or ''):match('(%d+);(%a)')
+        local sec = (tonumber(val) or 0) * ({s=1,m=60,h=3600,d=86400})[u or 's']
+        if n > 0 and sec > 0 then
+          inv[#inv+1] = {id=tonumber(v.itemId), n=n, sec=sec}
+        end
+      end
+    end
+  end
+  table.sort(inv, function(a,b) return a.sec > b.sec end)
+  local rem = (tonumber(q.endTime) or 0) - math.floor(os.time()*1000)
+  local used = 0
+  for _,it in ipairs(inv) do
+    if rem <= 90000 then break end
+    local n = math.min(it.n, math.floor(rem/1000/it.sec))
+    if n > 0 then
+      pcall(SFSNetwork.SendMessage, 'queue.ccd.m.new',
+            {isGold=0, qUUID=q.uuid, itemIDs=tostring(it.id)..';'..n})
+      rem = rem - n*it.sec*1000
+      used = used + n
+    end
+  end
+  -- si queda un resto chico que el item menor cubre, cerrar la cola
+  if rem > 0 and rem <= 90000 then
+    local sm = inv[#inv]
+    if sm and rem <= sm.sec*1000 and sm.n > 0 then
+      pcall(SFSNetwork.SendMessage, 'queue.ccd.m.new',
+            {isGold=0, qUUID=q.uuid, itemIDs=tostring(sm.id)..';1'})
+      used = used + 1
+    end
+  end
+  return used
+end
+-- dedup por uuid->endTime: el server rebaja endTime tras CADA item, asi
+-- que re-aplicamos cuando el estado avanza (hasta rem<=90s o sin items).
+-- Marcar solo uuid bloqueaba la cola para siempre tras la 1ra pasada.
+_G.__su_sent = _G.__su_sent or {}
+_G.__su_fresh = function(q)
+  return _G.__su_sent[tostring(q.uuid)] ~= tonumber(q.endTime)
+end
+_G.__su_mark = function(q)
+  _G.__su_sent[tostring(q.uuid)] = tonumber(q.endTime)
+end
+"""
+
+# Barrido de colas — RED DE SEGURIDAD cada 4 ticks (~60s); el camino normal
+# lo cubren los hooks de push (LUA_HOOK_QUEUES, reaccion ~0s). Esto cubre:
+# colas ya terminadas ANTES del login (no emiten push), y ayudas cuyo
+# SendCallHelp el server rechazo (uuid ya marcado en __help_sent).
+LUA_WATCH_QUEUES = LUA_SU_FN + r"""
+_G.__su_plan = SU_PLAN_PLACEHOLDER   -- global: los hooks lo leen fresco
+local out = {}
+local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
+local qd = DataCenter.QueueDataManager
+local hlp = DataCenter.AllianceHelpDataManager
+local hlpt = getmetatable(hlp).__index
+local okQ, allQ = pcall(function() return qd:GetAllQueue() end)
+local cobradas, pedidas, hosp_fin, spdup = 0, 0, false, 0
+if okQ and allQ then
+  for _,q in pairs(allQ) do
+    local real = q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0
+    if real then
+      local ended = q.IsEnd and q:IsEnd()
+      if ended then
+        pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
+        cobradas = cobradas + 1
+        if tonumber(q.type) == 3 then hosp_fin = true end
+      elseif tonumber(q.state) == 2 then
+        if tonumber(q.isHelped) == 0 then
+          pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+          pedidas = pedidas + 1
+        end
+        -- speedups por tipo de cola segun el dia VS (SU_PLAN) — el server
+        -- ignora en silencio type2 que no aplica, asi que el plan trae
+        -- familias candidatas y solo la correcta consume items.
+        local t2s = _G.__su_plan[tonumber(q.type)] or _G.__su_plan['*']
+        if t2s and _G.__su_fresh(q) then
+          _G.__su_mark(q)
+          for _,t2 in ipairs(t2s) do
+            spdup = spdup + _G.__su_apply(q, t2)
+          end
+        end
+      end
+    end
+  end
+end
+emit('fin', cobradas)
+emit('help', pedidas)
+emit('spdup', spdup)
+-- hospital: encola lote si hay heridos y ningun army curando.
+-- Si acabamos de cobrar la cola (hosp_fin) 'heal' aun trae los valores
+-- del lote cobrado — el server los resetea async; se cura igual.
+local hosp = DataCenter.HospitalManager
+if hosp:IsHaveInjuredSolider() then
+  local arr, total = {}, 0
+  local batch = {[107207]=100, [107107]=32, [107007]=42}
+  for id,h in pairs(hosp.allHospital or {}) do
+    local d = tonumber(h.dead) or 0
+    if d > 0 and (hosp_fin or (tonumber(h.heal) or 0) == 0) then
+      local n = math.min(d, batch[tonumber(id)] or 50)
+      arr[tonumber(id)] = n
+      total = total + n
+    end
+  end
+  if total > 0 then
+    pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
+    emit('cure', total)
+  end
+end
+return table.concat(out, ';')
+"""
+
+# Snapshot VS por jugador: ranking diario de AMBAS alianzas compactado
+# 'M|n=s;n=s||F|n=s;n=s'. Lo llama el watch con throttle (no en cada tick)
+LUA_VS_DUMP = r"""
+local acd = DataCenter.AllianceCompeteDataManager
+if not acd then return '' end
+local function pack(lst)
+  local a = {}
+  for _, p in pairs(lst or {}) do
+    local nm = tostring(p.name or '?'):gsub('[;=|]', ' ')
+    a[#a+1] = nm..'='..tostring(tonumber(p.score) or 0)
+  end
+  return table.concat(a, ';')
+end
+return 'M|'..pack(acd.myAllianceDailyRank)..'||F|'..pack(acd.enemyAllianceDailyRank)
+"""
+
+# Hooks EVENT-DRIVEN sobre los push de colas (reaccion ~0s, cero polling):
+#   push.queue.update -> QueueFinishHandle: cobra + encola lote hospital
+#   push.queue.add    -> UpdateQueueData: pide ayuda en colas nuevas
+# Dedup por uuid en _G: la cola sigue IsEnd/unhelped hasta que el server
+# procesa — sin dedup reenviariamos el mismo mensaje en cada push.
+# Idempotente: siempre refresca __queue_onchange (los wrappers la buscan
+# en _G en cada llamada); envuelve los metodos solo la primera vez.
+LUA_HOOK_QUEUES = LUA_SU_FN + r"""
+_G.__su_plan = _G.__su_plan or SU_PLAN_PLACEHOLDER  -- watch lo refresca
+-- sniffer persistente: sobrevive reinstalaciones de hooks; solo se
+-- instala si falta (el juego nuevo borra _G). Log corto + dump profundo
+-- con patron configurable en _G.__sniff_pat.
+if not _G.__sniff_log then
+  _G.__sniff_log = {}
+  _G.__sniff_pat = _G.__sniff_pat or 'march|formation'
+  _G.__march_dump4 = ''
+  local orig = SFSNetwork.SendMessage
+  _G.__sniff_orig = orig
+  -- dump con cap de 120 nodos por arg + depth 5: sin cap, un patron
+  -- amplio congela el juego recorriendo tablas gigantes
+  local function deep(x,d,b)
+    if d<=0 or type(x)~='table' then return tostring(x):sub(1,22) end
+    if x.ToLuaTable then
+      local ok,t = pcall(function() return x:ToLuaTable() end)
+      if ok then x = t end
+    end
+    local s=''
+    for k,v in pairs(x) do
+      if b.n>120 then return s..' ...CUT' end
+      b.n=b.n+1
+      s=s..' '..tostring(k)..'='
+      if type(v)=='table' then s=s..'{'..deep(v,d-1,b)..'}'
+      else s=s..tostring(v):sub(1,22) end
+    end
+    return s
+  end
+  SFSNetwork.SendMessage = function(md, ...)
+    local a = {...}
+    pcall(function()
+      local line='1:'..tostring(md)
+      for i,v in ipairs(a) do
+        line=line..' '..(i+1)..':'..tostring(v):sub(1,120)
+      end
+      local L=_G.__sniff_log
+      L[#L+1]=line
+      if #L>60 then table.remove(L,1) end
+      if tostring(md):match(_G.__sniff_pat or '') then
+        local b={n=0}
+        local o=tostring(md)..' |'
+        for i,v in ipairs(a) do
+          b.n=0
+          o=o..i..':{'..deep(v,5,b)..'} '
+        end
+        _G.__march_dump4 = (_G.__march_dump4 or '')..'\n'..o
+      end
+    end)
+    return orig(md, ...)
+  end
+end
+-- __march_send: marcha a un punto del mundo con el formato REAL capturado
+-- por deep-dump del sniffer (dic-2026). Wire EXACTO del juego:
+--   world.march.formation.new <fid> <target> <targetUid>
+--     '<src>;<dst>' 0 <nil> true <formationParam:SFSObject> 789 -1 false -1 false 0
+-- formationParam REAL: {uuid=fuuid, power=N, heroInfos=[{heroUuid,index}] de
+-- ESTA formacion, formations={armyId=count} = SOLDADOS (no holders!).
+-- arg6 va NIL — el sniffer lo muestra ausente (salta de arg5 a arg7).
+_G.__march_send = function(fid, dstPoint, target, targetUid)
+  local ok0, err0 = pcall(function()
+    local afd = DataCenter.ArmyFormationDataManager
+    local fi = nil
+    for i = 1, 3 do
+      local x = afd:GetOneArmyInfoByIndex(i)
+      if x and tostring(x.uuid) == tostring(fid) then fi = x break end
+    end
+    if not fi then print('[MARCH] formacion no hallada') return end
+    local nh = 0
+    for _ in pairs(fi.heroes or {}) do nh = nh + 1 end
+    local harr = SFSArray.New()
+    for hu, idx in pairs(fi.heroes or {}) do
+      local ho = SFSObject.New()
+      ho:PutLong('heroUuid', hu)
+      ho:PutInt('index', tonumber(idx) or 0)
+      harr:AddSFSObject(ho)
+    end
+    local fp = SFSObject.New()
+    fp:PutLong('uuid', fid)
+    fp:PutLong('power', tonumber(FormationUtil.GetFormationPowerByUuid(fid)) or 0)
+    fp:PutSFSArray('heroInfos', harr)
+    -- formations = ARRAY de objetos {armyId,count} (soldados) — NO mapa:
+    -- dump real: formations={1={armyId=107107|count=2354}}
+    local sold = SFSArray.New()
+    for aid, cnt in pairs(fi.soldiers or {}) do
+      local so = SFSObject.New()
+      so:PutInt('armyId', tonumber(aid) or 0)
+      so:PutInt('count', tonumber(cnt) or 0)
+      sold:AddSFSObject(so)
+    end
+    fp:PutSFSArray('formations', sold)
+    pcall(SFSNetwork.SendMessage, 'world.march.formation.new',
+      fid, target, targetUid,
+      tostring(LuaEntry.Player.world_main_pos)..';'..tostring(dstPoint),
+      0, nh, true, fp, 789, -1, false, -1, false, 0)
+    print('[MARCH] enviada fid='..tostring(fid)..' -> '..tostring(dstPoint))
+  end)
+  if not ok0 then print('[MARCH] error: '..tostring(err0)) end
+end
+local qdt = getmetatable(DataCenter.QueueDataManager).__index
+_G.__fin_sent = _G.__fin_sent or {}
+_G.__help_sent = _G.__help_sent or {}
+_G.__queue_onchange = function()
+  if _G.__qhook_busy then return end          -- reentrancia: SendCallHelp
+  _G.__qhook_busy = true                       -- puede disparar otro push
+  local ok, err = pcall(function()
+    local qd = DataCenter.QueueDataManager     -- fresco: el manager puede
+    local hlp = DataCenter.AllianceHelpDataManager  -- recrearse en relogin
+    local hlpt = getmetatable(hlp).__index
+    local allQ = qd:GetAllQueue()
+    local hosp_fin = false
+    for _,q in pairs(allQ or {}) do
+      local real = q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0
+      if real then
+        local uk = tostring(q.uuid)
+        if q.IsEnd and q:IsEnd() then
+          if not _G.__fin_sent[uk] then
+            _G.__fin_sent[uk] = true
+            pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
+            if tonumber(q.type) == 3 then hosp_fin = true end
+            print('[EVQ] cola '..tostring(q.type)..' fin -> queue.finish')
+          end
+        elseif tonumber(q.state) == 2 then
+          -- reintento cada 60s mientras isHelped==0: el primer send puede
+          -- caer antes de que el server marque la cola como ayudable, y
+          -- el dedup booleano la dejaba huérfana para siempre
+          local lasth = _G.__help_sent[uk]
+          if type(lasth) ~= 'number' then lasth = 0 end  -- v1 era booleano
+          if tonumber(q.isHelped) == 0
+             and os.time() - lasth >= 60 then
+            _G.__help_sent[uk] = os.time()
+            pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+            print('[EVQ] ayuda pedida cola '..tostring(q.type))
+          end
+          local t2s = (_G.__su_plan or {})[tonumber(q.type)]
+                    or (_G.__su_plan or {})['*']
+          if t2s and _G.__su_fresh(q) then
+            _G.__su_mark(q)
+            local nsu = 0
+            for _,t2 in ipairs(t2s) do nsu = nsu + _G.__su_apply(q, t2) end
+            if nsu > 0 then
+              print('[EVQ] speedups cola '..tostring(q.type)..': '..nsu..' items')
+            end
+          end
+        end
+      end
+    end
+    if hosp_fin or os.time() >= (_G.__hosp_next or 0) then
+      _G.__hosp_next = os.time() + 30   -- throttle: cualquier push revisa
+      local hosp = DataCenter.HospitalManager  -- heridos, no solo fin hospital
+      if hosp:IsHaveInjuredSolider() then
+        local arr, total = {}, 0
+        local batch = {[107207]=100, [107107]=32, [107007]=42}
+        for id,h in pairs(hosp.allHospital or {}) do
+          local d = tonumber(h.dead) or 0
+          if d > 0 then
+            local n = math.min(d, batch[tonumber(id)] or 50)
+            arr[tonumber(id)] = n
+            total = total + n
+          end
+        end
+        if total > 0 then
+          pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
+          print('[EVQ] hospital: curando='..total)
+        end
+      end
+    end
+  end)
+  _G.__qhook_busy = false
+  if not ok then print('[EVQ] err '..tostring(err)) end
+end
+-- ayuda instantanea por evento: los push de ayuda llaman UpdateHelpInfoList
+-- que puebla otherHelpInfoList; el wrapper responde con RenderHelp en <1s.
+-- El cap de puntos (1000/dia) solo frena MIS puntos — la ayuda al aliado
+-- sigue acelerando su cola. Dedup propio: el manager marca handled pero
+-- no siempre quita la entrada de la lista en el mismo push.
+if not _G.__hhook_v2 then
+  _G.__helped_ids = _G.__helped_ids or {}
+  local hhm = getmetatable(DataCenter.AllianceHelpDataManager).__index
+  if type(hhm.UpdateHelpInfoList) == 'function' then
+    _G.__hhook_v2 = true
+    local oh = hhm.UpdateHelpInfoList
+    hhm.UpdateHelpInfoList = function(self, ...)
+      local r = oh(self, ...)
+      pcall(function()
+        local hm = DataCenter.AllianceHelpDataManager
+        local ht = getmetatable(hm).__index
+        local n = 0
+        for k,e in pairs(hm.otherHelpInfoList or {}) do
+          local hid = e.helpId
+          if hid and not _G.__helped_ids[tostring(hid)] then
+            _G.__helped_ids[tostring(hid)] = true
+            pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
+            n = n + 1
+          end
+        end
+        if n > 0 then
+          pcall(ht.OnHelpAll, hm)
+          pcall(SFSNetwork.SendMessage, 'al.help.all', os.time() * 1000)
+          print('[EVH] ayudas instantaneas='..n)
+        end
+      end)
+      return r
+    end
+  end
+end
+-- boss hunt: DESACTIVADO (el usuario lo quito — el find devolvia bosses
+-- muertos y las marchas eran no-op). __bosshook ya no se instala.
+if _G.__qhook_v1 then return 'logica actualizada' end
+_G.__qhook_v1 = true
+if type(qdt.QueueFinishHandle) == 'function' then
+  local ofin = qdt.QueueFinishHandle
+  qdt.QueueFinishHandle = function(self, ...)
+    local r = ofin(self, ...)
+    pcall(_G.__queue_onchange)
+    return r
+  end
+end
+if type(qdt.UpdateQueueData) == 'function' then
+  local oupd = qdt.UpdateQueueData
+  qdt.UpdateQueueData = function(self, ...)
+    local r = oupd(self, ...)
+    pcall(_G.__queue_onchange)
+    return r
+  end
+end
+return 'hooks colas ON'
+"""
+
+LUA_MAIL_FETCH = "SFSNetwork.SendMessage(MsgDefines.MailGetMutiV4, 0, 50, '0') return 'lista pedida'"
+
+# Reclama todo el correo: el mailList plano es legacy (vacio). El sistema V4
+# agrupa por MailInternalGroup (1-18). El boton "reclamar todo" real hace
+# SetAllReward(true) + ReadAndRewardGroup(gid) por grupo — QueryRewardable
+# interno arma los uids y SendRewardBatch los reclama.
+# Correo: gate barato = unreadCount por grupo (18 lecturas de campo).
+# Solo si hay no-leidos corre el scan pesado de rewardStatus (~700 mails)
+# y las llamadas ReadAndRewardGroup — antes corrian cada 45s = lag spike.
+LUA_MAIL_CLAIM = r"""
+local f = DataCenter.MailFacade
+local gm = f._groupManager
+local gmt = getmetatable(gm).__index
+local un = 0
+for gid = 1, 18 do
+  local ok, g = pcall(gmt.GetGroup, gm, gid)
+  if ok and g then un = un + (tonumber(g.unreadCount) or 0) end
+end
+if un <= 0 then return 'pend=0' end
+local rm = f._rewardManager
+local rmt = getmetatable(rm).__index
+local pend = 0
+for gid = 1, 18 do
+  local ok, g = pcall(gmt.GetGroup, gm, gid)
+  if ok and g then
+    for uid, mm in pairs(g.mails or g.mailDict or {}) do
+      if type(mm) == 'table' and mm.rewardStatus == 0 then pend = pend + 1 end
+    end
+  end
+end
+pcall(rmt.SetAllReward, rm, true)
+local done = 0
+for gid = 1, 18 do
+  if pcall(rmt.ReadAndRewardGroup, rm, gid) then done = done + 1 end
+end
+return 'unread='..un..' pend='..pend..' grupos='..done
+"""
+
+# Regalos de alianza: la lista es LAZY — fetch primero, luego claim-all.
+LUA_GIFT_CHECK = r"""
+local m = DataCenter.AllianceGiftDataManager
+SFSNetwork.SendMessage(MsgDefines.AllianceGiftList)
+local n = 0
+for _, g in pairs(m.giftInfoList or {}) do
+  if tonumber(g.receiveState) == 0 then n = n + 1 end
+end
+if n <= 0 then return 'sin regalos' end
+local ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
+return 'regalos='..n..' sent='..tostring(ok)
+"""
+
+# Cierra ventanas de recompensa/resultado que quedan abiertas tras los claims.
+# Generico por patron sobre UIManager.windows (solo ventanas ABIERTAS):
+# la lista fija no alcanzaba — el modal real es UICommonRewardPopUp.
+# keep = UI base del juego que jamas se debe cerrar.
+LUA_DISMISS_REWARD = r"""
+local um = UIManager.Instance
+local mt = getmetatable(um).__index
+local keep = {UIAlarm=1, UINoticeTips=1, UIMultiLanguageFloatingBall=1,
+              TouchScreenEffect=1, MainUI_SU=1, UIWorldBlackTile=1,
+              UIMainMiniMap=1, UIWorldPoint=1, UICommonMessageBar=1,
+              UIChatNew=1}
+local closed = {}
+for name,w in pairs(um.windows) do
+  local s = tostring(name)
+  if not keep[s] and (s:match('Reward') or s:match('PopUp')
+     or s:match('Result') or s:match('Award') or s:match('Gain')
+     or s:match('Success') or s:match('Get')) then
+    pcall(mt.DestroyWindow, um, s)
+    closed[#closed+1] = s
+  end
+end
+return 'cerradas='..tostring(#closed)..(#closed > 0
+  and ':'..table.concat(closed, ',') or '')
+"""
+
+# Hospital: formato real capturado por sniffer al pulsar "curar" en la UI:
+#   hospital.cure {arr={armyId=healNum,...}, gold=0}  (arr = mapa armyId->cantidad)
+#   al.call.help qUUID,1,3,'1;0'  (pide ayuda de alianza a la cola nueva)
+#   queue.ccd.m.new {isGold=0,qUUID,itemIDs='200241;6'}  (acelera con items)
+#   queue.finish {uuid=qUUID}  (cobra la cola terminada)
+# Lotes por defecto replican la seleccion del usuario (~2h de cola).
+HEAL_BATCH = {'107207': 100, '107107': 32, '107007': 42}
+LUA_HEAL = LUA_SU_FN + r"""
+local hm = DataCenter.HospitalManager
+local batch = {['107207']=100, ['107107']=32, ['107007']=42}
+-- cobrar cola terminada primero (si quedo IsEnd sin cobrar)
+-- OJO: la cola tiene uuid Y funcUuid — el mensaje capturado usa 'uuid'
+local qd = DataCenter.QueueDataManager
+local q = qd:GetQueueByType(NewQueueType.Hospital)
+-- ayuda pendiente en cola corriendo: revisar ANTES del early-return —
+-- con todos los heridos en tratamiento (dead=0) IsHaveInjuredSolider da
+-- falso y la ayuda de la cola quedaba huérfana sin pedir
+local hlp0 = DataCenter.AllianceHelpDataManager
+local hlp0t = getmetatable(hlp0).__index
+local solo_help = ''
+if q and q.uuid and tonumber(q.isHelped) == 0 and tonumber(q.state) == 2
+   and not (q.IsEnd and q:IsEnd()) then
+  pcall(hlp0t.SendCallHelp, hlp0, q.uuid, 1, q.itemId)
+  solo_help = ' help_pedida'
+end
+if not hm:IsHaveInjuredSolider() then return 'sin heridos'..solo_help end
+local cobrada = 0
+if q and q.uuid and q.IsEnd and q:IsEnd() then
+  pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
+  cobrada = 1
+end
+local arr = {}
+local total, espera = 0, 0
+for id,h in pairs(hm.allHospital or {}) do
+  local d = tonumber(h.dead) or 0
+  local cur = tonumber(h.heal) or 0
+  espera = espera + d
+  if d > 0 and cur == 0 then
+    local n = math.min(d, batch[tostring(id)] or 50)
+    arr[tonumber(id)] = n
+    total = total + n
+  end
+end
+local hlp = DataCenter.AllianceHelpDataManager
+local hlpt = getmetatable(hlp).__index
+if total == 0 then
+  -- sin lote nuevo: aun asi pedir ayuda si la cola corre y no esta pedida
+  local help = ''
+  if q and q.uuid and tonumber(q.isHelped) == 0 then
+    pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+    help = ' help_pedida'
+  end
+  local su0 = 0
+  if q and q.uuid and tonumber(q.state) == 2 and HEAL_SU_PLACEHOLDER
+     and not (q.IsEnd and q:IsEnd())
+     and _G.__su_fresh(q) then
+    _G.__su_mark(q)
+    su0 = _G.__su_apply(q, 4)
+  end
+  return string.format('cola ocupada o sin espera (espera=%d cobrada=%d su=%d)%s', espera, cobrada, su0, help)
+end
+local ok,e = pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
+-- re-leer la cola: el cure pudo crear/renovar uuid
+local q2 = qd:GetQueueByType(NewQueueType.Hospital)
+local helped, su = 0, 0
+if q2 and q2.uuid then
+  pcall(hlpt.SendCallHelp, hlp, q2.uuid, 1, q2.itemId)
+  helped = 1
+  if tonumber(q2.state) == 2 and HEAL_SU_PLACEHOLDER
+     and not (q2.IsEnd and q2:IsEnd())
+     and _G.__su_fresh(q2) then
+    _G.__su_mark(q2)
+    su = _G.__su_apply(q2, 4)
+  end
+end
+return string.format('curando=%d espera=%d cobrada=%d help=%d su=%d sent=%s', total, espera, cobrada, helped, su, tostring(ok))
+"""
+
+# Reclama recompensas de eventos de radar terminados (state=1=FINISHED).
+# El mensaje construye el SFSArray interno — pasar tabla Lua de uuids.
+LUA_RADAR_CLAIM = r"""
+local m = DataCenter.RadarCenterDataManager
+local etm = DataCenter.DetectEventTemplateManager
+local uuids = {}
+local doing, ayudas = 0, 0
+for k,e in pairs(m.events or {}) do
+  if e.state == 1 then uuids[#uuids+1] = e.uuid
+  elseif e.state == 0 then
+    doing = doing + 1
+    local t = etm:GetDetectEventTemplate(tonumber(e.eventId) or 0)
+    if t and tonumber(t.type) == 19 then
+      pcall(SFSNetwork.SendMessage, 'detect.event.help.start', e.uuid)
+      pcall(SFSNetwork.SendMessage, 'detect.event.help.end', e.uuid)
+      ayudas = ayudas + 1
+    end
+  end
+end
+local ok,err = true,''
+if #uuids > 0 then
+  ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.BatchDetectEventRewardReceive, uuids)
+end
+return 'reclamando='..#uuids..' ayudas='..ayudas..' en_curso='..doing..' sent='..tostring(ok)..' '..tostring(err)
+"""
+
+
+LUA_MEMBERS_DUMP = r"""
+local m = DataCenter.AllianceMemberDataManager
+local out = {}
+for uid, v in pairs(m.allianceMembers or {}) do
+  out[#out+1] = table.concat({tostring(v.uid or uid),
+    tostring(v.name or '?'), tostring(v.rank or 0),
+    tostring(v.power or 0), tostring(v.armyKill or 0),
+    tostring(v.mainCityLv or 0), tostring(v.online and 1 or 0),
+    tostring(v.offLineTime or 0)}, '\t')
+end
+return table.concat(out, '\n')
+"""
+
+LUA_DONATER_DUMP = r"""
+local m = DataCenter.AllianceMemberDataManager
+local out = {}
+for uid, v in pairs(m.donaterRankList or {}) do
+  out[#out+1] = tostring(v.name or '?') .. '\t' .. tostring(v.donaterScore or 0)
+end
+return table.concat(out, '\n')
+"""
+
+LUA_PRESENCE = r"""
+local m = DataCenter.AllianceMemberDataManager
+local out = {}
+for uid, v in pairs(m.allianceMembers or {}) do
+  out[#out+1] = tostring(uid) .. '\t' .. tostring(v.name or '?')
+    .. '\t' .. tostring(v.online and 1 or 0)
+end
+return table.concat(out, '\n')
+"""

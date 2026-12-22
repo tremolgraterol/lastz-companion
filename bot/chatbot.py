@@ -1,0 +1,432 @@
+"""chatbot.py — Dominio Chatbot, RAG por secciones y LLM local (LM Studio).
+
+Sin dependencia de Frida ni del juego: puede importarse y probarse de forma
+totalmente aislada en CI o scripts de evaluacion.
+"""
+import re as _re
+import subprocess
+
+from config import (
+    CFG,
+    GAME_API_DOC,
+    LMS,
+    LMS_MODEL,
+    _NO_WIN,
+    _load_game_knowledge,
+)
+
+# ---- base de conocimiento rapida (lastzguides.com) ----
+# patrones (lower, substring/regex) -> respuesta. Conservador: solo match claro.
+KB = [
+    # donacion alianza
+    (r'(donat|donaci|alianza.*tec|tech.*allian|como.*don)',
+     'donaciones alianza: Alianza > Tecnologia > donar recurso (20/dia). NUNCA el boton de diamantes — usa el de recursos'),
+    # ayuda
+    (r'(help|ayuda|assist)',
+     'ayuda alianza: Alianza > Ayuda > boton dorado ayuda a todos. Prioriza las naranjas, dan mas'),
+    # hq
+    (r'(hq|headquarter|cuartel|upgrade.*main)',
+     'HQ primero siempre: sube HQ antes que otra cosa, los requisitos estan en la guia de HQ de lastzguides'),
+    # arena
+    (r'(arena)',
+     'arena: 5 victorias/dia, usa el refresh gratis para buscar rivales debiles — victoria facil cuenta igual'),
+    # radar
+    (r'(radar)',
+     'radar: cada 8h. Guarda eventos domingo/jueves y reclama lunes/viernes para puntos de Alliance Duel'),
+    # furylord
+    (r'(furylord|fury)',
+     'furylord: 4 ataques/dia, activa buff de ataque antes y usa heroes de la faccion con 50% bonus'),
+    # escudo
+    (r'(shield|escudo|protecc)',
+     'escudos: compra en la tienda de alianza con puntos, guarda diamantes para el de larga duracion los viernes antes de SVS'),
+    # gather/recursos
+    (r'\b(gather|recolect|recurso|recursos|resource|resources|minas?)\b',
+     'recursos: manten 4 minas ocupadas y tropas recolectando siempre. Prioriza minas de mayor nivel'),
+    # teleport
+    (r'(teleport|teletransporte|mover)',
+     'teleport: el sabado hay teleport gratis cross-server (Enemy Buster). Los normales se compran en tienda alianza'),
+    # heroes
+    (r'(hero|heroe|que hero|best hero|mejor hero)',
+     'heroes S4: mira el tier list de lastzguides.com — invierte en tu faccion principal, no disperses'),
+    # tropas
+    (r'(troop|tropa|train|entren)',
+     'tropas: entrena siempre al tier mas alto disponible, nunca pares las colas de entrenamiento'),
+    # kvk/svs
+    (r'(svs|kvk|server vs|capital)',
+     'SVS: guerra de servidores — escudo antes de dormir, tropas fuera en rallies o minas aliadas, nada en ciudad'),
+    # duel
+    (r'(duel|alliance duel|duelo)',
+     'Alliance Duel: sigue el tema del dia (es la guia de lastzguides) — no gastes recursos guardados fuera de tema'),
+    # codigos
+    (r'(gift.?code|redeem|canje|codigo.*regalo|codigos?\s+(activ|nuevo|de\s+regalo))',
+     'codigos: en lastzguides.com/codes hay lista activa — se canjean en Gift Center con tu UID'),
+    # investigacion
+    (r'(research|investig|tech|tecnolog|lab)',
+     'investigacion: prioridad = Peace Shield y Urgent Rescue primero; usa el planner de lastzguides para el orden'),
+]
+
+# ---- retrieval de la KB por secciones ----
+_KB_BUDGET = 14000   # chars de secciones por prompt (~3.5K tokens)
+_KB_ASCII = str.maketrans('áéíóúüñäöàâçèêëîïôùû', 'aeiouunaoaaceeeiiouu')
+_KB_STOP = frozenset((
+    'que', 'como', 'cual', 'cuando', 'donde', 'quien', 'para', 'pero', 'esto', 'esta',
+    'este', 'estoy', 'tiene', 'tengo', 'tienen', 'hay', 'por', 'los', 'las', 'una',
+    'uno', 'del', 'con', 'sin', 'mas', 'muy', 'son', 'ser', 'eso', 'esa', 'ese',
+    'the', 'what', 'how', 'when', 'where', 'who', 'why', 'can', 'could', 'should',
+    'does', 'is', 'are', 'was', 'were', 'have', 'has', 'had', 'you', 'your', 'and',
+    'for', 'with', 'not', 'but', 'all', 'any', 'get', 'use', 'ich', 'wie', 'was', 'wo',
+    'wann', 'wer', 'warum', 'kann', 'kannst', 'der', 'die', 'das', 'und', 'ist', 'ein',
+    'eine', 'fur', 'mit', 'nicht', 'auch', 'man', 'hoe', 'wat', 'waar', 'wanneer',
+    'waarom', 'kan', 'een', 'het', 'de', 'voor', 'met', 'niet', 'ook', 'ik',
+    'mijn', 'je', 'om', 'te', 'op', 'in', 'van', 'aan', 'beste', 'best'))
+
+# alias -> token canonico ES. CJK se detecta por substring directo.
+_KB_ALIAS = {
+    'shield': 'escudo', 'schild': 'escudo', 'bubble': 'escudo', 'burbuja': 'escudo',
+    '盾': 'escudo', 'hero': 'heroes', 'heroe': 'heroes', 'held': 'heroes', '英雄': 'heroes',
+    'gear': 'equipo', 'equipment': 'equipo', 'ausrustung': 'equipo', '装备': 'equipo',
+    'plugin': 'plug', 'plugins': 'plug', '插件': 'plug',
+    'tank': 'tanque', 'panzer': 'tvt', 'tvt': 'tvt',
+    'gather': 'recoleccion', 'gathering': 'recoleccion', 'recoger': 'recoleccion',
+    'farm': 'farm', 'granja': 'farm', '农场': 'farm',
+    'steel': 'acero', 'stahl': 'acero', '钢': 'acero',
+    'diamond': 'diamantes', 'diamanten': 'diamantes', 'gems': 'diamantes',
+    'gemas': 'diamantes', '钻石': 'diamantes',
+    'refugee': 'refugiados', 'refugio': 'refugiados', '难民': 'refugiados',
+    'recruit': 'reclutamiento', 'reclutar': 'reclutamiento',
+    'boss': 'furylord', 'fury': 'furylord', 'tyrant': 'tyrant', 'tirano': 'tyrant',
+    '暴君': 'tyrant', 'canyon': 'canyon', 'capital': 'capital', 'svs': 'svs',
+    'kvk': 'svs', 'duel': 'duel', 'vs': 'duel', 'arena': 'arena', 'coliseo': 'arena',
+    'bounty': 'bounty', 'recompensa': 'bounty', 'radar': 'radar', '雷达': 'radar',
+    'hospital': 'hospital', 'herido': 'hospital', 'heridos': 'hospital',
+    'wounded': 'hospital', '医院': 'hospital',
+    'troop': 'tropas', 'troops': 'tropas', 'truppen': 'tropas', 'soldier': 'tropas',
+    'soldado': 'tropas', '兵': 'tropas',
+    'speedup': 'speedups', 'acelerador': 'speedups', 'beschleunigung': 'speedups',
+    'giftcode': 'codigos', 'redeem': 'codigos', 'codigo': 'codigos', 'codigos': 'codigos', 'gift': 'codigos', '兑换码': 'codigos',
+    'building': 'construccion', 'build': 'construccion', 'construir': 'construccion',
+    'edificio': 'construccion', 'bau': 'construccion', '建筑': 'construccion',
+    'research': 'investigacion', 'lab': 'investigacion', 'forschung': 'investigacion',
+    '研究': 'investigacion', 'power': 'poder', 'cp': 'poder', 'macht': 'poder',
+    'formation': 'formaciones', 'f1': 'formaciones', 'f2': 'formaciones',
+    'f3': 'formaciones', '编队': 'formaciones', 'vehicle': 'vehiculo',
+    'fahrzeug': 'vehiculo', '载具': 'vehiculo', 'wrench': 'llaves',
+    'gacha': 'gacha', 'badge': 'badges', 'abzeichen': 'badges',
+    'fuel': 'fuel', 'combustible': 'fuel', 'energia': 'fuel', '燃料': 'fuel',
+    'teleport': 'teleport', 'buster': 'buster', '传送': 'teleport',
+    'trade': 'trade', 'hub': 'hub', 'truck': 'trucks', 'camion': 'trucks',
+    'wings': 'wings', 'dawn': 'wings', 'blood': 'blood', 'rose': 'rose',
+    'guard': 'guard', 'order': 'order', 'queenie': 'queenie', 'amber': 'amber',
+    'sophia': 'sophia', 'katrin': 'katrina', 'siege': 'siege', 'zombie': 'zombie',
+    'lurks': 'danger', 'mines': 'minas', 'mina': 'minas', 'minas': 'minas',
+    'war': 'pvp', 'guerra': 'pvp', 'attack': 'pvp', 'atacar': 'pvp', 'krieg': 'pvp',
+    'shop': 'tienda', 'laden': 'tienda', 'merit': 'merit', 'glory': 'glory',
+    'vip': 'vip', 'help': 'ayuda', 'ayuda': 'ayuda', 'hilfe': 'ayuda', '帮助': 'ayuda',
+    'chest': 'cofres', 'cofre': 'cofres', 'kiste': 'cofres', 'box': 'cofres',
+    'season': 'season', 'temporada': 'season', 'hall': 'hall', 'honor': 'hall',
+    'club': 'club', 'ticket': 'tickets', 'warehouse': 'warehouse', 'nap': 'nap',
+    'almacen': 'warehouse', 'furylord': 'furylord', 'preparedness': 'preparedness',
+    'plunder': 'plunder', 'star': 'star', 'escolta': 'escolta', 'escort': 'escolta',
+    # frances + nombres de heroes frecuentes + links/tiempos
+    'bouclier': 'escudo', 'heros': 'heroes', 'equipe': 'formaciones',
+    'equipes': 'formaciones', 'troupes': 'tropas', 'ressources': 'recoleccion',
+    'carburant': 'fuel', 'hopital': 'hospital', 'blesses': 'hospital',
+    'soin': 'hospital', 'soigner': 'hospital', 'recherche': 'investigacion',
+    'recherches': 'investigacion', 'reconnaissance': 'investigacion',
+    'recognition': 'investigacion', 'tech': 'investigacion',
+    'tecnologia': 'investigacion', 'technology': 'investigacion',
+    'duree': 'investigacion', 'durees': 'investigacion', 'duration': 'investigacion',
+    'duracion': 'investigacion', 'cout': 'investigacion', 'cost': 'investigacion',
+    'badges': 'badges', 'lien': 'enlaces', 'liens': 'enlaces', 'link': 'enlaces',
+    'links': 'enlaces', 'enlace': 'enlaces', 'enlaces': 'enlaces',
+    'guide': 'enlaces', 'guides': 'enlaces', 'guia': 'enlaces', 'guias': 'enlaces',
+    'batiment': 'construccion', 'construire': 'construccion', 'puissance': 'poder',
+    'coffre': 'cofres', 'coffres': 'cofres', 'guerre': 'pvp',
+    'bella': 'heroes', 'licia': 'heroes', 'alma': 'heroes', 'liliana': 'heroes',
+    'harleyena': 'heroes', 'dodemeki': 'heroes', 'nyx': 'heroes', 'scarlett': 'heroes',
+    'amelia': 'heroes', 'laura': 'heroes', 'chinatsu': 'heroes', 'vivian': 'heroes',
+    'hq': 'hq', 't10': 'tropas', 't9': 'tropas', 't8': 'tropas',
+}
+
+
+def _kb_tokens(text):
+    """Tokens normalizados del texto + expansion por alias multilingue."""
+    t = (text or '').lower().translate(_KB_ASCII)
+    toks = set()
+    for w in _re.findall(r'[a-z0-9]+', t):
+        if len(w) >= 3 and w not in _KB_STOP:
+            toks.add(w)
+        a = _KB_ALIAS.get(w)
+        if a:
+            toks.add(a)
+    for k, v in _KB_ALIAS.items():
+        if len(k) >= 4 and k in t:
+            toks.add(v)
+    return toks
+
+
+def _kb_has_topic(kb, question):
+    """True solo si la PREGUNTA misma contiene al menos un termino real
+    del juego (alias, patron KB, titulo de seccion o termino del glosario)."""
+    t = (question or '').lower()
+    for pat, _ in KB:
+        if _re.search(pat, t):
+            return True
+    q = _kb_tokens(question)
+    if not q:
+        return False
+    domain = set(_KB_ALIAS.keys()) | set(_KB_ALIAS.values())
+    if q & domain:
+        return True
+    kb_domain = set()
+    for line in (kb or '').splitlines():
+        if line.startswith('## '):
+            kb_domain |= _kb_tokens(line[3:])
+        elif line.startswith('- ') and ':' in line[:45]:
+            kb_domain |= _kb_tokens(line[2:].split(':', 1)[0])
+    kb_domain -= {'como', 'que', 'mas', 'dia', 'dias', 'semanal', 'semanales',
+                  'diario', 'diaria', 'detalle', 'general', 'orden', 'caza',
+                  'segun', 'terminos', 'preguntas', 'responden', 'directo',
+                  'oculto', 'oficiales', 'enlaces', 'miscelanea'}
+    return bool(q & kb_domain)
+
+
+def _kb_select(kb, question, context=None, budget=_KB_BUDGET):
+    """Devuelve el header + las secciones '## ' que matchean la pregunta
+    (titulo pesa x4) hasta el budget. KB chica = devuelve entera."""
+    if len(kb) <= budget:
+        return kb
+    parts = _re.split(r'(?m)^(?=## )', kb)
+    head, sections = parts[0], parts[1:]
+    q = _kb_tokens(question)
+    if context:
+        q |= _kb_tokens(' '.join(t for _, t in list(context)[-4:]))
+    scored = []
+    for i, sec in enumerate(sections):
+        tt = _kb_tokens(sec.split('\n', 1)[0])
+        st = _kb_tokens(sec)
+        sc = sum(4 for w in q if w in tt) + sum(1 for w in q if w in st)
+        if sc:
+            scored.append((sc, i, sec))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    out = head
+    picked = []
+    for sc, i, sec in scored:
+        if len(out) + len(sec) > budget:
+            continue
+        out += sec
+        picked.append(sec.split('\n', 1)[0].lstrip('# ').strip()[:30])
+    print('[kb] secciones: %s' % (', '.join(picked) or 'ninguna'),
+          flush=True)
+    return out
+
+
+LLM_SYSTEM_PRE = (
+    "Eres un jugador veterano de Last Z: Survival Shooter en una alianza. "
+    "Respondes preguntas del chat de alianza como un colega, NO como un asistente. "
+    "REGLAS: maximo 1-2 frases cortas, mismo idioma de la pregunta, tono casual de jugador. "
+    "Sin emojis excesivos, sin 'como IA', sin disclaimers. "
+    "NUNCA te presentes ni digas un nombre (eres un colega mas, punto). "
+    "Se te da el chat reciente como contexto: responde coherente con la "
+    "conversacion en curso; si la pregunta ya fue respondida por otro, NO_RESPONDER. "
+    "Si preguntan QUE ESTA PASANDO ahora (algo no funciona, no se puede, bug, "
+    "evento en curso), responde solo con lo que el contexto ya explico; si nadie "
+    "lo explico aun, NO_RESPONDER — nunca inventes la causa. "
+    "SOLO respondes usando el CONOCIMIENTO DEL JUEGO de abajo — se neutral: "
+    "si la respuesta no esta ahi, si el tema no es del juego, o si es "
+    "politica/controversia/fuera de contexto, responde exactamente: NO_RESPONDER\n"
+    "CONOCIMIENTO DEL JUEGO:\n"
+)
+LLM_SYSTEM_POST = (
+    "\nRECUERDA: badges solo MIERCOLES (Duel dia3), speedups entrenar solo "
+    "VIERNES (dia5), speedups construir solo MARTES (dia2), vehiculo solo "
+    "LUNES (dia1), heroes solo JUEVES (dia4), combate SABADO (dia6). "
+    "RESPONDE EN EL MISMO IDIOMA DE LA PREGUNTA."
+)
+
+
+def _detect_lang(text):
+    """Heuristica ligera para el hint de idioma al LLM (la alianza habla
+    es/en/fr/de/ru/vi/ko/zh/ja/sr/hu/nl). Ancla el idioma de respuesta."""
+    if _re.search(r'[\uac00-\ud7af]', text):
+        return 'coreano'
+    if _re.search(r'[\u3040-\u30ff]', text):
+        return 'japones'
+    if _re.search(r'[\u4e00-\u9fff]', text):
+        return 'chino'
+    if _re.search(r'[\u0400-\u04ff]', text):
+        return 'ruso'
+    if _re.search(r'[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]', text.lower()):
+        return 'vietnamita'
+    t = ' %s ' % text.lower()
+    if _re.search(r'[šđčćž]|\b(da li|neko|hvala|nije|sta|sve|mogu|tako)\b', t):
+        return 'serbio/croata'
+    if _re.search(r'[őű]|\b(nem|reggel|tudok|miert|tortent|ejszaka)\b', t):
+        return 'hungaro'
+    if len(_re.findall(
+            r'\b(ik|het|niet|voor|mijn|jij|hoe|waarom|welke|werkt|kun|krijg|zijn)\b',
+            t)) >= 2:
+        return 'holandes'
+    if (_re.search(r"\b(c'est|qu'est|quelqu'un|qu'on|pourquoi|comment|combien|semaine|prochaine|vous|equipes?|merci|bonjour)\b", t)
+            or len(_re.findall(
+                r'\b(pour|le|la|les|des|une|avec|dans|sur|qui|veux|vrai|est|pas|nos)\b',
+                t)) >= 2):
+        return 'frances'
+    if (_re.search(r'[äöüß]', t)
+            or len(_re.findall(
+                r'\b(ich|wie|was|wann|warum|kann|kannst|nicht|auch|der|die|das|und|ist|euch|wir)\b',
+                t)) >= 2):
+        return 'aleman'
+    if _re.search(r"\b(the|what|how|when|where|who|why|can|can't|anyone|you|you're|are|will|does|should|join|this|that)\b", t):
+        return 'ingles'
+    return 'espanol'
+
+
+def llm_answer(text, sender, context=None, timeout=60):
+    """Consulta el LLM local (LM Studio via lms CLI). None si inseguro/error."""
+    ctx = ''
+    if context:
+        lines = ['%s: %s' % (s, t) for s, t in list(context)[-10:]]
+        ctx = 'Chat reciente:\n%s\n\n' % '\n'.join(lines)
+    lang = _detect_lang(text)
+    prompt = ('%s%s pregunta: %s\nRESPONDE EN %s.'
+              % (ctx, sender, text, lang.upper()))
+    system = (LLM_SYSTEM_PRE
+              + _kb_select(_load_game_knowledge(), text, context)
+              + LLM_SYSTEM_POST)
+    try:
+        p = subprocess.run(
+            [LMS, 'chat', LMS_MODEL, '-s', system, '-p', prompt,
+             '--reasoning', 'off', '-y'],
+            capture_output=True, text=True, timeout=timeout,
+            encoding='utf-8', errors='replace', **_NO_WIN)
+        out = (p.stdout or '').strip()
+    except Exception as e:
+        print('[llm] error: %s' % e, flush=True)
+        return None
+    if not out or _re.search(r'no[\s_]?respond', out.lower()):
+        print('[llm] NO_RESPONDER: "%s"' % text[:60], flush=True)
+        return None
+    out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', out)
+    out = _re.sub(r'<think>.*?</think>', '', out, flags=_re.S).strip()
+    out = out.strip('"`\' ')
+    out = _re.sub(r'\s+', ' ', out)
+    if not out or len(out) < 5 or len(out) > 350:
+        print('[llm] len=%d rechazada: "%s" -> "%s"'
+              % (len(out), text[:40], out[:60]), flush=True)
+        return None
+    if any(b in out.lower() for b in ('soy un bot', 'como ia', 'soy una ia', 'no soy humano')):
+        print('[llm] auto-delatada: "%s"' % out[:60], flush=True)
+        return None
+    return out
+
+
+_PROBLEM = _re.compile(
+    r"(no funciona|no puedo|not work|doesn.?t work|can.?t |cannot|"
+    r"ne radi|nije|nem |bug|falla|error|roto|broken|blocad)")
+
+
+def responder(text, sender, context=None, force=False, llm_fn=None):
+    """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
+    _llm = llm_fn or llm_answer
+    t = text.lower().strip()
+    if len(t) < 4 or _re.match(r'^[?\W_]+$', t):
+        return None
+    is_q = (force or '?' in text or t.startswith((
+        'como', 'que ', 'quien', 'donde', 'cuando', 'alguien', 'hay algun',
+        'se puede', 'saben', 'existe',
+        'how', 'what', 'who', 'where', 'when', 'anyone', 'anybody',
+        'does anyone', 'is there', 'can someone',
+        'comment', 'pourquoi', 'quand', 'combien', "c'est vrai", 'est-ce',
+        'est ce', "quelqu'un", 'quelquun', 'qui a', 'qui sait',
+        'ou ', 'où ', 'y a ', 'je cherche',
+        'wie', 'was', 'wann', 'warum', 'hat jemand', 'gibt es', 'wo finde'))
+        or bool(_re.search(
+            r"\b(alguien sabe|alguien tiene|no encuentro|can'?t find|"
+            r"anyone know|anyone have|does anyone|quelqu'?un a|"
+            r"quelqu'?un sait|je trouve pas|pas trouv[eé]|mais pas les)\b",
+            t)))
+    if not is_q:
+        return None
+    if not force and not _kb_has_topic(_load_game_knowledge(), text):
+        return None
+    is_term = bool(_re.search(
+        r"(que es|que son|que significa|significa|whats|what is|what s|"
+        r"what are|was ist|c'est quoi|qu'est-ce que|sta je|mi az)", t))
+    llm_tried = False
+    if is_term and CFG.get('llm_enabled', True):
+        llm_tried = True
+        ans = _llm(text, sender, context=context)
+        if ans:
+            return ans
+    problema = bool(_PROBLEM.search(t))
+    lang = _detect_lang(text)
+    for pat, ans in KB:
+        if _re.search(pat, t) and not problema and lang == 'espanol':
+            return ans
+    if not CFG.get('llm_enabled', True) or llm_tried:
+        return None
+    return _llm(text, sender, context=context)
+
+
+DO_SYSTEM = (
+    "Eres un experto escribiendo Lua para automatizar Last Z: Survival Shooter. "
+    "Generas UN chunk Lua 5.3 que se ejecuta en el hilo principal del juego.\n"
+    "REGLAS DURAS:\n"
+    "- Output = SOLO codigo lua, sin markdown, sin ```, sin explicacion.\n"
+    "- El chunk DEBE terminar en `return <string>` A NIVEL SUPERIOR del chunk.\n"
+    "- PATRON OBLIGATORIO:\n"
+    "  local ok,res = pcall(function()\n"
+    "    -- ... tu codigo, returns internos con texto ...\n"
+    "    return 'descripcion del resultado'\n"
+    "  end)\n"
+    "  return tostring(res)\n"
+    "- No uses loadstring ni File.WriteAllText.\n"
+    "- El resultado final debe ser un STRING legible para un jugador\n"
+    "  (ej '3 ayudas pendientes, 0 correos') — NUNCA una tabla, objeto\n"
+    "  ni direccion de memoria (table: 0x..., function: ...).\n"
+    "- Solo usa campos que esten documentados abajo — no inventes nombres.\n"
+    "- Si no puedes hacerlo seguro con la API documentada, responde exactamente: NO_PUEDO\n\n"
+    "API DEL JUEGO:\n"
+)
+
+
+def llm_do(agent, instruction, timeout=60):
+    """El LLM genera un chunk lua desde game_api.md; lo ejecuta; 1 reintento
+    alimentando el error. Devuelve (codigo, resultado)."""
+    with open(GAME_API_DOC, encoding='utf-8') as f:
+        api = f.read()
+
+    def _gen(extra=''):
+        prompt = '%sTarea del jugador: %s' % (extra, instruction)
+        p = subprocess.run(
+            [LMS, 'chat', LMS_MODEL, '-s', DO_SYSTEM + api, '-p', prompt,
+             '--reasoning', 'off', '-y'],
+            capture_output=True, text=True, timeout=timeout,
+            encoding='utf-8', errors='replace', **_NO_WIN)
+        out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', p.stdout or '').strip()
+        out = _re.sub(r'^```(?:lua)?\s*', '', out)
+        out = _re.sub(r'\s*```$', '', out).strip()
+        return out
+
+    def _rechazo(c):
+        return not c or _re.match(r'^NO_PUEDO[\s.]*$', c) is not None
+
+    code = _gen()
+    if _rechazo(code):
+        return code, 'el modelo no pudo'
+
+    def _malo(res):
+        return (res.startswith('ERR')
+                or _re.match(r'^(table|function|userdata|thread):', res or ''))
+
+    r = agent.exec(code, timeout=30)
+    if _malo(r):
+        code2 = _gen('El intento anterior fallo con: %s\nCodigo anterior:\n%s\nCorrige. '
+                     % (r[:200], code[:500]))
+        if not _rechazo(code2):
+            r2 = agent.exec(code2, timeout=30)
+            if not r2.startswith('ERR'):
+                return code2, r2
+        return code, r
+    return code, r
