@@ -549,25 +549,41 @@ class LastZAgent(FridaTransport):
             self._watch_state_save(state)
 
     def _handle_report_cmd(self, room, sender, text, me, chat, last_rep):
-        """Disparadores de reportes en chat (!reporte, !top, !sinaporte,
-        !bajas, !inactivos, !jugador, !comandos). Solo autorizados: propia
-        cuenta (`me`) y oficiales R4/R5 (rango >= 4 en member_metrics).
+        """Disparadores de reportes en chat:
+          - Comandos explicitos '!' (!reporte, !duel/!vs today, !vs, !top,
+            !sinaporte, !bajas, !inactivos, !jugador, !comandos).
+          - Peticiones naturales sin '!' (solo otros usuarios, nunca `me`):
+            ej. "So, if I want today's duel rankings?" o "como va el duelo hoy?".
+        Permisos:
+          - Duelo/VS (!duel, !vs today, !vs): publico en modo auto (o siempre
+            para `me` / R4-R5).
+          - Reportes de gestion: solo `me` y oficiales R4/R5.
         Devuelve True si consumio el mensaje."""
-        if not _reports.is_report_cmd(text):
-            return False
         is_me = (sender == me)
-        if not is_me and not _reports.is_officer(_RANK_DIR, sender):
-            return True
+        explicit = _reports.is_report_cmd(text)
+        cmd_text = text
+        if not explicit:
+            if is_me:
+                return False
+            nat = _reports.detect_natural_report_cmd(text)
+            if not nat:
+                return False
+            cmd_text = nat
+        is_pub = _reports.is_public_report_cmd(cmd_text)
+        is_off = is_me or _reports.is_officer(_RANK_DIR, sender)
+        if not is_off and not is_pub:
+            return explicit
         if chat == 'off' and not is_me:
-            return True
+            return explicit
         now = time.time()
-        if not is_me and now - last_rep.get(room, 0) < 15:
+        cd = 15 if is_off else 30
+        if not is_me and now - last_rep.get(room, 0) < cd:
             return True
         chunks = _reports.format_chat_report(
-            _RANK_DIR, text, default_lang=_bot_lang())
+            _RANK_DIR, cmd_text, default_lang=_bot_lang())
         if not chunks:
-            return True
-        send_live = (chat == 'auto' or is_me)
+            return explicit
+        send_live = (chat == 'auto' or (is_me and explicit))
         for idx, msg in enumerate(chunks):
             if send_live:
                 print('[report->%s] %s' % (room, msg), flush=True)

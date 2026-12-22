@@ -353,6 +353,64 @@ def vs_scores(ranking_dir, semana):
     return tot
 
 
+def vs_today(ranking_dir, fecha=None):
+    """-> dict(dia, tema, ts, mia=[(pos,nombre,score)], rival=[(pos,nombre,score)],
+    mia_total, rival_total) del snapshot mas reciente para `fecha` (default: hoy,
+    o el ultimo dia con datos de la semana ISO actual si hoy aun no tiene snapshot).
+    Devuelve None si no hay datos en vs_snapshots."""
+    try:
+        con = connect(ranking_dir)
+    except Exception:
+        return None
+    try:
+        target = fecha or dt.date.today().isoformat()
+        row = con.execute(
+            'SELECT dia,tema,ts FROM vs_snapshots WHERE dia=?'
+            ' ORDER BY ts DESC LIMIT 1', (target,)).fetchone()
+        if not row and not fecha:
+            hoy = dt.date.today()
+            iso = hoy.isocalendar()
+            ini = dt.date.fromisocalendar(iso[0], iso[1], 1).isoformat()
+            fin = (dt.date.fromisocalendar(iso[0], iso[1], 1)
+                   + dt.timedelta(days=7)).isoformat()
+            row = con.execute(
+                'SELECT dia,tema,ts FROM vs_snapshots'
+                ' WHERE dia>=? AND dia<?'
+                ' ORDER BY dia DESC, ts DESC LIMIT 1',
+                (ini, fin)).fetchone()
+        if not row:
+            return None
+        dia, tema, ts = row
+        rows = con.execute(
+            'SELECT alianza,pos,nombre,score FROM vs_snapshots'
+            ' WHERE dia=? AND tema=? AND ts=?'
+            ' ORDER BY score DESC, pos ASC',
+            (dia, tema, ts)).fetchall()
+    except Exception:
+        return None
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+    mia, rival = [], []
+    for al, pos, nm, sc in rows:
+        item = (int(pos or 0), nm or '?', int(sc or 0))
+        if al == 'mia':
+            mia.append(item)
+        elif al == 'rival':
+            rival.append(item)
+    return dict(
+        dia=dia,
+        tema=tema or '',
+        ts=ts or '',
+        mia=mia,
+        rival=rival,
+        mia_total=sum(x[2] for x in mia),
+        rival_total=sum(x[2] for x in rival),
+    )
+
+
 def prev_iso_weeks(semana, count=4):
     """Devuelve lista de `count` semanas ISO 'YYYY-Www' terminando en `semana`
     (incluyendo cruces de ano W01 -> W52/W53)."""

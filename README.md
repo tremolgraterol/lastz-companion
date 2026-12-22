@@ -317,17 +317,21 @@ tools/              loose utilities
 - **VS daily briefing**: in `--auto` mode, one message per day (from 8am)
   tells the alliance what today's Duel day scores — fixed text (`VS_TIPS` in
   `bot/alliance_data.py`), no LLM.
-- **On-demand R4/R5 chat reports**: alliance officers (R4/R5, verified against
-  the live roster) can trigger compact alliance reports right in the alliance or
-  R4/R5 chat — no screenshots needed, no LLM required:
-  - `!report` / `!reporte` — executive summary (top, no-output, power loss, inactive)
-  - `!top [N]` — top players by activity-weighted Score
+- **On-demand chat reports (explicit `!` + natural questions)**: trigger
+  compact alliance reports right in the alliance or R4/R5 chat — no screenshots
+  needed, no LLM required. Explicit `!` commands work from your own account too
+  (without triggering self-reply loops), and other members can also ask in
+  natural language (e.g., *"So, if I want today's duel rankings?"*):
+  - `!duel [N]` / `!vs today [N]` / `!vs hoy [N]` — **today's Duel ranking**
+    (team vs rival score + top players; public in auto mode)
   - `!vs [N]` — weekly VS ranking
-  - `!nooutput` / `!sinaporte` — logged in with little or no measurable output
-  - `!loss` / `!bajas` — power drops (distinguishing war/kills vs drop)
-  - `!inactive` / `!inactivos` — ≥2 days offline
-  - `!player <name>` / `!jugador <name>` — individual status & metrics
-  - `!cmds` / `!comandos` — quick command list
+  - `!report` / `!reporte` — executive summary (R4/R5 only)
+  - `!top [N]` — top players by activity-weighted Score (R4/R5 only)
+  - `!nooutput` / `!sinaporte` — logged in with little or no measurable output (R4/R5 only)
+  - `!loss` / `!bajas` — power drops, war/kills vs drop (R4/R5 only)
+  - `!inactive` / `!inactivos` — ≥2 days offline (R4/R5 only)
+  - `!player <name>` / `!jugador <name>` — individual status & metrics (R4/R5 only)
+  - `!cmds` / `!comandos` — quick command list (R4/R5 only)
 - Only answers **questions** (or officer `!` commands), 120s cooldown per room
   in auto, replies ≤350 chars, player tone, never outs itself.
 - Modes: `suggest` (proposes a reply), `--auto` (answers on its own),

@@ -419,6 +419,70 @@ class TestDomainModules(unittest.TestCase):
             pl_txt = reports.format_chat_report(td, '!jugador BossR5')[0]
             self.assertIn('R5·HQ30', pl_txt)
             self.assertIsNone(reports.format_chat_report(td, 'hola equipo'))
+
+            # Duelo de hoy (!duel / !vs today / !vs hoy) + totales mia vs rival
+            today_s = dt.date.today().isoformat()
+            db.save_vs(td, today_s + 'T11:00:00', today_s, 'Building',
+                       [('mia', 1, 'BossR5', 18_500_000),
+                        ('mia', 2, 'OficialR4', 11_200_000),
+                        ('rival', 1, 'EnemyOne', 22_000_000)])
+            vt = db.vs_today(td, today_s)
+            self.assertIsNotNone(vt)
+            self.assertEqual(vt['mia_total'], 29_700_000)
+            self.assertEqual(vt['rival_total'], 22_000_000)
+            for cmd in ('!duel', '!duelo', '!vs today', '!vs hoy', '!duel 5'):
+                self.assertTrue(reports.is_report_cmd(cmd))
+                self.assertTrue(reports.is_public_report_cmd(cmd))
+                ch = reports.format_chat_report(td, cmd)
+                self.assertTrue(ch)
+                joined = ' '.join(ch)
+                self.assertIn('BossR5', joined)
+                self.assertIn('29.7M', joined)
+                self.assertIn('22.0M', joined)
+                for c in ch:
+                    self.assertLessEqual(len(c), 255)
+
+            # Permisos publicos vs gestion
+            self.assertTrue(reports.is_public_report_cmd('!vs'))
+            for priv in ('!reporte', '!top', '!sinaporte', '!bajas',
+                         '!inactivos', '!jugador BossR5', '!comandos'):
+                self.assertFalse(reports.is_public_report_cmd(priv))
+
+            # Deteccion en lenguaje natural sin '!'
+            self.assertEqual(
+                reports.detect_natural_report_cmd("So, if I want today's duel rankings?"),
+                '!vs today')
+            self.assertEqual(
+                reports.detect_natural_report_cmd("¿cómo va el duelo de hoy?"),
+                '!vs hoy')
+            self.assertEqual(
+                reports.detect_natural_report_cmd("what are today's duel scores?"),
+                '!vs today')
+            self.assertEqual(
+                reports.detect_natural_report_cmd("show me the weekly duel rankings"),
+                '!vs week')
+            self.assertEqual(
+                reports.detect_natural_report_cmd("who is inactive?"),
+                '!inactive')
+            self.assertEqual(
+                reports.detect_natural_report_cmd("¿quién está sin aporte?"),
+                '!sinaporte')
+            self.assertEqual(
+                reports.detect_natural_report_cmd("who lost power this week?"),
+                '!loss')
+
+            # Charla casual -> None (cero falsos positivos)
+            for casual in (
+                "today's duel is crazy",
+                "nice duel today guys",
+                "I scored 5M in duel today",
+                "is today's duel science?",
+                "good morning everyone",
+                "!vs today",
+            ):
+                self.assertIsNone(
+                    reports.detect_natural_report_cmd(casual),
+                    f'falso positivo para: {casual}')
         finally:
             shutil.rmtree(td, ignore_errors=True)
 

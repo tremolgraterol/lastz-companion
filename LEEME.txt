@@ -11,8 +11,9 @@ WHAT IT DOES (by itself, while the game is open):
   - Helps all allies, repairs queues, heals the wounded
   - Claims mail, gifts, radar, tasks, resources
   - Answers alliance / R4-R5 chats (per your settings)
-  - On-demand R4/R5 chat reports: !report, !top, !vs, !nooutput, !loss,
-    !inactive, !player <name>, !cmds (Spanish aliases also supported)
+  - On-demand chat reports: !duel / !vs today (today's duel scoreboard + top),
+    !vs (weekly), plus R4/R5 reports (!report, !top, !nooutput, !loss,
+    !inactive, !player <name>, !cmds) and natural duel questions without '!'
   - Windows notification + sound when you are attacked
   - Visual panel (normal window with optional 📌 pin): status, activity,
     reports and live logs

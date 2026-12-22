@@ -320,17 +320,21 @@ tools/              utilidades sueltas
 - **Briefing diario del VS**: en modo `--auto`, un mensaje al día (desde las
   8h) dice a la alianza qué puntúa hoy el Duel — texto fijo (`VS_TIPS` en
   `bot/alliance_data.py`), sin LLM.
-- **Reportes bajo demanda por chat (R4/R5)**: los oficiales de la alianza
-  (R4/R5, verificados contra el roster en vivo) pueden pedir reportes compactos
-  directamente en el chat de alianza o R4/R5 — sin subir imágenes y sin LLM:
-  - `!reporte` / `!report` — resumen ejecutivo (top, sin aporte, bajas, inactivos)
-  - `!top [N]` — top de jugadores por Score ponderado
+- **Reportes bajo demanda por chat (`!` explícitos + preguntas naturales)**:
+  pide reportes compactos directo en el chat de alianza o R4/R5 — sin subir
+  imágenes y sin LLM. Tu propia cuenta puede invocarlos con `!` sin riesgo de
+  bucle, y otros miembros también pueden preguntar en lenguaje natural (ej.
+  *"So, if I want today's duel rankings?"*, *"¿cómo va el duelo hoy?"*):
+  - `!duelo [N]` / `!duel [N]` / `!vs hoy [N]` / `!vs today [N]` — **ranking del
+    duelo de hoy** (marcador equipo vs rival + top del día; público en modo auto)
   - `!vs [N]` — ranking semanal de VS
-  - `!sinaporte` / `!nooutput` — conectados con aporte mínimo o nulo
-  - `!bajas` / `!loss` — pérdidas de poder (distingue guerra/kills vs abandono)
-  - `!inactivos` / `!inactive` — ≥2 días sin conectar
-  - `!jugador <nombre>` / `!player <nombre>` — ficha individual con métricas
-  - `!comandos` / `!cmds` — lista rápida de comandos
+  - `!reporte` / `!report` — resumen ejecutivo (solo R4/R5)
+  - `!top [N]` — top de jugadores por Score ponderado (solo R4/R5)
+  - `!sinaporte` / `!nooutput` — conectados con aporte mínimo o nulo (solo R4/R5)
+  - `!bajas` / `!loss` — pérdidas de poder, guerra/kills vs abandono (solo R4/R5)
+  - `!inactivos` / `!inactive` — ≥2 días sin conectar (solo R4/R5)
+  - `!jugador <nombre>` / `!player <nombre>` — ficha individual con métricas (solo R4/R5)
+  - `!comandos` / `!cmds` — lista rápida de comandos (solo R4/R5)
 - Solo responde **preguntas** (o comandos `!` de oficiales), cooldown de 120s
   por sala en auto, respuestas ≤350 chars, tono de jugador, nunca se delata.
 - Modos: `suggest` (te propone la respuesta), `--auto` (responde solo),

@@ -128,6 +128,55 @@ def live_vs(ranking_dir, semana=None):
     return dict(tot)
 
 
+def live_vs_today(ranking_dir, fecha=None):
+    """Ranking VS del dia (`fecha` o ultimo dia de la semana ISO actual).
+    Fuente: lastz.db; fallback a ranking/vs/<semana>/*.csv."""
+    try:
+        import db as _db
+        res = _db.vs_today(ranking_dir, fecha)
+        if res is not None:
+            return res
+    except Exception:
+        pass
+    iso = dt.date.today().isocalendar()
+    semana = '%04d-W%02d' % (iso[0], iso[1])
+    vdir = os.path.join(ranking_dir, 'vs', semana)
+    files = sorted(f for f in glob.glob(os.path.join(vdir, '*.csv'))
+                   if os.path.basename(f) != 'resumen.json')
+    if fecha:
+        files = [f for f in files if os.path.basename(f).startswith(fecha)]
+    if not files:
+        return None
+    fpath = files[-1]
+    fname = os.path.basename(fpath)[:-4]
+    dia, _, tema = fname.partition('_')
+    mia, rival = [], []
+    try:
+        with open(fpath, encoding='utf-8-sig') as _f:
+            for r in csv.DictReader(_f):
+                al = (r.get('alianza') or '').strip().lower()
+                sc = int(re.sub(r'\D', '', r.get('score') or '0') or 0)
+                try:
+                    pos = int(r.get('pos') or 0)
+                except ValueError:
+                    pos = 0
+                item = (pos, r.get('nombre') or '?', sc)
+                if al == 'mia':
+                    mia.append(item)
+                elif al == 'rival':
+                    rival.append(item)
+    except Exception:
+        return None
+    mia.sort(key=lambda x: (-x[2], x[0]))
+    rival.sort(key=lambda x: (-x[2], x[0]))
+    return dict(
+        dia=dia, tema=tema, ts='',
+        mia=mia, rival=rival,
+        mia_total=sum(x[2] for x in mia),
+        rival_total=sum(x[2] for x in rival),
+    )
+
+
 def _prev_iso_weeks(semana, count=4):
     mon = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
     out = []
@@ -641,6 +690,7 @@ _ES_CMDS = {
     '!inactivos': 'inactivos',
     '!jugador': 'jugador', '!miembro': 'jugador',
     '!comandos': 'comandos',
+    '!duelo': 'vs_today', '!vshoy': 'vs_today', '!hoy': 'vs_today',
 }
 _EN_CMDS = {
     '!report': 'reporte', '!summary': 'reporte',
@@ -649,17 +699,88 @@ _EN_CMDS = {
     '!inactive': 'inactivos',
     '!player': 'jugador', '!member': 'jugador',
     '!cmds': 'comandos',
+    '!duel': 'vs_today', '!vstoday': 'vs_today', '!today': 'vs_today',
 }
 _NEUTRAL_CMDS = {
     '!top': 'top', '!vs': 'vs',
 }
 CHAT_REPORT_CMDS = {**_ES_CMDS, **_EN_CMDS, **_NEUTRAL_CMDS}
 
+_NAT_ASCII = str.maketrans('áéíóúüñäöàâçèêëîïôùû', 'aeiouunaoaaceeeiiouu')
+_NAT_ASK_RE = re.compile(
+    r"\b(want|show|give|see|check|get|list|who|what|how|where|anyone|"
+    r"can we|could you|ver|dame|muestra|muestrame|quiero|pasa|pasame|"
+    r"como va|quien va|quienes|cual es|cuanto|voir|qui est|comment va|"
+    r"classement)\b"
+)
+_NAT_DUEL_RE = re.compile(r"\b(duel|duelo|vs|alliance duel)\b")
+_NAT_RANK_RE = re.compile(
+    r"\b(rank|ranks|ranking|rankings|top|score|scores|point|points|"
+    r"puntaje|puntos|tabla|standing|standings|leaderboard|classement|"
+    r"posicion|posiciones|marcador|primero|ganando|winning|leading|"
+    r"first|va|vamos|van)\b"
+)
+_NAT_TODAY_RE = re.compile(
+    r"\b(today|todays|hoy|daily|diario|del dia|aujourd|now|ahora|"
+    r"actual|current)\b"
+)
+_NAT_WEEK_RE = re.compile(r"\b(week|weekly|semana|semanal|semaine)\b")
+_NAT_ES_HINT = re.compile(
+    r"\b(hoy|duelo|como|quien|quienes|puntos|puntaje|tabla|marcador|"
+    r"diario|dia|semana|semanal|inactivos|inactivo|sin aporte|bajas|"
+    r"poder|reporte|resumen|alianza|ver|dame|quiero)\b"
+)
+
 
 def is_report_cmd(text):
     """True si el mensaje empieza con un disparador de reporte reconocido."""
     parts = (text or '').strip().split()
     return bool(parts and parts[0].lower() in CHAT_REPORT_CMDS)
+
+
+def is_public_report_cmd(text):
+    """True para reportes de datos publicos del juego (duelo/VS), que no
+    exponen metricas internas de gestion (inactivos, sin aporte, bajas)."""
+    parts = (text or '').strip().split()
+    if not parts:
+        return False
+    kind = CHAT_REPORT_CMDS.get(parts[0].lower())
+    return kind in ('vs_today', 'vs')
+
+
+def detect_natural_report_cmd(text):
+    """Detecta peticiones claras en lenguaje natural (sin '!') y devuelve
+    el comando canonico equivalente (ej. '!vs today', '!vs hoy', '!inactive'),
+    o None si es charla normal. Conservador para evitar falsos positivos."""
+    raw = (text or '').strip()
+    if len(raw) < 6 or raw.startswith('!'):
+        return None
+    low = raw.lower().translate(_NAT_ASCII)
+    low_clean = re.sub(r"['’]", '', low)
+    has_ask = ('?' in raw) or bool(_NAT_ASK_RE.search(low_clean))
+    if not has_ask:
+        return None
+    es = bool(_NAT_ES_HINT.search(low_clean))
+
+    # 1) Duelo / VS de hoy o semanal
+    if _NAT_DUEL_RE.search(low_clean) and _NAT_RANK_RE.search(low_clean):
+        if _NAT_TODAY_RE.search(low_clean):
+            return '!vs hoy' if es else '!vs today'
+        if _NAT_WEEK_RE.search(low_clean):
+            return '!vs sem' if es else '!vs week'
+
+    # 2) Reportes de gestion (seran filtrados por rol R4/R5 en el caller)
+    if re.search(r"\b(no output|sin aporte|no aportan|no contribuyen|zero output)\b", low_clean):
+        return '!sinaporte' if es else '!nooutput'
+    if re.search(r"\b(power loss|lost power|perdida de poder|perdio poder|perdieron poder|bajas de poder)\b", low_clean):
+        return '!bajas' if es else '!loss'
+    if re.search(r"\b(inactivos|inactivo|inactive|sin conectar)\b", low_clean) and re.search(
+            r"\b(who|quien|quienes|list|lista|show|ver|dame|report|reporte|players|members|miembros|jugadores)\b",
+            low_clean):
+        return '!inactivos' if es else '!inactive'
+    if re.search(r"\b(alliance report|weekly report|reporte de alianza|reporte semanal|resumen semanal)\b", low_clean):
+        return '!reporte' if es else '!report'
+    return None
 
 
 def is_officer(ranking_dir, sender):
@@ -773,10 +894,64 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
 
     if kind == 'comandos':
         return [(
-            'Commands (R4/R5): !report | !top | !vs | !nooutput | !loss | !inactive | !player <name>'
+            'Commands (R4/R5): !report | !duel | !vs | !top | !nooutput | !loss | !inactive | !player <name>'
             if en else
-            'Comandos (R4/R5): !reporte | !top | !vs | !sinaporte | !bajas | !inactivos | !jugador <nombre>'
+            'Comandos (R4/R5): !reporte | !duelo | !vs | !top | !sinaporte | !bajas | !inactivos | !jugador <nombre>'
         )]
+
+    # Sub-modos de !vs: "!vs today [N]" / "!vs hoy [N]" -> vs_today;
+    # "!vs week [N]" / "!vs sem [N]" -> semanal fijando idioma
+    if kind == 'vs' and arg:
+        sub = arg.split()
+        s0 = sub[0].lower().translate(_NAT_ASCII)
+        if s0 in ('today', 'daily', 'hoy', 'dia'):
+            kind = 'vs_today'
+            if s0 in ('today', 'daily'):
+                lang, en = 'en', True
+            else:
+                lang, en = 'es', False
+            arg = ' '.join(sub[1:]).strip()
+        elif s0 in ('week', 'weekly', 'sem', 'semana', 'semanal'):
+            if s0 in ('week', 'weekly'):
+                lang, en = 'en', True
+            else:
+                lang, en = 'es', False
+            arg = ' '.join(sub[1:]).strip()
+
+    if kind == 'vs_today':
+        n = 8
+        if arg.isdigit():
+            n = max(3, min(15, int(arg)))
+        vt = live_vs_today(ranking_dir)
+        if not vt or not vt.get('mia'):
+            return ['No daily VS ranking captured yet.' if en
+                    else 'Sin datos del ranking VS de hoy aún.']
+        dia = vt.get('dia') or ''
+        tema_raw = (vt.get('tema') or '').strip()
+        tema_map = (
+            {'vehiculo': 'Vehicle', 'edificios': 'Buildings',
+             'ciencia': 'Science', 'heroes': 'Heroes',
+             'crecimiento': 'Growth', 'combate': 'Combat',
+             'prep': 'Prep', 'dia': 'Duel'} if en else
+            {'vehiculo': 'Vehículo', 'edificios': 'Edificios',
+             'ciencia': 'Ciencia', 'heroes': 'Héroes',
+             'crecimiento': 'Crecimiento', 'combate': 'Combate',
+             'prep': 'Prep', 'dia': 'Duelo'}
+        )
+        tema = tema_map.get(tema_raw.lower(), tema_raw)
+        mtot = int(vt.get('mia_total') or 0)
+        rtot = int(vt.get('rival_total') or 0)
+        tag = (' %s' % dia) + ((' · %s' % tema) if tema else '')
+        if rtot > 0:
+            score_s = (('Us %s vs Rival %s' if en else 'Nos %s vs Rival %s')
+                       % (_short_num(mtot), _short_num(rtot)))
+        else:
+            score_s = 'Total %s' % _short_num(mtot)
+        hdr = '[VS%s | %s]' % (tag, score_s)
+        top_mia = [x for x in vt['mia'] if x[2] > 0][:n] or vt['mia'][:n]
+        items = ['%d.%s(%s)' % (i, nm, _short_num(sc))
+                 for i, (_, nm, sc) in enumerate(top_mia, 1)]
+        return _pack_chunks(hdr, items, sep=' | ', max_len=255, max_msgs=3)
 
     # Semana opcional: !reporte 2026-W52
     sem = None
