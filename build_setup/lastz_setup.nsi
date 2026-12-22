@@ -20,8 +20,10 @@ InstallDir "$LOCALAPPDATA\Programs\lastz-companion"
 RequestExecutionLevel user
 ShowInstDetails show
 
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\lastz-companion.exe"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -29,21 +31,45 @@ ShowInstDetails show
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Spanish"
 
-Section "Install"
+Section "lastz-companion" SecApp
+  SectionIn RO
+  ; Cerrar instancia previa para poder actualizar archivos en uso
+  nsExec::ExecToLog 'taskkill /F /T /IM lastz-companion.exe'
+  Sleep 800
+
   SetOutPath $INSTDIR
+  ; Preservar config.json existente en actualizaciones
+  IfFileExists "$INSTDIR\config.json" 0 skip_cfg_bak
+    CopyFiles /SILENT "$INSTDIR\config.json" "$TEMP\lastz_cfg_bak.json"
+  skip_cfg_bak:
+
   File /r "${SRC_DIR}\*.*"
+
+  IfFileExists "$TEMP\lastz_cfg_bak.json" 0 skip_cfg_restore
+    CopyFiles /SILENT "$TEMP\lastz_cfg_bak.json" "$INSTDIR\config.json"
+    Delete "$TEMP\lastz_cfg_bak.json"
+  skip_cfg_restore:
+
+  nsExec::ExecToLog 'powershell -NoProfile -Command "Unblock-File -Path \"$INSTDIR\lastz-companion.exe\""'
+
   CreateDirectory "$SMPROGRAMS\lastz-companion"
   CreateShortcut "$SMPROGRAMS\lastz-companion\lastz-companion.lnk" \
     "$INSTDIR\INICIAR.bat" "" "$INSTDIR\lastz-companion.ico" 0
   CreateShortcut "$DESKTOP\lastz-companion.lnk" \
     "$INSTDIR\INICIAR.bat" "" "$INSTDIR\lastz-companion.ico" 0
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
-  IfSilent skip_launch
-  ExecShell "open" "$INSTDIR\INICIAR.bat"
-  skip_launch:
+SectionEnd
+
+Section "Start with Windows" SecAutostart
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" \
+    "LastZCompanion" '"$INSTDIR\lastz-companion.exe"'
 SectionEnd
 
 Section "Uninstall"
+  nsExec::ExecToLog 'taskkill /F /T /IM lastz-companion.exe'
+  Sleep 800
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "LastZCompanion"
+  Delete "$SMSTARTUP\lastz_companion.bat"
   Delete "$SMPROGRAMS\lastz-companion\lastz-companion.lnk"
   RMDir "$SMPROGRAMS\lastz-companion"
   Delete "$DESKTOP\lastz-companion.lnk"

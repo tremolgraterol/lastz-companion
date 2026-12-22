@@ -41,7 +41,7 @@ of its publisher; no game assets are used here.</sub>
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
 | **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR**. Also captured automatically every ~30 min into SQLite (`lastz.db`) for the **Reports** tab |
-| **`dashboard`** | Live desktop panel (`lastz-companion.exe`): **Status** (game, watch, alliance, player, online, daily VS), **Activity** (live presence), **Reports** (Power, Kills, Weekly/Daily Contribution, HQ, Rank & VS with **ISO week selector**, search, farm filter & **Export CSV**), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
+| **`dashboard`** | Live desktop panel (`lastz-companion.exe`): **Status** (game, watch, alliance, player, online, daily VS), **Activity** (live presence), **Reports** (unified general tracking: `Status`, activity-weighted `Score 0–100`, `Hours`, `ΔPower`, `ΔKills`, `Contrib.`, `VS wk`, `Off`, filter for `No output` / `Power loss` / `Inactive`, **ISO week selector**, farm filter & **Export CSV**), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
 | **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
 
 <p align="center">
@@ -54,22 +54,34 @@ of its publisher; no game assets are used here.</sub>
 
 ## Quick start
 
-**Windows Installer (recommended — no Python required)**: download
+**Windows Installer (recommended — zero prerequisites)**: download
 [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest)
-(or the portable `lastz-companion.zip`) from the latest Release, install
-and open **lastz-companion**. Click **Settings** on the bottom bar to
-pick your UI language (`auto / es / en`), chatbot mode, and options.
+(or the portable `lastz-companion.zip`) from the latest Release. It
+bundles Python, Frida, SQLite and the game agent — **no Python, Node or
+Git needed**. Installs per-user (no Admin required), offers optional
+**Start with Windows**, closes running instances automatically on
+upgrade, and preserves both your `config.json` and `ranking/lastz.db`.
+Use **`🌐 EN / ES / Auto`** in the header or **Settings** on the bottom
+bar to configure language, chatbot mode, and options.
+
+> **Clean PC notes**:
+> - **LM Studio is optional**: all automation, alerts, reports and quick
+>   KB replies work out of the box without it; install LM Studio only if
+>   you want free-form local AI chat (`qwen/qwen3.5-9b`).
+> - **Same privilege level**: run `Survival.exe` and `lastz-companion.exe`
+>   under the same user level (if the game runs as Administrator, Frida
+>   cannot attach from a non-elevated process).
+> - **Antivirus/SmartScreen**: the installer is not commercially code-signed
+>   and Frida injection can trigger heuristic warnings on a fresh PC. Click
+>   *More info → Run anyway* (and add the install folder to Defender
+>   exclusions if blocked). All code is open and auditable — see the
+>   [wiki FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
 
 **From source (developers / one-click)**: double-click [`install.bat`](install.bat) — it
 auto-installs Python if missing (via `winget`, zero interaction),
 installs `frida`, optionally adds the bot to Windows startup and tests
 the live connection. No technical knowledge needed — if anything fails,
 the installer tells you exactly what to do.
-
-> **Antivirus/SmartScreen**: it may warn — injecting into the game
-> process (Frida) is a pattern heuristics confuse with malware. It's not
-> a virus: all the code is auditable. If blocked, add the folder to your
-> AV exclusions. Details in the [wiki FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
 
 ```bash
 # or manually:

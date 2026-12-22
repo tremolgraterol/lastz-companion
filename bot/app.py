@@ -96,8 +96,12 @@ def _game_running():
 def _chat_mode():
     try:
         import json
-        cfg = json.load(open(os.path.join(BASE_DIR, 'config.json'),
-                             encoding='utf-8'))
+        cfg = {}
+        for fn in ('config.json', 'config.local.json'):
+            p = os.path.join(BASE_DIR, fn)
+            if os.path.exists(p):
+                with open(p, encoding='utf-8') as f:
+                    cfg.update(json.load(f))
         return cfg.get('chat_mode', 'suggest')
     except Exception:
         return 'suggest'

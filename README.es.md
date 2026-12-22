@@ -39,7 +39,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
 | **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR**. También se capturan automáticamente cada ~30 min en SQLite (`lastz.db`) para la pestaña **Informes** |
-| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`): **Estado** (juego, watch, alianza, jugador, online, VS hoy), **Actividad** (presencia en vivo), **Informes** (Poder, Matanzas, Contribución semanal/diaria, HQ, Rango y VS con **selector de semana ISO**, búsqueda, filtro de farms y **Exportar CSV**), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
+| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`): **Estado** (juego, watch, alianza, jugador, online, VS hoy), **Actividad** (presencia en vivo), **Informes** (seguimiento general unificado: `Estado`, `Score 0–100` ponderado por actividad efectiva, `Horas`, `ΔPoder`, `ΔKills`, `Contrib.`, `VS sem`, `Off`, filtro `Sin aporte` / `Pérdida de poder` / `Inactivos`, **selector de semana ISO**, filtro de farms y **Exportar CSV**), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
 | **`presencia`** | Observador de conexiones: quién se conecta y cuándo → mapa de zonas horarias de tu alianza, solapamiento contigo, actividad por día |
 
 <p align="center">
@@ -52,23 +52,35 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 
 ## Uso rápido
 
-**Instalador Windows (recomendado — sin instalar Python)**: descarga
+**Instalador Windows (recomendado — cero requisitos previos)**: descarga
 [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest)
-(o el ZIP portable `lastz-companion.zip`) desde el último Release, instala
-y abre **lastz-companion**. Haz clic en **Configuración / Settings** en la
-barra inferior para elegir el idioma de la interfaz (`auto / es / en`),
-modo del chatbot y opciones.
+(o el ZIP portable `lastz-companion.zip`) desde el último Release. Ya
+empaqueta Python, Frida, SQLite y el agente del juego — **no necesitas
+instalar Python, Node ni Git**. Instala por usuario (sin pedir
+Administrador), incluye opción de **arranque con Windows**, cierra
+instancias previas automáticamente al actualizar y conserva intactos tu
+`config.json` y `ranking/lastz.db`. Usa **`🌐 EN / ES / Auto`** arriba o
+**Configuración / Settings** abajo para ajustar idioma, chatbot y opciones.
+
+> **Notas para un PC limpio / Sandbox**:
+> - **LM Studio es opcional**: toda la automatización, alertas, informes y
+>   respuestas rápidas del KB funcionan sin instalar nada extra; solo
+>   necesitas LM Studio si quieres chat libre con IA local (`qwen/qwen3.5-9b`).
+> - **Mismo nivel de permisos**: abre `Survival.exe` y `lastz-companion.exe`
+>   con el mismo nivel de usuario (si el juego corre como Administrador,
+>   Frida no podrá adjuntarse desde un proceso sin elevar).
+> - **Antivirus / SmartScreen**: el instalador no tiene firma digital
+>   comercial y la inyección Frida puede activar avisos heurísticos la
+>   primera vez. Haz clic en *Más información → Ejecutar de todas formas*
+>   (y agrega la carpeta a exclusiones de Defender si lo bloquea). Todo el
+>   código es abierto y auditable — detalles en el
+>   [FAQ de la wiki](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
 
 **Desde código fuente (desarrolladores / un click)**: doble click en [`install.bat`](install.bat) — instala
 Python automáticamente si no lo tienes (vía `winget`, sin tocar nada),
 instala `frida`, ofrece auto-arranque con Windows y prueba la conexión
 en vivo. No necesitas saber nada técnico: si algo falla, el instalador
 te dice exactamente qué hacer.
-
-> **Antivirus/SmartScreen**: puede advertir — inyectar en el proceso del
-> juego (Frida) es patrón que la heurística confunde con malware. No hay
-> virus: todo el código es auditable. Si bloquea, agrega la carpeta a
-> exclusiones. Detalles en el [FAQ de la wiki](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
 
 ```bash
 # o manualmente:

@@ -13,8 +13,9 @@ WHAT IT DOES (by itself, while the game is open):
   - Answers alliance / R4-R5 chats (per your settings)
   - Windows notification + sound when you are attacked
   - Visual panel: status, activity, reports and live logs
-  - Reports tab: Power, Kills, Weekly/Daily Contribution, HQ, Rank & VS
-    stored in SQLite (ranking/lastz.db) with ISO week selector + Export CSV
+  - Reports tab: unified general tracking (Status, activity-weighted
+    Score 0-100, Hours, ΔPower, ΔKills, Contrib, VS wk, Off), filters
+    (No output, Power loss War vs Drop, Inactive) + ISO week + Export CSV
   - Shows YOUR alliance and YOUR player (read from the game)
 
 PANEL BUTTONS:
@@ -23,15 +24,17 @@ PANEL BUTTONS:
   - Restart app restarts the whole program
 
 EDITABLE FILES (next to the exe):
-  config.json        bot settings
+  config.json        bot settings (preserved on installer upgrades)
   game_knowledge.md  chatbot knowledge base (editable)
 
 NOTES:
-  - The game must be OPEN (Survival.exe).
-  - If Windows SmartScreen warns: use INICIAR.bat (it unblocks the
-    exe for you) or on the warning: "More info" -> "Run anyway".
-    It only shows the first time.
-  - The exe is digitally signed (publisher: Tr3w0L).
+  - No Python, Node or Git needed — everything is bundled.
+  - The game must be OPEN (Survival.exe) at the SAME user privilege level
+    (if the game runs as Administrator, Frida cannot attach from a normal user).
+  - LM Studio is optional: automation, alerts, reports and quick KB replies
+    work out of the box without it; install LM Studio only for free-form AI chat.
+  - If Windows SmartScreen warns: click "More info" -> "Run anyway" (or add
+    the folder to Windows Defender exclusions if blocked).
   - Logs: %TEMP%\lastz_watch.log (Logs tab in the panel).
   - UI language: use the top-bar 🌐 EN / ES / Auto selector (instant switch)
     or Settings -> "Interface language". 'auto' follows your Windows language.
