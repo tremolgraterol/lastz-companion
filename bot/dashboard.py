@@ -390,13 +390,14 @@ def live_report(ranking_dir, semana=None):
                     online=False, farm=_es_farm(nm)))
                 row[field] = val
 
+    has_roster = bool(by_key)
     vs = live_vs(ranking_dir, semana)
     for nm, sc in vs.items():
         kk = _norm_key(nm)
         row = by_key.get(kk)
         if row is not None:
             row['vs_sem'] = int(sc or 0)
-        else:
+        elif not has_roster:
             by_key[kk] = dict(
                 nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
                 contrib_sem=0, contrib_dia=0, vs_sem=int(sc or 0),
@@ -411,7 +412,7 @@ def live_report(ranking_dir, semana=None):
         row = by_key.get(kk)
         if row is not None:
             row['vs_4w'] = int(sc or 0)
-        else:
+        elif not has_roster:
             by_key[kk] = dict(
                 nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
                 contrib_sem=0, contrib_dia=0, vs_sem=0,
@@ -421,12 +422,14 @@ def live_report(ranking_dir, semana=None):
 
     rows = list(by_key.values())
     # Formula esfuerzo vs resultado:
-    # (kills + 4weeks_vs + weekly_vs + weekly_contrib) * HQ_level
+    # raw = (kills + 4weeks_vs + weekly_vs + weekly_contrib) * HQ_level
     # cada parametro puntuado de 1 a 100 por orden (mejor=100, peor=1)
+    # y normalizado a escala 0..100 (mejor=100.0) conservando el orden exacto
     pk = _rank_pts_100(rows, 'matanzas')
     p4 = _rank_pts_100(rows, 'vs_4w')
     p1 = _rank_pts_100(rows, 'vs_sem')
     pc = _rank_pts_100(rows, 'contrib_sem')
+    max_raw = 0.0
     for r in rows:
         nm = r['nombre']
         r['pts_kills'] = pk.get(nm, 1.0)
@@ -434,10 +437,15 @@ def live_report(ranking_dir, semana=None):
         r['pts_vs1w'] = p1.get(nm, 1.0)
         r['pts_contrib'] = pc.get(nm, 1.0)
         hq = r['nivel'] if r['nivel'] > 0 else 1
-        r['score'] = round(
+        raw = round(
             (r['pts_kills'] + r['pts_vs4w']
              + r['pts_vs1w'] + r['pts_contrib']) * hq, 1)
+        r['score_raw'] = raw
+        if raw > max_raw:
+            max_raw = raw
         r['vs_4w_wks'] = nw4
+    for r in rows:
+        r['score'] = round(r['score_raw'] * 100.0 / max_raw, 1) if max_raw > 0 else 0.0
 
     return fecha, rows
 
@@ -913,18 +921,18 @@ class App(tk.Tk):
         ])
 
     # ================= TAB INFORMES (vivo + imagenes si hay) =================
-    INF_COLS = [('pos', '#', 32),
+    INF_COLS = [('pos', '#', 34),
                 ('nombre', _('Jugador'), 145),
-                ('rango', _('Rango'), 44),
-                ('nivel', 'HQ', 36),
-                ('score', _('Score'), 70),
-                ('poder', _('Poder'), 68),
-                ('matanzas', _('Matanzas'), 80),
-                ('contrib_sem', _('Contrib. sem'), 82),
-                ('contrib_dia', _('Contrib. hoy'), 74),
-                ('vs_sem', _('VS sem'), 80),
+                ('rango', _('Rango'), 56),
+                ('nivel', 'HQ', 38),
+                ('score', _('Score'), 62),
+                ('poder', _('Poder'), 70),
+                ('matanzas', _('Matanzas'), 82),
+                ('contrib_sem', _('Contrib. sem'), 92),
+                ('contrib_dia', _('Contrib. hoy'), 90),
+                ('vs_sem', _('VS sem'), 82),
                 ('vs_4w', _('VS 4sem'), 84),
-                ('dias_off', _('Off'), 40)]
+                ('dias_off', _('Off'), 42)]
 
     def _tab_informes(self, nb):
         f = ttk.Frame(nb)
@@ -1167,7 +1175,7 @@ class App(tk.Tk):
         for i, r in enumerate(rows, 1):
             rg = ('R%d' % r['rango']) if r['rango'] > 0 else '—'
             nv = str(r['nivel']) if r['nivel'] > 0 else '—'
-            sc_txt = ('%s' % format(round(r.get('score', 0)), ',')
+            sc_txt = ('%.1f' % r.get('score', 0)
                       if r.get('score', 0) > 0 else '—')
             off = 'ON' if r['online'] else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d')
             vals = (i, r['nombre'], rg, nv, sc_txt,
@@ -1224,8 +1232,8 @@ class App(tk.Tk):
         try:
             with open(out, 'w', newline='', encoding='utf-8-sig') as f:
                 w = csv.writer(f)
-                w.writerow(['pos', 'nombre', 'rango', 'hq', 'score', 'poder',
-                            'matanzas', 'contrib_sem', 'contrib_dia',
+                w.writerow(['pos', 'nombre', 'rango', 'hq', 'score', 'score_raw',
+                            'poder', 'matanzas', 'contrib_sem', 'contrib_dia',
                             'vs_sem', 'vs_4sem',
                             'pts_kills', 'pts_vs4w', 'pts_vs1w', 'pts_contrib',
                             'dias_off', 'farm'])
@@ -1233,7 +1241,8 @@ class App(tk.Tk):
                     w.writerow([
                         i, r['nombre'],
                         ('R%d' % r['rango']) if r['rango'] > 0 else '',
-                        r['nivel'], r.get('score', 0), r['poder'], r['matanzas'],
+                        r['nivel'], r.get('score', 0), r.get('score_raw', 0),
+                        r['poder'], r['matanzas'],
                         r['contrib_sem'], r['contrib_dia'],
                         r['vs_sem'], r.get('vs_4w', 0),
                         r.get('pts_kills', 0), r.get('pts_vs4w', 0),

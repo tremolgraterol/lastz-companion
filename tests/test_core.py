@@ -163,7 +163,8 @@ class TestDashboardData(unittest.TestCase):
         ):
             db.save_vs(self.dir, dia + 'T12:00:00', dia, 'dia',
                        [('mia', 1, 'Top', wscore_top),
-                        ('mia', 2, 'Low', wscore_low)])
+                        ('mia', 2, 'Low', wscore_low),
+                        ('mia', 3, 'Departed', 5000)])
         db.save_member_metrics(
             self.dir, '2026-12-21T12:00:00', '2026-12-21',
             [('u1', 'Top', 5, 30, 150000000, 2000000, 1000, 25000, 1, 0),
@@ -171,14 +172,18 @@ class TestDashboardData(unittest.TestCase):
 
         _, rows = dashboard.live_report(self.dir, '2026-W52')
         by = {r['nombre']: r for r in rows}
+        # Ex-miembros solo presentes en VS se filtran cuando existe roster
+        self.assertNotIn('Departed', by)
         # 4 semanas exactas: 1000+2000+3000+4000 = 10000 (W48 excluida)
         self.assertEqual(by['Top']['vs_4w'], 10000)
         self.assertEqual(by['Low']['vs_4w'], 1000)
         self.assertEqual(by['Top']['vs_4w_wks'], 4)
-        # Mejor=100 en los 4 parametros -> 400 * HQ(30) = 12000.0
-        self.assertEqual(by['Top']['score'], 12000.0)
-        # Peor=1 en los 4 parametros -> 4 * HQ(20) = 80.0
-        self.assertEqual(by['Low']['score'], 80.0)
+        # Mejor=100 en los 4 parametros -> raw=400*30=12000, normalizado=100.0
+        self.assertEqual(by['Top']['score_raw'], 12000.0)
+        self.assertEqual(by['Top']['score'], 100.0)
+        # Peor=1 en los 4 parametros -> raw=4*20=80, normalizado=0.7
+        self.assertEqual(by['Low']['score_raw'], 80.0)
+        self.assertEqual(by['Low']['score'], round(80.0 * 100.0 / 12000.0, 1))
 
 
 class TestChatbotFilters(unittest.TestCase):

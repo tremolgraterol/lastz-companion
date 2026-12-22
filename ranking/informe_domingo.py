@@ -206,6 +206,10 @@ def main():
                         pct_vs=round(pct(vs_sem, kk), 3),
                         pts_sem=p_sem, pts_kills=p_kl, pts_act=p_act, pts_dia=p_dia, pts_pow=p_pow, pts_vs=p_vs))
 
+    max_esf = max((r['score_esfuerzo'] for r in out), default=0.0)
+    for r in out:
+        r['score_esfuerzo_raw'] = r['score_esfuerzo']
+        r['score_esfuerzo'] = round(r['score_esfuerzo'] * 100.0 / max_esf, 1) if max_esf > 0 else 0.0
     out.sort(key=lambda x: -x['score'])
     # racha: semanas consecutivas bajo el nivel (<45 o sin donar)
     streak_file = os.path.join(BASE, 'rachas.csv')
@@ -228,14 +232,14 @@ def main():
 
     # escribir baremo de esta semana
     w = csv.writer(open(os.path.join(hdir, 'baremo.csv'), 'w', newline='', encoding='utf-8-sig'))
-    w.writerow(['miembro', 'score', 'score_esfuerzo', 'hq', 'sugerencia', 'poder', 'contrib_sem', 'contrib_hoy', 'matanzas', 'vs_4sem', 'dias_off',
+    w.writerow(['miembro', 'score', 'score_esfuerzo', 'score_esfuerzo_raw', 'hq', 'sugerencia', 'poder', 'contrib_sem', 'contrib_hoy', 'matanzas', 'vs_4sem', 'dias_off',
                 'rk_sem', 'pct_sem', 'pts_sem', 'rk_kills', 'pct_kills', 'pts_kills', 'pts_act',
                 'rk_dia', 'pct_dia', 'pts_dia', 'rk_pow', 'pct_pow', 'pts_pow',
                 'rk_vs', 'pct_vs', 'pts_vs',
                 'farm', 'elegible', 'score_prev', 'delta', 'excepcion'])
     for r in out:
         delta = '' if r['prev'] is None else round(r['score'] - r['prev'], 1)
-        w.writerow([r['miembro'], r['score'], r['score_esfuerzo'], r['hq'], r['sug'], r['poder'], r['sem'], r['hoy'], r['kills'], r['vs_4sem'], r['dias'],
+        w.writerow([r['miembro'], r['score'], r['score_esfuerzo'], r['score_esfuerzo_raw'], r['hq'], r['sug'], r['poder'], r['sem'], r['hoy'], r['kills'], r['vs_4sem'], r['dias'],
                     r['rk_sem'], r['pct_sem'], r['pts_sem'], r['rk_kills'], r['pct_kills'], r['pts_kills'], r['pts_act'],
                     r['rk_dia'], r['pct_dia'], r['pts_dia'], r['rk_pow'], r['pct_pow'], r['pts_pow'],
                     r['rk_vs'], r['pct_vs'], r['pts_vs'],
