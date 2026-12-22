@@ -418,6 +418,8 @@ class TestDomainModules(unittest.TestCase):
             self.assertIn('GhostR1', ina_txt)
             pl_txt = reports.format_chat_report(td, '!jugador BossR5')[0]
             self.assertIn('R5·HQ30', pl_txt)
+            self.assertIn('172.0M(+2.0M)', pl_txt)
+            self.assertIn('505.0K(+5.0K)', pl_txt)
             self.assertIsNone(reports.format_chat_report(td, 'hola equipo'))
 
             # Duelo de hoy (!duel / !vs today / !vs hoy) + totales mia vs rival

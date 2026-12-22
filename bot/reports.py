@@ -1098,24 +1098,27 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
         rg = ('R%d·' % r['rango']) if r.get('rango', 0) > 0 else ''
         hq = ('HQ%d' % r['nivel']) if r.get('nivel', 0) > 0 else 'HQ?'
         est = est_map.get(r.get('estado_key'), r.get('estado_lbl', ''))
-        dp = (_short_delta(r['delta_poder'])
-              if r.get('has_baseline') and not r.get('nuevo') else '—')
-        dk = (_short_delta(r['delta_kills'])
-              if r.get('has_baseline') and not r.get('nuevo') else '—')
+        pw_s = _short_num(r.get('poder', 0)) if r.get('poder', 0) > 0 else '—'
+        kl_s = _short_num(r.get('matanzas', 0)) if r.get('matanzas', 0) > 0 else '0'
+        if r.get('has_baseline') and not r.get('nuevo'):
+            if int(r.get('delta_poder') or 0) != 0:
+                pw_s += '(%s)' % _short_delta(r['delta_poder'])
+            if int(r.get('delta_kills') or 0) > 0:
+                kl_s += '(%s)' % _short_delta(r['delta_kills'])
         off = 'ON' if r.get('online') else ('%dd' % int(r.get('dias_off') or 0))
         if en:
-            line = ('%s [%s%s] %s | Score %.1f | %s | dPwr %s | dKills %s | '
+            line = ('%s [%s%s] %s | Score %.1f | %s | Pwr %s | Kills %s | '
                     'Contrib %s | VS %s | Off %s'
                     % (r['nombre'], rg, hq, est, r.get('score', 0),
                        _short_h(r.get('min_sem', 0), r.get('dias_off', 0)),
-                       dp, dk, _short_num(r.get('contrib_sem', 0)),
+                       pw_s, kl_s, _short_num(r.get('contrib_sem', 0)),
                        _short_num(r.get('vs_sem', 0)), off))
         else:
-            line = ('%s [%s%s] %s | Score %.1f | %s | ΔPod %s | ΔKills %s | '
+            line = ('%s [%s%s] %s | Score %.1f | %s | Pod %s | Kills %s | '
                     'Contrib %s | VS %s | Off %s'
                     % (r['nombre'], rg, hq, est, r.get('score', 0),
                        _short_h(r.get('min_sem', 0), r.get('dias_off', 0)),
-                       dp, dk, _short_num(r.get('contrib_sem', 0)),
+                       pw_s, kl_s, _short_num(r.get('contrib_sem', 0)),
                        _short_num(r.get('vs_sem', 0)), off))
         return [line[:255]]
 

@@ -570,17 +570,17 @@ class App(tk.Tk):
 
     # ================= TAB INFORMES (seguimiento general + filtro) =================
     INF_COLS = [('pos', '#', 32),
-                ('nombre', _('Jugador'), 135),
-                ('rango', _('Rango'), 48),
+                ('nombre', _('Jugador'), 130),
+                ('rango', _('Rango'), 44),
                 ('nivel', 'HQ', 34),
-                ('estado_lbl', _('Estado'), 88),
-                ('score', _('Score'), 52),
-                ('min_sem', _('Horas'), 52),
-                ('delta_poder', _('ΔPoder'), 72),
-                ('delta_kills', _('ΔKills'), 66),
-                ('contrib_sem', _('Contrib.'), 76),
-                ('vs_sem', _('VS sem'), 80),
-                ('dias_off', _('Off'), 38)]
+                ('estado_lbl', _('Estado'), 82),
+                ('score', _('Score'), 48),
+                ('min_sem', _('Horas'), 48),
+                ('poder', _('Poder'), 112),
+                ('matanzas', _('Matanzas'), 102),
+                ('contrib_sem', _('Contrib.'), 72),
+                ('vs_sem', _('VS sem'), 78),
+                ('dias_off', _('Off'), 36)]
 
     INF_FILTERS = [
         ('todos', _('Todos')),
@@ -847,25 +847,31 @@ class App(tk.Tk):
             return '—'
         return '%.1fM' % (v / 1e6) if v >= 1e6 else format(int(v), ',')
 
-    def _fmt_delta_poder(self, r):
+    def _fmt_poder_cell(self, r):
+        base = self._fmt_poder(r.get('poder', 0))
         if not r.get('has_baseline') or r.get('nuevo'):
-            return '—'
-        v = int(r.get('delta_poder') or 0)
-        if v == 0:
-            return '0'
-        if abs(v) >= 1_000_000:
-            return '%+.1fM' % (v / 1e6)
-        if abs(v) >= 1_000:
-            return '%+.0fK' % (v / 1e3)
-        return '%+d' % v
+            return base
+        dv = int(r.get('delta_poder') or 0)
+        if dv == 0:
+            return base
+        if abs(dv) >= 1_000_000:
+            ds = '%+.1fM' % (dv / 1e6)
+        elif abs(dv) >= 1_000:
+            ds = '%+.0fK' % (dv / 1e3)
+        else:
+            ds = '%+d' % dv
+        return '%s (%s)' % (base, ds) if base != '—' else ds
 
-    def _fmt_delta_kills(self, r):
+    def _fmt_kills_cell(self, r):
+        k = int(r.get('matanzas') or 0)
+        base = format(k, ',') if k > 0 else '—'
         if not r.get('has_baseline') or r.get('nuevo'):
-            return '—'
-        v = int(r.get('delta_kills') or 0)
-        if v == 0:
-            return '0'
-        return ('+%s' % format(v, ',')) if v > 0 else format(v, ',')
+            return base
+        dk = int(r.get('delta_kills') or 0)
+        if dk <= 0:
+            return base
+        ds = '+%.1fK' % (dk / 1e3) if dk >= 1_000 else '+%d' % dk
+        return '%s (%s)' % (base, ds) if base != '—' else ds
 
     def _fmt_horas(self, mins):
         m = int(mins or 0)
@@ -933,8 +939,8 @@ class App(tk.Tk):
                    else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d'))
             vals = (i, r['nombre'], rg, nv, est_txt, sc_txt,
                     self._fmt_horas(r.get('min_sem', 0)),
-                    self._fmt_delta_poder(r),
-                    self._fmt_delta_kills(r),
+                    self._fmt_poder_cell(r),
+                    self._fmt_kills_cell(r),
                     self._fmt_num(r['contrib_sem']),
                     self._fmt_num(r['vs_sem']),
                     off)

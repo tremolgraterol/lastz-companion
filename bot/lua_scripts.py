@@ -106,16 +106,20 @@ if okA and type(ab) == 'table' then
 end
 local p = LuaEntry.Player
 if p then
-  -- armyPower = solo tropas; el poder del ranking esta en el member
-  local pw = p.armyPower or 0
-  pcall(function()
-    for uid, m in pairs(
-        DataCenter.AllianceMemberDataManager.allianceMembers or {}) do
-      if m.name == p.name and tonumber(m.power) then
-        pw = tonumber(m.power) break
+  -- p.power es el poder general en tiempo real (building+science+army+hero+tank);
+  -- fallback al cache de allianceMembers o armyPower solo si p.power falta.
+  local pw = tonumber(p.power) or 0
+  if pw <= 0 then
+    pw = tonumber(p.armyPower) or 0
+    pcall(function()
+      for uid, m in pairs(
+          DataCenter.AllianceMemberDataManager.allianceMembers or {}) do
+        if m.name == p.name and tonumber(m.power) then
+          pw = tonumber(m.power) break
+        end
       end
-    end
-  end)
+    end)
+  end
   emit('me', string.format('%s|%s|%s', tostring(p.name or '?'),
     tostring(p.serverId or '?'), tostring(pw)))
   -- volcado de campos *power* del Player para identificar el del HQ
@@ -929,11 +933,16 @@ return 'reclamando='..#uuids..' ayudas='..ayudas..' en_curso='..doing..' sent='.
 
 LUA_MEMBERS_DUMP = r"""
 local m = DataCenter.AllianceMemberDataManager
+local p = LuaEntry and LuaEntry.Player
+local myUid = p and tostring(p.uid or '') or ''
+local myPow = p and tonumber(p.power) or 0
 local out = {}
 for uid, v in pairs(m.allianceMembers or {}) do
-  out[#out+1] = table.concat({tostring(v.uid or uid),
+  local u = tostring(v.uid or uid)
+  local pw = (u == myUid and myPow > 0) and myPow or (tonumber(v.power) or 0)
+  out[#out+1] = table.concat({u,
     tostring(v.name or '?'), tostring(v.rank or 0),
-    tostring(v.power or 0), tostring(v.armyKill or 0),
+    tostring(pw), tostring(v.armyKill or 0),
     tostring(v.mainCityLv or 0), tostring(v.online and 1 or 0),
     tostring(v.offLineTime or 0)}, '\t')
 end
