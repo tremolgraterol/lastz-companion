@@ -1,70 +1,74 @@
-<p align="center"><img src="img/banner.jpeg" alt="lastz-companion" width="900"></p>
+<p align="center">
+  <img src="img/banner.jpeg" width="900" alt="lastz-companion">
+</p>
 
 <p class="readme-langs" align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.id.md">Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <b>Português</b> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 # lastz-companion
 
-> **Projeto de fãs — sem afiliação com a Florere Game.** Last Z® é marca
-> registrada dos seus donos. Nenhum asset do jogo é usado neste repo.
+**Seu copiloto para Last Z: Survival Shooter** — bot de rotinas, ferramentas de gestão de aliança e chatbot com LLM local. Tudo via injeção Lua ao vivo no processo do jogo: sem cliques, sem macros, sem OCR.
 
-**Bot para Last Z: Survival Shooter** que roda no PC junto ao cliente do
-jogo (Windows). Automatiza a rotina diária, responde perguntas no chat da
-aliança e publica notícias oficiais — 24/7.
+<sub>Projeto de fãs, sem afiliação. *Last Z: Survival Shooter* é marca registrada de sua publicadora; nenhum asset do jogo é usado aqui.</sub>
+
+🌐 **Site de documentação com seletor de idioma**:
+[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
+
+> Automatizar um jogo online pode violar seus Termos de Serviço (ToS).
+> Use por sua conta e risco — este projeto busca **reduzir cliques diários repetitivos e ajudar oficiais a gerenciar sua aliança**.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
+---
 
+## O que ele faz (v1.0.8)
 
+| | |
+|---|---|
+| **`daily`** | Rotina diária completa: doações de tech, ajuda a aliados, correio (18 grupos), missões, atividade, presentes, VIP, passe de batalha, PVE, coleta de recursos & combustível, eventos de radar |
+| **`watch`** | Daemon 24/7: a cada 45s novas ajudas · radares concluídos · correio · presentes · **cura hospitalar em lotes** · **fecha popups de recompensa** · **notícias oficiais e gift codes** · **alertas de ataque** (notificação Windows + som). Filas orientadas a eventos (<1s) + varredura de segurança 60s |
+| **`dashboard`** | Painel desktop (`lastz-companion.exe`): **Status** (jogo, watch, aliança, jogador, online, VS hoje), **Activity** (presença ao vivo), **Reports** (Poder, Abates, Contribuição semanal/diária, HQ, Cargo e VS com **seletor de semana ISO**, busca, filtro de farms e **Exportar CSV** direto do `lastz.db`), **Logs** e **seletor rápido de idioma `🌐 EN / ES / Auto`** |
+| **`chatbot`** | Monitora o chat da aliança + sala R4/R5; responde dúvidas do jogo com LLM local (`LM Studio`, `game_knowledge.md`). **Briefing diário do VS** automático |
+| **`rank`** | As 4 tabelas de ranking da aliança (poder, abates, contribuição diária/semanal) + lista de membros — **dados exatos do servidor sem OCR**, salvos automaticamente a cada ~30 min no SQLite (`lastz.db`) |
+| **`do`** | **Linguagem natural → Lua no jogo.** O LLM lê a API documentada (`bot/game_api.md`), gera o código e executa |
+| **`presencia`** | Observador de presença: quem entra e quando → mapa de fusos horários e atividade da aliança |
 
-## O que ele faz
+<p align="center">
+  <img src="img/info.jpeg" width="760" alt="Resumo lastz-companion v1.0.8">
+</p>
 
-| Recurso | Descrição |
-|---------|-----------|
-| **`daily`** | Rotina completa: doações de tech, ajuda à aliança, correio, quests, VIP, passe, radar, coleta de recursos + combustível |
-| **`watch`** | Daemon autônomo — roda sozinho enquanto o jogo está aberto: ajuda membros, coleta recompensas, cura hospital, fecha popups |
-| **Chatbot** | Responde perguntas do jogo no chat da aliança (`auto` responde sozinho / `suggest` propõe / `off`) |
-| **Notícias** | Publica novidades oficiais e gift codes no mural da aliança ~cada 8 min |
-| **Briefing VS** | Lembretes diários do VS Duel no mural de anúncios |
-| **`status`/`donate`/`helpall`/`mail`/`radar`/`heal`/`gift`** | Comandos individuais |
-| **`say`/`chat`** | Ler e enviar mensagens no chat da aliança |
+<p align="center">
+  <img src="img/dashboard-status.png" width="760" alt="Painel lastz-companion">
+</p>
 
-## Instalação (1 clique)
+## Início rápido
 
-**Requisitos**: Windows 10/11 + o cliente do jogo (Survival.exe) aberto.
+### 1. Instalador Windows (recomendado — não precisa de Python)
+1. Baixe [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (ou o ZIP portátil `lastz-companion.zip`) na última Release.
+2. Instale e abra o **lastz-companion** com o jogo (`Survival.exe`) aberto.
+3. Troque o idioma em 1 clique no topo via **`🌐 EN / ES / Auto`**, ou clique em **Settings** abaixo (modo chatbot, LLM, `heal_speedup`, `donate_gold_cap` em **`0`** diamantes/dia por padrão para contas F2P).
 
-1. Baixe o ZIP: botão verde **Code → Download ZIP** nesta página, e extraia
-2. **Duplo clique** em `install.bat` — ele instala o Python sozinho se
-   faltar (via `winget`), instala as dependências e pergunta se quer
-   iniciar com o Windows
-3. Pronto — com o jogo aberto, teste:
+> **Antivírus/SmartScreen**: a injeção de processo (Frida) pode acionar alertas heurísticos. Todo o código é open source e auditável. Detalhes no [FAQ da Wiki](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
+
+### 2. A partir do código-fonte (desenvolvedores)
+Duplo clique em [`install.bat`](install.bat) — instala Python (via `winget` se faltar) e `frida`:
 
 ```bash
+pip install frida
 cd bot
-python -u lastz_agent.py daily    # rotina completa
-python -u lastz_agent.py watch    # daemon autônomo
-python -u auto_bot.py             # ou: vigia o jogo e lança o watch sozinho
+python -u lastz_agent.py daily        # rotina completa
+python -u lastz_agent.py watch        # daemon autônomo
+python -u dashboard.py                # painel visual
 ```
 
-## Como roda 24/7
+## Documentação completa & Wiki
 
-```
-Windows liga → auto_bot.py vigia Survival.exe a cada 10s
-  jogo abre  → lança o watch (claims 45s + chat 15s + filas + hospital)
-  jogo fecha → mata o watch, continua vigiando
-log: %TEMP%\lastz_auto_bot.log
-```
+- [Wiki (guias & FAQ)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.pt)
+- Referência técnica: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
 
-Se um dia o bot não estiver rodando: duplo clique em `bot\auto_bot.bat`.
+## Autor & Licença
 
-## Documentação completa
+<p align="center">
+  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
+</p>
 
-Detalhes técnicos (API interna do jogo, comandos avançados, pipeline de
-ranking): [README.md](README.md) (inglês) · [README.es.md](README.es.md)
-(espanhol).
-
-## Autor
-
-<p align="left"><img src="img/perfil.png" alt="Tr3w0L" width="160"></p>
-
-**Tr3w0L** — R4 da aliança OMEGA, zona #789. Projeto feito por e para a
-comunidade.
+**[0mG]Tr3w0L** — R4 da **OMEGA**, zona #789. Licença: **MIT**.

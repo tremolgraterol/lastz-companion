@@ -1,69 +1,74 @@
-<p align="center"><img src="img/banner.jpeg" alt="lastz-companion" width="900"></p>
+<p align="center">
+  <img src="img/banner.jpeg" width="900" alt="lastz-companion">
+</p>
 
 <p class="readme-langs" align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <b>Indonesia</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 # lastz-companion
 
-> **Proyek fan — tidak berafiliasi dengan Florere Game.** Last Z® adalah
-> merek dagang pemiliknya. Repo ini tidak memakai aset game.
+**Kopilot kamu untuk Last Z: Survival Shooter** — bot rutinitas, alat manajemen aliansi, dan chatbot LLM lokal. Semuanya berjalan lewat injeksi Lua langsung di proses game: tanpa klik, tanpa makro, tanpa OCR.
 
-**Bot untuk Last Z: Survival Shooter** berjalan di PC bersama client game
-(Windows). Mengotomatisasi rutinitas harian, menjawab pertanyaan di chat
-aliansi, dan memposting berita resmi — 24/7.
+<sub>Proyek penggemar, tidak berafiliasi. *Last Z: Survival Shooter* adalah merek dagang penerbitnya; tidak ada aset game yang digunakan di sini.</sub>
+
+🌐 **Situs dokumentasi dengan pemilih bahasa**:
+[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
+
+> Mengotomatiskan game online dapat melanggar Ketentuan Layanan (ToS).
+> Gunakan dengan risiko sendiri — proyek ini dibuat untuk **mengurangi klik harian yang berulang dan membantu pengurus aliansi mengelola komunitasnya**.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
+---
 
+## Fitur Utama (v1.0.8)
 
+| | |
+|---|---|
+| **`daily`** | Rutinitas harian lengkap: donasi tech, bantu sekutu, surat (18 grup), misi, aktivitas, hadiah, VIP, battle pass, PVE, panen sumber daya & bahan bakar, event radar |
+| **`watch`** | Daemon 24/7: tiap 45 detik bantu sekutu · klaim radar selesai · surat · hadiah · **penyembuhan rumah sakit bertahap** · **menutup popup hadiah** · **berita resmi & kode hadiah** · **peringatan serangan masuk** (notifikasi Windows + suara). Antrean berbasis event (<1 detik) + sapuan cadangan 60 detik |
+| **`dashboard`** | Panel desktop (`lastz-companion.exe`): **Status** (game, watch, aliansi, pemain, online, VS hari ini), **Activity** (kehadiran langsung), **Reports** (Power, Kills, Kontribusi Mingguan/Harian, HQ, Rank & VS dengan **pemilih minggu ISO**, pencarian, filter farm & **Export CSV** dari `lastz.db`), **Logs**, dan **pemilih bahasa cepat `🌐 EN / ES / Auto`** |
+| **`chatbot`** | Memantau chat aliansi + ruang perwira R4/R5; menjawab pertanyaan game dengan LLM lokal (`LM Studio`, `game_knowledge.md`). **Briefing VS harian** otomatis |
+| **`rank`** | 4 tabel peringkat aliansi (power, kills, kontribusi harian/mingguan) + daftar anggota — **data server akurat tanpa OCR**, tersimpan otomatis tiap ~30 menit ke SQLite (`lastz.db`) |
+| **`do`** | **Bahasa alami → Lua di dalam game.** LLM membaca API terdokumentasi (`bot/game_api.md`), membuat kode dan menjalankannya |
+| **`presencia`** | Pengamat kehadiran: siapa online dan kapan → peta zona waktu dan aktivitas aliansi |
 
-## Fitur
+<p align="center">
+  <img src="img/info.jpeg" width="760" alt="Ringkasan lastz-companion v1.0.8">
+</p>
 
-| Perintah | Deskripsi |
-|----------|-----------|
-| **`daily`** | Rutinitas lengkap: donasi tech, bantu aliansi, mail, quest, VIP, battle pass, radar, kumpulkan sumber daya + bahan bakar |
-| **`watch`** | Daemon otonom — berjalan selama game terbuka: bantu anggota, klaim hadiah, sembuhkan rumah sakit, tutup popup |
-| **Chatbot** | Menjawab pertanyaan game di chat aliansi (`auto` menjawab sendiri / `suggest` menyarankan / `off`) |
-| **Berita** | Memposting pengumuman resmi + gift code ke papan aliansi ~tiap 8 menit |
-| **Briefing VS** | Pengingat harian VS Duel di papan pengumuman |
-| **`status`/`donate`/`helpall`/`mail`/`radar`/`heal`/`gift`** | Perintah satuan |
-| **`say`/`chat`** | Baca dan kirim pesan chat aliansi |
+<p align="center">
+  <img src="img/dashboard-status.png" width="760" alt="Dashboard lastz-companion">
+</p>
 
-## Instalasi (1 klik)
+## Mulai Cepat
 
-**Syarat**: Windows 10/11 + client game (Survival.exe) sedang terbuka.
+### 1. Installer Windows (direkomendasikan — tanpa Python)
+1. Unduh [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (atau ZIP portabel `lastz-companion.zip`) dari Release terbaru.
+2. Instal lalu buka **lastz-companion** saat game (`Survival.exe`) sedang berjalan.
+3. Ubah bahasa lewat dropdown **`🌐 EN / ES / Auto`** di bagian atas, atau klik **Settings** di bawah (mode chatbot, LLM, `heal_speedup`, `donate_gold_cap` default **`0`** berlian/hari agar aman bagi F2P).
 
-1. Unduh ZIP: tombol hijau **Code → Download ZIP** di halaman ini, lalu ekstrak
-2. **Klik dua kali** `install.bat` — Python terinstal otomatis jika belum
-   ada (via `winget`, tanpa sentuhan), dependensi dipasang, lalu ditanya
-   soal autostart Windows
-3. Selesai — dengan game terbuka, coba:
+> **Antivirus/SmartScreen**: injeksi proses (Frida) terkadang memicu peringatan heuristik. Seluruh kode sumber terbuka dan dapat diaudit. Detail di [FAQ Wiki](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
+
+### 2. Dari Kode Sumber (Developer)
+Klik ganda [`install.bat`](install.bat) — otomatis memasang Python (via `winget` jika belum ada) dan `frida`:
 
 ```bash
+pip install frida
 cd bot
-python -u lastz_agent.py daily    # rutinitas lengkap
-python -u lastz_agent.py watch    # daemon otonom
-python -u auto_bot.py             # atau: pantau game lalu jalankan watch
+python -u lastz_agent.py daily        # rutinitas harian
+python -u lastz_agent.py watch        # daemon otomatis
+python -u dashboard.py                # panel visual
 ```
 
-## Berjalan 24/7
+## Dokumentasi Lengkap & Wiki
 
-```
-Windows nyala → auto_bot.py memantau Survival.exe tiap 10 detik
-  game buka  → watch jalan (klaim 45d + chat 15d + antrian + rumah sakit)
-  game tutup → watch berhenti, pemantauan lanjut
-log: %TEMP%\lastz_auto_bot.log
-```
+- [Wiki (panduan & FAQ)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.id)
+- Referensi teknis: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
 
-Kalau bot tidak jalan: klik dua kali `bot\auto_bot.bat`.
+## Penulis & Lisensi
 
-## Dokumentasi lengkap
+<p align="center">
+  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
+</p>
 
-Detail teknis (API internal game, perintah lanjutan, pipeline ranking):
-[README.md](README.md) (Inggris) · [README.es.md](README.es.md)
-(Spanyol).
-
-## Pembuat
-
-<p align="left"><img src="img/perfil.png" alt="Tr3w0L" width="160"></p>
-
-**Tr3w0L** — R4 aliansi OMEGA, zona #789. Dari komunitas, untuk komunitas.
+**[0mG]Tr3w0L** — R4 dari **OMEGA**, zona #789. Lisensi: **MIT**.

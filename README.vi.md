@@ -1,74 +1,74 @@
-<p align="center"><img src="img/banner.jpeg" alt="lastz-companion" width="900"></p>
+<p align="center">
+  <img src="img/banner.jpeg" width="900" alt="lastz-companion">
+</p>
 
 <p class="readme-langs" align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.id.md">Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a> · <b>Tiếng Việt</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
 # lastz-companion
 
-> **Dự án fan-made — không liên kết với Florere Game.** Last Z® là thương
-> hiệu của chủ sở hữu. Repo không dùng tài nguyên nào của game.
+**Trợ lý đồng hành cho Last Z: Survival Shooter** — bot tự động hóa hằng ngày, công cụ quản lý liên minh và chatbot LLM chạy cục bộ. Mọi thứ hoạt động qua tiêm Lua trực tiếp vào tiến trình game: không click chuột, không macro, không OCR.
 
-**Bot cho Last Z: Survival Shooter** chạy trên PC cùng client game
-(Windows). Tự động hóa routine hằng ngày, trả lời câu hỏi trong chat liên
-minh và đăng tin tức chính thức — 24/7.
+<sub>Dự án cộng đồng, không liên kết chính thức. *Last Z: Survival Shooter* là thương hiệu của nhà phát hành; không sử dụng tài nguyên của game.</sub>
+
+🌐 **Trang tài liệu có bộ chọn ngôn ngữ**:
+[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
+
+> Tự động hóa game trực tuyến có thể vi phạm Điều khoản Dịch vụ (ToS).
+> Tự chịu trách nhiệm khi sử dụng — dự án này nhằm **giảm thao tác lặp lại hằng ngày và giúp ban quản trị liên minh điều hành cộng đồng tốt hơn**.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
+---
 
+## Tính năng chính (v1.0.8)
 
+| | |
+|---|---|
+| **`daily`** | Chuỗi nhiệm vụ hằng ngày: cống hiến công nghệ, hỗ trợ đồng minh, thư (18 nhóm), nhiệm vụ, điểm năng động, quà liên minh, VIP, battle pass, PVE, thu tài nguyên & nhiên liệu, sự kiện radar |
+| **`watch`** | Chạy nền 24/7: mỗi 45 giây hỗ trợ đồng minh · nhận radar xong · thư · quà · **chữa thương bệnh viện theo đợt** · **tự đóng cửa sổ phần thưởng** · **tin tức chính thức & gift code** · **cảnh báo bị tấn công** (thông báo Windows + âm báo). Hàng đợi phản ứng theo sự kiện (<1 giây) + quét dự phòng 60 giây |
+| **`dashboard`** | Bảng điều khiển (`lastz-companion.exe`): **Status** (game, watch, liên minh, người chơi, online, VS hôm nay), **Activity** (online trực tiếp), **Reports** (Lực chiến, Tiêu diệt, Cống hiến tuần/ngày, HQ, Cấp bậc & VS với **chọn tuần ISO**, tìm kiếm, lọc farm và **Xuất CSV** từ `lastz.db`), **Logs** và **chuyển ngôn ngữ nhanh `🌐 EN / ES / Auto`** |
+| **`chatbot`** | Theo dõi chat liên minh + phòng R4/R5; trả lời câu hỏi về game bằng LLM cục bộ (`LM Studio`, `game_knowledge.md`). Tự động đăng **tóm tắt VS mỗi ngày** |
+| **`rank`** | Đủ 4 bảng xếp hạng liên minh (lực chiến, tiêu diệt, cống hiến ngày/tuần) + danh sách thành viên — **dữ liệu máy chủ chính xác không cần OCR**, tự lưu mỗi ~30 phút vào SQLite (`lastz.db`) |
+| **`do`** | **Ngôn ngữ tự nhiên → Lua trong game.** LLM đọc tài liệu API nội bộ (`bot/game_api.md`), sinh mã và thực thi |
+| **`presencia`** | Quan sát online: ai vào game lúc nào → bản đồ múi giờ và mức độ hoạt động của liên minh |
 
-## Chức năng
+<p align="center">
+  <img src="img/info.jpeg" width="760" alt="Tổng quan lastz-companion v1.0.8">
+</p>
 
-| Lệnh | Mô tả |
-|------|-------|
-| **`daily`** | Routine đầy đủ: donate tech, help liên minh, thư, nhiệm vụ, VIP, battle pass, radar, thu tài nguyên + nhiên liệu |
-| **`watch`** | Daemon tự động — chạy khi game mở: help thành viên, nhận thưởng, chữa hospital, đóng popup |
-| **Chatbot** | Trả lời câu hỏi game trong chat liên minh (`auto` tự trả lời / `suggest` gợi ý / `off`) |
-| **Tin tức** | Đăng tin chính thức + gift code lên bảng thông báo liên minh ~8 phút/lần |
-| **VS briefing** | Nhắc điểm VS Duel hằng ngày trên bảng thông báo |
-| **`status`/`donate`/`helpall`/`mail`/`radar`/`heal`/`gift`** | Lệnh riêng lẻ |
-| **`say`/`chat`** | Đọc và gửi tin nhắn chat liên minh |
+<p align="center">
+  <img src="img/dashboard-status.png" width="760" alt="Bảng điều khiển lastz-companion">
+</p>
 
-## Cài đặt (1 cú click)
+## Bắt đầu nhanh
 
-**Yêu cầu**: Windows 10/11 + client game (Survival.exe) đang mở.
+### 1. Bộ cài Windows (khuyên dùng — không cần Python)
+1. Tải [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (hoặc bản nén `lastz-companion.zip`) từ Release mới nhất.
+2. Cài đặt và mở **lastz-companion** khi game (`Survival.exe`) đang chạy.
+3. Đổi ngôn ngữ giao diện chỉ 1 cú nhấp ở góc trên (**`🌐 EN / ES / Auto`**) hoặc mở **Settings** bên dưới (chế độ chatbot, LLM, `heal_speedup`, `donate_gold_cap` mặc định **`0`** kim cương/ngày để an toàn cho F2P).
 
-1. Tải ZIP: nút xanh **Code → Download ZIP** ở trang này, rồi giải nén
-2. **Click đúp** vào `install.bat` — nó tự cài Python nếu thiếu (qua
-   `winget`, không cần thao tác), cài dependencies và hỏi có muốn khởi
-   động cùng Windows không
-3. Xong — với game đang mở, thử:
+> **Chống virus/SmartScreen**: kỹ thuật tiêm tiến trình (Frida) đôi khi bị cảnh báo nhầm. Toàn bộ mã nguồn đều mở và có thể kiểm tra. Xem thêm tại [Wiki FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
+
+### 2. Chạy từ mã nguồn (Nhà phát triển)
+Nhấp đúp [`install.bat`](install.bat) — tự cài Python (qua `winget` nếu thiếu) và `frida`:
 
 ```bash
+pip install frida
 cd bot
-python -u lastz_agent.py daily    # routine đầy đủ
-python -u lastz_agent.py watch    # daemon tự động
-python -u auto_bot.py             # hoặc: canh game rồi chạy watch luôn
+python -u lastz_agent.py daily        # chuỗi nhiệm vụ hằng ngày
+python -u lastz_agent.py watch        # daemon tự động
+python -u dashboard.py                # bảng điều khiển
 ```
 
-**Lưu ý**: khi cửa sổ đen hiện "Press any key" / "Presiona una tecla" —
-đó chỉ là dừng màn hình, **bấm phím bất kỳ** (Enter/phím cách) để tiếp
-tục. Không phải nhập key/mật khẩu!
+## Tài liệu đầy đủ & Wiki
 
-## Chạy 24/7
+- [Wiki (hướng dẫn & FAQ)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.vi)
+- Tài liệu kỹ thuật: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
 
-```
-Windows bật → auto_bot.py canh Survival.exe mỗi 10s
-  game mở   → chạy watch (claims 45s + chat 15s + queue + hospital)
-  game tắt  → dừng watch, tiếp tục canh
-log: %TEMP%\lastz_auto_bot.log
-```
+## Tác giả & Giấy phép
 
-Nếu bot không chạy: click đúp `bot\auto_bot.bat`.
+<p align="center">
+  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
+</p>
 
-## Tài liệu đầy đủ
-
-Chi tiết kỹ thuật (API nội bộ, lệnh nâng cao, pipeline ranking):
-[README.md](README.md) (tiếng Anh) · [README.es.md](README.es.md)
-(tiếng Tây Ban Nha).
-
-## Tác giả
-
-<p align="left"><img src="img/perfil.png" alt="Tr3w0L" width="160"></p>
-
-**Tr3w0L** — R4 liên minh OMEGA, zone #789. Dự án của cộng đồng, cho
-cộng đồng.
+**[0mG]Tr3w0L** — R4 của **OMEGA**, khu vực #789. Giấy phép: **MIT**.

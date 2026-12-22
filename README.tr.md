@@ -1,69 +1,74 @@
-<p align="center"><img src="img/banner.jpeg" alt="lastz-companion" width="900"></p>
+<p align="center">
+  <img src="img/banner.jpeg" width="900" alt="lastz-companion">
+</p>
 
 <p class="readme-langs" align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.id.md">Indonesia</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <b>Türkçe</b> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 # lastz-companion
 
-> **Hayran projesi — Florere Game ile bağlantısı yoktur.** Last Z®
-> sahiplerinin tescilli markasıdır. Bu repo oyun varlığı kullanmaz.
+**Last Z: Survival Shooter için yardımcı pilotunuz** — rutin botu, ittifak yönetim araçları ve yerel LLM sohbet botu. Tamamı oyun süreci içinde canlı Lua enjeksiyonu ile çalışır: tıklama yok, makro yok, OCR yok.
 
-**Last Z: Survival Shooter için bot** — oyun istemcisiyle (Windows)
-birlikte PC'de çalışır. Günlük rutini otomatikleştirir, ittifak sohbetinde
-soruları yanıtlar ve resmi haberleri paylaşır — 7/24.
+<sub>Hayran projesidir, resmi bir bağlantısı yoktur. *Last Z: Survival Shooter* yayıncısının ticari markasıdır; burada oyun varlıkları kullanılmaz.</sub>
+
+🌐 **Dil seçicili dokümantasyon sitesi**:
+[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
+
+> Bir çevrimiçi oyunu otomatikleştirmek Hizmet Şartlarını (ToS) ihlal edebilir.
+> Kullanım sorumluluğu size aittir — bu proje **tekrarlayan günlük tıklamaları azaltmak ve ittifak yöneticilerinin topluluğu yönetmesine yardımcı olmak** için yapılmıştır.
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
+---
 
+## Özellikler (v1.0.8)
 
+| | |
+|---|---|
+| **`daily`** | Tam günlük rutin: teknoloji bağışı, ittifak yardımı, posta (18 grup), görevler, aktivite, hediyeler, VIP, savaş bileti, PVE, kaynak & yakıt toplama, radar etkinlikleri |
+| **`watch`** | 7/24 daemon: her 45 sn yeni yardımlar · biten radarlar · posta · hediyeler · **hastane toplu iyileştirme** · **ödül pencerelerini kapatma** · **resmi haberler & hediye kodları** · **saldırı uyarısı** (Windows bildirimi + alarm sesi). Olay tabanlı kuyruklar (<1 sn) + 60 sn yedek kontrol |
+| **`dashboard`** | Masaüstü paneli (`lastz-companion.exe`): **Status** (oyun, watch, ittifak, oyuncu, çevrimiçi, bugünkü VS), **Activity** (canlı çevrimiçi), **Reports** (Güç, Öldürme, Haftalık/Günlük Katkı, HQ, Rütbe & VS — **ISO hafta seçici**, arama, farm filtresi ve `lastz.db` üzerinden **CSV dışa aktarma**), **Logs** ve üstte **hızlı dil seçici `🌐 EN / ES / Auto`** |
+| **`chatbot`** | İttifak sohbetini + R4/R5 yönetici odasını izler; oyun sorularını yerel LLM (`LM Studio`, `game_knowledge.md`) ile yanıtlar. Günlük **VS brifingi** otomatik yayınlanır |
+| **`rank`** | 4 ittifak sıralama sekmesi (güç, öldürme, günlük/haftalık katkı) + üye listesi — **OCR olmadan kesin sunucu verisi**, her ~30 dk SQLite (`lastz.db`) içine kaydedilir |
+| **`do`** | **Doğal dil → oyun içi Lua.** LLM belgelenmiş API'yi (`bot/game_api.md`) okuyup kodu üretir ve çalıştırır |
+| **`presencia`** | Çevrimiçi gözlemci: kim ne zaman çevrimiçi → ittifak saat dilimi ve aktivite haritası |
 
-## Ne yapar
+<p align="center">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion v1.0.8 özeti">
+</p>
 
-| Komut | Açıklama |
-|-------|----------|
-| **`daily`** | Tam rutin: tech bağışı, ittifak yardımı, posta, görevler, VIP, savaş bileti, radar, kaynak + yakıt toplama |
-| **`watch`** | Otonom daemon — oyun açıkken çalışır: üyelere yardım, ödülleri toplar, hastaneyi iyileştirir, popup kapatır |
-| **Chatbot** | İttifak sohbetinde oyun sorularını yanıtlar (`auto` kendi cevaplar / `suggest` önerir / `off`) |
-| **Haberler** | Resmi duyuruları ve hediye kodlarını ittifak panosuna ~8 dk'da bir yazar |
-| **VS brifingi** | Günlük VS Duel hatırlatması panoda |
-| **`status`/`donate`/`helpall`/`mail`/`radar`/`heal`/`gift`** | Tekil komutlar |
-| **`say`/`chat`** | İttifak sohbetini oku ve mesaj gönder |
+<p align="center">
+  <img src="img/dashboard-status.png" width="760" alt="lastz-companion paneli">
+</p>
 
-## Kurulum (tek tık)
+## Hızlı Başlangıç
 
-**Gereken**: Windows 10/11 + açık oyun istemcisi (Survival.exe).
+### 1. Windows Kurulum Dosyası (önerilen — Python gerekmez)
+1. En son sürümden [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (veya taşınabilir `lastz-companion.zip`) dosyasını indirin.
+2. Kurun ve oyun (`Survival.exe`) açıkken **lastz-companion** uygulamasını başlatın.
+3. Üstteki **`🌐 EN / ES / Auto`** ile dili tek tıkla değiştirin veya alttaki **Settings** düğmesinden sohbet botu, LLM, `heal_speedup` ve `donate_gold_cap` (F2P güvenliği için varsayılan **`0`** elmas/gün) ayarlarını yapın.
 
-1. ZIP'i indir: bu sayfadaki yeşil **Code → Download ZIP**, arşivi çıkar
-2. `install.bat`'a **çift tıkla** — Python eksikse kendi kurar
-   (`winget` ile, dokunmadan), bağımlılıkları kurar ve Windows ile
-   başlatmayı sorar
-3. Bitti — oyun açıkken dene:
+> **Antivirüs/SmartScreen**: süreç enjeksiyonu (Frida) sezgisel uyarı verebilir. Tüm kod açık kaynak ve denetlenebilirdir. Ayrıntılar [Wiki SSS](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ) sayfasında.
+
+### 2. Kaynak Koddan (Geliştiriciler)
+[`install.bat`](install.bat) dosyasına çift tıklayın — Python'u (gerekirse `winget` ile) ve `frida`'yı kurar:
 
 ```bash
+pip install frida
 cd bot
-python -u lastz_agent.py daily    # tam rutin
-python -u lastz_agent.py watch    # otonom daemon
-python -u auto_bot.py             # ya da: oyunu izleyip watch'u kendisi açar
+python -u lastz_agent.py daily        # tam günlük rutin
+python -u lastz_agent.py watch        # otonom daemon
+python -u dashboard.py                # görsel panel
 ```
 
-## 7/24 çalışma
+## Tam Dokümantasyon ve Wiki
 
-```
-Windows açılır → auto_bot.py her 10 sn'de Survival.exe arar
-  oyun açılır  → watch başlar (claims 45sn + chat 15sn + kuyruklar + hastane)
-  oyun kapanır → watch durur, izleme sürer
-log: %TEMP%\lastz_auto_bot.log
-```
+- [Wiki (rehberler & SSS)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.tr)
+- Teknik referans: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
 
-Bot çalışmıyorsa: `bot\auto_bot.bat`'a çift tıkla.
+## Geliştirici ve Lisans
 
-## Tam dokümantasyon
+<p align="center">
+  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
+</p>
 
-Teknik detaylar (dahili oyun API'si, gelişmiş komutlar, sıralama
-hattı): [README.md](README.md) (İngilizce) · [README.es.md](README.es.md)
-(İspanyolca).
-
-## Yazar
-
-<p align="left"><img src="img/perfil.png" alt="Tr3w0L" width="160"></p>
-
-**Tr3w0L** — OMEGA ittifakı R4, bölge #789. Topluluktan, topluluk için.
+**[0mG]Tr3w0L** — **OMEGA** R4, bölge #789. Lisans: **MIT**.
