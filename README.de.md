@@ -20,7 +20,7 @@
 
 ---
 
-## Was es kann (v1.0.8)
+## Was es kann
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | Präsenz-Beobachter: wer wann online ist → Zeitzonen-Karte und Aktivitätsanalyse deiner Allianz |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="lastz-companion v1.0.8 Übersicht">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion Übersicht">
 </p>
 
 <p align="center">

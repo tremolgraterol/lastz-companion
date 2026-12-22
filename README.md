@@ -41,11 +41,11 @@ of its publisher; no game assets are used here.</sub>
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically. Officers (R4/R5) can trigger live chat reports with `!report`, `!top`, `!vs`, `!nooutput`, `!loss`, `!inactive`, `!player <name>` and `!cmds` |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
 | **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR**. Also captured automatically every ~30 min into SQLite (`lastz.db`) for the **Reports** tab |
-| **`dashboard`** | Live desktop panel (`lastz-companion.exe`): **Status** (game, watch, alliance, player, online, daily VS), **Activity** (live presence), **Reports** (unified general tracking: `Status`, activity-weighted `Score 0–100`, `Hours`, `ΔPower`, `ΔKills`, `Contrib.`, `VS wk`, `Off`, filter for `No output` / `Power loss` / `Inactive`, **ISO week selector**, farm filter & **Export CSV**), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
+| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin): **Status** (game, watch, alliance, player, online, daily VS), **Activity** (live presence), **Reports** (unified general tracking: `Status`, activity-weighted `Score 0–100`, `Hours`, `ΔPower`, `ΔKills`, `Contrib.`, `VS wk`, `Off`, filter for `No output` / `Power loss` / `Inactive`, **ISO week selector**, farm filter & **Export CSV**), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
 | **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="lastz-companion v1.0.8 overview">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion overview">
 </p>
 
 <p align="center">
@@ -241,7 +241,7 @@ Details + pitfalls in [`bot/game_api.md`](bot/game_api.md) §6.
 ## How it works inside
 
 ```
-Python (lastz_agent.py)
+Python (bot/transport.py + lastz_agent.py)
    │  writes %TEMP%\lastz_bot_cmd_v10.lua  (command + nonce)
    ▼
 Lua listener on UpdateBeat  (main thread, every ~0.5s)
@@ -254,6 +254,9 @@ print('LZB|'..nonce..'|'..result) → Debug.Log → Frida hook → Python
   (`Lua.Env.DoString`) and capture output (`UnityEngine.Debug.Log`).
 - The game resets its Lua env on relogins → automatic reattach + reinstall.
 - Every command carries a **nonce**: stale results from other processes get discarded.
+- `Debug.Log` output is capped at **8192 bytes** in `agent/index.ts` (to keep the
+  native string hook fast and safe) — large readers like `chat_new()` chunk and
+  cap payloads (25 messages / 5500 chars) under that limit.
 - `mainThread.schedule` delivers a single callback per attach; `File.WriteAllText`
   is stripped; `loadstring` doesn't exist (use `load`).
 
@@ -264,17 +267,31 @@ It's the same document the LLM loads for `do`, and the contributor reference.
 
 ## Layout
 
+Modular Python architecture with an acyclic dependency graph (domain modules
+can be tested and reused offline without `frida`):
+
 ```
 bot/
-  lastz_agent.py    CLI + daemon + chatbot + do/rank/presencia
+  app.py            single-EXE launcher (dashboard + watchdog + --watch/--config)
+  lastz_agent.py    CLI entrypoint + 24/7 watch orchestrator
+  config.py         paths, config.json + config.local.json loader, safe_print
+  lua_scripts.py    in-game Lua snippets (hooks, claims, hospital, radar, chat, rank)
+  transport.py      Frida attach/reattach, UpdateBeat listener & exec() transport
+  chatbot.py        KB/RAG section retriever, domain gate, multilingual LLM & filters
+  alliance_data.py  VS_TIPS, presence analysis, rank/VS/activity exports
+  reports.py        general tracking report, baremo scoring & R4/R5 chat triggers
+  db.py             SQLite storage (ranking/lastz.db): presence, VS, rankings, Ko-fi
+  dashboard.py      live Tkinter desktop panel (Status · Activity · Reports · Logs)
+  config_gui.py     graphical settings window
+  i18n.py           UI translations (auto / en / es)
+  kofi.py           Ko-fi webhook & supporter notifications
+  auto_bot.*        process watchdog / Windows-startup autostart
   agent/            Frida agent (index.ts + compiled agent.js)
-  auto_bot.*        process-watching / Windows-startup autostart
   game_api.md       verified internal API (LLM skill + docs)
   game_knowledge.md game knowledge for the chatbot (editable, no code)
   config.json       settings: LLM, model, chat mode, VS briefing, cooldown
-  config_gui.py     settings UI — double-click `config_gui.bat`
-  dashboard.py      live status panel — double-click `dashboard.bat`
-ranking/            weekly officer scoring, reports, CSV history
+ranking/            weekly officer scoring, reports, SQLite DB & CSV history
+tests/              automated unit tests (run cleanly without frida)
 tools/              loose utilities
 ```
 
@@ -282,27 +299,46 @@ tools/              loose utilities
 
 - **Knowledge**: [`bot/game_knowledge.md`](bot/game_knowledge.md) — everything
   the bot knows about the game (HQ, research, heroes, Alliance Duel day-by-day,
-  arena, Furylord, SVS, radar, bounty, F2P), distilled from the community
-  guide. **Edit the file, don't touch code** — it reloads on every LLM
-  call, no restart needed.
+  arena, Furylord, SVS, radar, bounty, F2P, plus **StressWar Planner** links and
+  Alliance Recognition base durations), distilled from community guides.
+  **Edit the file, don't touch code** — it reloads on every LLM call, no restart
+  needed.
+- **Section RAG & domain gate**: `_kb_select()` feeds only the relevant sections
+  of `game_knowledge.md` to the local model, and `_kb_has_topic()` filters out
+  off-topic or social chatter before invoking the LLM.
+- **Multilingual without `?`**: detects questions across English, Spanish,
+  French, Portuguese, German and more — even when players omit the question mark
+  (e.g., *"quelqu'un sait..."*, *"anyone know..."*, *"alguien sabe..."*).
 - **Neutral by design**: the LLM may only answer from that document. Off-game
   topics, politics, anything not covered → silence (`NO_RESPONDER`).
 - **Context-aware**: the last 12 messages per room are fed to the model, so
   replies follow the live conversation and it won't repeat what another
   member already answered.
 - **VS daily briefing**: in `--auto` mode, one message per day (from 8am)
-  tells the alliance what today's Duel day scores — fixed text, no LLM.
-- Only answers **questions**, 120s cooldown per room in auto, replies
-  ≤350 chars, player tone, never outs itself.
+  tells the alliance what today's Duel day scores — fixed text (`VS_TIPS` in
+  `bot/alliance_data.py`), no LLM.
+- **On-demand R4/R5 chat reports**: alliance officers (R4/R5, verified against
+  the live roster) can trigger compact alliance reports right in the alliance or
+  R4/R5 chat — no screenshots needed, no LLM required:
+  - `!report` / `!reporte` — executive summary (top, no-output, power loss, inactive)
+  - `!top [N]` — top players by activity-weighted Score
+  - `!vs [N]` — weekly VS ranking
+  - `!nooutput` / `!sinaporte` — logged in with little or no measurable output
+  - `!loss` / `!bajas` — power drops (distinguishing war/kills vs drop)
+  - `!inactive` / `!inactivos` — ≥2 days offline
+  - `!player <name>` / `!jugador <name>` — individual status & metrics
+  - `!cmds` / `!comandos` — quick command list
+- Only answers **questions** (or officer `!` commands), 120s cooldown per room
+  in auto, replies ≤350 chars, player tone, never outs itself.
 - Modes: `suggest` (proposes a reply), `--auto` (answers on its own),
   `--nochat` (daemon without chats). `auto_bot` reads `chat_mode` from
-  `config.json` at every launch.
+  `config.json` / `config.local.json` at every launch.
 - Local LLM via `lms chat` (LM Studio, `qwen/qwen3.5-9b`) — **no tokens, no
   API keys, no cost**; a small rule base (KB) answers the most common
   patterns without the model.
-- **Settings UI**: `bot/config_gui.bat` (double-click) edits `config.json` —
-  enable/disable the LLM, model, lms.exe path, chat mode, VS briefing,
-  cooldown, rooms — plus a button to download the model and test the LLM.
+- **Settings UI**: `bot/config_gui.bat` (or **Settings** in the dashboard) edits
+  `config.json` — enable/disable the LLM, model, lms.exe path, chat mode, VS
+  briefing, cooldown, rooms — plus a button to download the model and test the LLM.
 
 ## Contributing
 
@@ -316,7 +352,8 @@ Known gaps: arena (5 wins), bounty, idle rewards.
 
 - **Official site**: https://last-z.com/#/es/home
 - **PC installer download**: https://bucket.last-z.com/LastZ_Setup_70.exe
-- Reference guides: https://lastzguides.com
+- **Reference guides**: https://lastzguides.com
+- **StressWar Planner (research, buildings, tank & power simulator)**: https://lastz.stresswar.com
 
 ## Author
 

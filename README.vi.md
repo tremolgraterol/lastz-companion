@@ -20,7 +20,7 @@
 
 ---
 
-## Tính năng chính (v1.0.8)
+## Tính năng chính
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | Quan sát online: ai vào game lúc nào → bản đồ múi giờ và mức độ hoạt động của liên minh |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="Tổng quan lastz-companion v1.0.8">
+  <img src="img/info.jpeg" width="760" alt="Tổng quan lastz-companion">
 </p>
 
 <p align="center">

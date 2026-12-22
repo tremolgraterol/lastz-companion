@@ -20,7 +20,7 @@
 
 ---
 
-## O que ele faz (v1.0.8)
+## O que ele faz
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | Observador de presença: quem entra e quando → mapa de fusos horários e atividade da aliança |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="Resumo lastz-companion v1.0.8">
+  <img src="img/info.jpeg" width="760" alt="Resumo lastz-companion">
 </p>
 
 <p align="center">

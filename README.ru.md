@@ -20,7 +20,7 @@
 
 ---
 
-## Возможности (v1.0.8)
+## Возможности
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | Наблюдатель присутствия: кто и когда онлайн → карта часовых поясов и активности альянса |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="Обзор lastz-companion v1.0.8">
+  <img src="img/info.jpeg" width="760" alt="Обзор lastz-companion">
 </p>
 
 <p align="center">

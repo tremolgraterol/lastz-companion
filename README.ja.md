@@ -20,7 +20,7 @@
 
 ---
 
-## 主な機能 (v1.0.8)
+## 主な機能
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | オンライン監視：誰がいつ接続しているかを記録し、同盟のタイムゾーン分布と活動時間帯を可視化 |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="lastz-companion v1.0.8 概要">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion 概要">
 </p>
 
 <p align="center">

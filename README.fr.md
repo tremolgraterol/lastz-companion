@@ -20,7 +20,7 @@
 
 ---
 
-## Fonctionnalités (v1.0.8)
+## Fonctionnalités
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | Observateur de présence : qui se connecte et quand → carte des fuseaux horaires et activité de l'alliance |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="Aperçu lastz-companion v1.0.8">
+  <img src="img/info.jpeg" width="760" alt="Aperçu lastz-companion">
 </p>
 
 <p align="center">

@@ -20,7 +20,7 @@
 
 ---
 
-## Özellikler (v1.0.8)
+## Özellikler
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | Çevrimiçi gözlemci: kim ne zaman çevrimiçi → ittifak saat dilimi ve aktivite haritası |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="lastz-companion v1.0.8 özeti">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion özeti">
 </p>
 
 <p align="center">

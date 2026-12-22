@@ -20,7 +20,7 @@
 
 ---
 
-## Fitur Utama (v1.0.8)
+## Fitur Utama
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | Pengamat kehadiran: siapa online dan kapan → peta zona waktu dan aktivitas aliansi |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="Ringkasan lastz-companion v1.0.8">
+  <img src="img/info.jpeg" width="760" alt="Ringkasan lastz-companion">
 </p>
 
 <p align="center">

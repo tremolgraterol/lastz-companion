@@ -20,7 +20,7 @@
 
 ---
 
-## 核心功能 (v1.0.8)
+## 核心功能
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | 在线活跃观察器：记录成员上下线时间 → 生成联盟时区分布与活跃分析 |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="lastz-companion v1.0.8 功能总览">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion 功能总览">
 </p>
 
 <p align="center">

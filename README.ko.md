@@ -20,7 +20,7 @@
 
 ---
 
-## 주요 기능 (v1.0.8)
+## 주요 기능
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@
 | **`presencia`** | 접속 관찰기: 누가 언제 접속하는지 기록 → 연맹 시간대 분포 및 활동 분석 |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="lastz-companion v1.0.8 요약">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion 요약">
 </p>
 
 <p align="center">
