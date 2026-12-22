@@ -70,10 +70,11 @@ def _dispatch():
     if mode == '--config':
         import config_gui
         c = config_gui.App()
-        # mantener siempre encima del dashboard (el panel tambien es topmost)
+        # abrir al frente del dashboard y soltar topmost para no tapar otras apps
         c.attributes('-topmost', True)
         c.lift()
         c.focus_force()
+        c.after(300, lambda: c.attributes('-topmost', False))
         c.mainloop()
         return True
     return False

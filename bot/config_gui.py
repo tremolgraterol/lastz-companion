@@ -72,9 +72,12 @@ class App(tk.Tk):
                 except Exception:
                     pass
         self.resizable(False, False)
+        # Pulso breve de topmost solo para abrir encima del dashboard,
+        # sin quedarse bloqueando otras aplicaciones.
         self.attributes('-topmost', True)
         self.lift()
         self.after(50, self.focus_force)
+        self.after(300, lambda: self.attributes('-topmost', False))
         cfg = load()
 
         self.var_lms = tk.StringVar(value=cfg['lms_path'])

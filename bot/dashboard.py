@@ -791,7 +791,10 @@ class App(tk.Tk):
         _apply_icon(self)
         self.geometry('940x740')
         self.minsize(780, 560)
-        self.attributes('-topmost', True)
+        # Ventana normal por defecto (no tapa navegadores ni otras apps);
+        # traer al frente solo al abrir y permitir fijar opcionalmente con 📌.
+        self.lift()
+        self.after(50, self.focus_force)
         self.configure(bg='#282c34')
         self._style_dark()
         # lockfile: auto_bot lo usa para reiniciar el dashboard tras un
@@ -826,6 +829,11 @@ class App(tk.Tk):
             values=['EN', 'ES', 'Auto'])
         self.cmb_hdr_lang.pack(side='left', padx=(2, 6))
         self.cmb_hdr_lang.bind('<<ComboboxSelected>>', self._on_quick_lang)
+        self.var_pin = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            head, text='📌', variable=self.var_pin,
+            command=lambda: self.attributes('-topmost', self.var_pin.get()),
+        ).pack(side='left', padx=(0, 4))
         self.chips = {}
         for key, label in (('game', _('🎮 juego')), ('watch', '🤖 watch'),
                            ('online', _('👥 online')), ('vs', _('⚔ VS hoy'))):
