@@ -312,6 +312,15 @@ class TestChatbotFilters(unittest.TestCase):
                 "C'est vrai que bella de blood rose apparait la semaine prochaine?",
                 'Aloaloa')
             self.assertEqual(r_bella, 'LLM_OK')
+            # Preguntas reales en frances SIN '?' (ej. enlace/duracion Alliance Recognition)
+            r_ar1 = la.responder(
+                "Quelqu'un a le lien pour voir la durée des recherches pour reconnaissance alliance",
+                'Aloaloa')
+            self.assertEqual(r_ar1, 'LLM_OK')
+            r_ar2 = la.responder(
+                "Je trouve le cout en badges mais pas les durées",
+                'Aloaloa')
+            self.assertEqual(r_ar2, 'LLM_OK')
             # Espanol claro del KB sigue respondiendo rapido
             r_es = la.responder("como funciona el radar?", 'User')
             self.assertIn('radar', r_es.lower())

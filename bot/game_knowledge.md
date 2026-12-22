@@ -42,7 +42,8 @@ cubierta o no es del juego, NO_RESPONDER.
 - Orden: Hero Training hasta Cockpit (21,930 badges, NO completar rama) > Military Strategies (Troop HP de tu faccion) > Peace Shield (req Lab 18 + 45% MilStrat) > Urgent Rescue (-20% muertes, 23,553 badges) > luego UST/T10 (1.5M badges) o Siege to Seize->Field Research->Recharge Shield.
 - Desbloqueos: MilStrat = Lab16 + 100% Elite Troops; Peace Shield = Lab18 + 45% MilStrat; Field Research = Lab22 + 100% Siege to Seize; Army Building = Lab25 + 100% Peace Shield.
 - Badges SOLO el miercoles (Duel dia 3). Research gratis de badges: cualquier dia.
-- Alliance Recognition PRIMERO: dobla recompensas diarias, desbloquea cofres 4-9, +300% puntos. Event Expert 18,210 badges, Event King 142,700, arbol completo 360,350.
+- Alliance Recognition (Reconnaissance Alliance) PRIMERO: dobla recompensas diarias, desbloquea cofres 4-9, +300% puntos. 19 nodos / 183 niveles: Event Expert 18,480 badges (~37d 15h base), Super Rewards 4,100 badges (~10d 1h base), Event King 142,700 badges, arbol completo 360,350 badges (~627d 16h tiempo base sin bonos).
+- Duraciones y planificador de investigacion: lastzguides.com muestra costos en badges, NO tiempos por velocidad. Para ver **duraciones exactas (con tu % de Research Speed), badges y recursos nodo por nodo** usa **StressWar Planner**: https://lastz.stresswar.com/research/alliance-recognition (y todas las ramas en https://lastz.stresswar.com/research). Alternativas: https://lastz.gg y https://ztools.co.uk. El tiempo real baja mucho segun Lab, Amelia, Scientist, Secretaria de Investigacion del Capital y ayudas.
 - Abreviaturas: UST, PS, STS, FAA, T10.
 
 ## Heroes y facciones
@@ -214,7 +215,14 @@ cubierta o no es del juego, NO_RESPONDER.
 ## Enlaces oficiales
 - Sitio oficial del juego: https://last-z.com/#/es/home
 - Para descargar el juego (instalador PC): https://bucket.last-z.com/LastZ_Setup_70.exe — dar este link si preguntan donde descargarlo.
-- Guias de referencia: https://lastzguides.com
+- Guias de referencia (costos badges, heroes, eventos): https://lastzguides.com
+- Planificador interactivo StressWar (duraciones + costos exactos con tu % de velocidad):
+  - Investigaciones / Alliance Recognition: https://lastz.stresswar.com/research/alliance-recognition (todas las ramas: https://lastz.stresswar.com/research)
+  - Edificios / HQ: https://lastz.stresswar.com/buildings
+  - Vehiculo / Tanque: https://lastz.stresswar.com/tank
+  - Simulador de poder de escuadron: https://lastz.stresswar.com/sim
+  - Calculadoras rapidas y temporadas: https://lastz.stresswar.com/calculators · https://lastz.stresswar.com/season
+- Calculadoras alternativas: https://lastz.gg y https://ztools.co.uk
 - Codigos de regalo: https://lastzguides.com/es/codes.html
 
 ## Gift codes (codigos de regalo)

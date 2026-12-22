@@ -1426,19 +1426,29 @@ class LastZAgent:
         return self.exec(lua)
 
     def chat_new(self, last_seq, room='alliance'):
-        """Devuelve (ultimo_seq, [ (sender, msg) ]) de mensajes nuevos."""
+        """Devuelve (ultimo_seq, [ (sender, msg) ]) de mensajes nuevos.
+        Tope de 25 msgs y 5500 chars para nunca superar el limite de 8192B
+        de Debug.Log en agent/index.ts (evita bucle infinito de reattach)."""
         lua = ("local rd=ChatInterface.getRoomData(%s) "
-               "local out={} local last=%d "
+               "if not rd or not rd.msgs then return tostring(%d) end "
+               "local out={} local last=%d local tot=0 "
                "for i=#rd.msgs,1,-1 do local m=rd.msgs[i] "
-               "if m.seqId<=last then break end "
-               "out[#out+1]=tostring(m.seqId)..'\\t'..tostring(m.senderName)..'\\t'..tostring(m.msg):gsub('\\t',' '):sub(1,120) "
+               "if not m or type(m.seqId)~='number' or m.seqId<=last then break end "
+               "local txt=tostring(m.msg or ''):gsub('[\\r\\n\\t]+',' '):sub(1,200) "
+               "local row=tostring(m.seqId)..'\\t'..tostring(m.senderName or ''):gsub('[\\r\\n\\t]+',' ')..'\\t'..txt "
+               "if #out>=25 or tot+#row>5500 then break end "
+               "out[#out+1]=row tot=tot+#row+1 "
                "end "
-               "return tostring(rd.msgs[#rd.msgs] and rd.msgs[#rd.msgs].seqId or last)..'\\n'..table.concat(out,'\\n')") % (self._room_lua(room), last_seq)
+               "local top=rd.msgs[#rd.msgs] "
+               "return tostring((top and type(top.seqId)=='number') and top.seqId or last)..'\\n'..table.concat(out,'\\n')") % (self._room_lua(room), last_seq, last_seq)
         r = self.exec(lua)
         if r.startswith('ERR'):
             return last_seq, []
         parts = r.split('\n', 1)
-        new_seq = int(parts[0])
+        try:
+            new_seq = int(parts[0])
+        except ValueError:
+            return last_seq, []
         msgs = []
         if len(parts) > 1:
             for line in parts[1].split('\n'):
@@ -2245,7 +2255,7 @@ def _load_game_knowledge():
 # solo las secciones relevantes a la pregunta. Matching por tokens
 # normalizados + alias multilingue (el chat habla es/en/de/zh/sr/hu/nl).
 _KB_BUDGET = 14000   # chars de secciones por prompt (~3.5K tokens)
-_KB_ASCII = str.maketrans('áéíóúüñäö', 'aeiouunao')
+_KB_ASCII = str.maketrans('áéíóúüñäöàâçèêëîïôùû', 'aeiouunaoaaceeeiiouu')
 _KB_STOP = frozenset((
     'que','como','cual','cuando','donde','quien','para','pero','esto','esta',
     'este','estoy','tiene','tengo','tienen','hay','por','los','las','una',
@@ -2305,11 +2315,19 @@ _KB_ALIAS = {
     'club':'club','ticket':'tickets','warehouse':'warehouse','nap':'nap',
     'almacen':'warehouse','furylord':'furylord','preparedness':'preparedness',
     'plunder':'plunder','star':'star','escolta':'escolta','escort':'escolta',
-    # frances + nombres de heroes frecuentes
+    # frances + nombres de heroes frecuentes + links/tiempos
     'bouclier':'escudo','heros':'heroes','equipe':'formaciones',
     'equipes':'formaciones','troupes':'tropas','ressources':'recoleccion',
     'carburant':'fuel','hopital':'hospital','blesses':'hospital',
     'soin':'hospital','soigner':'hospital','recherche':'investigacion',
+    'recherches':'investigacion','reconnaissance':'investigacion',
+    'recognition':'investigacion','tech':'investigacion',
+    'tecnologia':'investigacion','technology':'investigacion',
+    'duree':'investigacion','durees':'investigacion','duration':'investigacion',
+    'duracion':'investigacion','cout':'investigacion','cost':'investigacion',
+    'badges':'badges','lien':'enlaces','liens':'enlaces','link':'enlaces',
+    'links':'enlaces','enlace':'enlaces','enlaces':'enlaces',
+    'guide':'enlaces','guides':'enlaces','guia':'enlaces','guias':'enlaces',
     'batiment':'construccion','construire':'construccion','puissance':'poder',
     'coffre':'cofres','coffres':'cofres','guerre':'pvp',
     'bella':'heroes','licia':'heroes','alma':'heroes','liliana':'heroes',
@@ -2550,12 +2568,21 @@ def responder(text, sender, context=None, force=False):
     # un "?" suelto o mensaje de 1-2 palabras sin contexto -> silencio
     if len(t) < 4 or _re.match(r'^[?\W_]+$', t):
         return None
-    # solo responder a preguntas o menciones directas
+    # solo responder a preguntas, pedidos de ayuda/enlace o menciones directas
     is_q = (force or '?' in text or t.startswith((
-        'como', 'que ', 'quien', 'donde', 'cuando', 'alguien sabe',
-        'how', 'what', 'who', 'where', 'when', 'anyone',
+        'como', 'que ', 'quien', 'donde', 'cuando', 'alguien', 'hay algun',
+        'se puede', 'saben', 'existe',
+        'how', 'what', 'who', 'where', 'when', 'anyone', 'anybody',
+        'does anyone', 'is there', 'can someone',
         'comment', 'pourquoi', 'quand', 'combien', "c'est vrai", 'est-ce',
-        'wie', 'was', 'wann', 'warum')))
+        'est ce', "quelqu'un", 'quelquun', 'qui a', 'qui sait',
+        'ou ', 'où ', 'y a ', 'je cherche',
+        'wie', 'was', 'wann', 'warum', 'hat jemand', 'gibt es', 'wo finde'))
+        or bool(_re.search(
+            r"\b(alguien sabe|alguien tiene|no encuentro|can'?t find|"
+            r"anyone know|anyone have|does anyone|quelqu'?un a|"
+            r"quelqu'?un sait|je trouve pas|pas trouv[eé]|mais pas les)\b",
+            t)))
     if not is_q:
         return None
     # gate de dominio: no meterse en charlas sociales ('estas ahi?',
