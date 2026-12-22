@@ -360,6 +360,68 @@ class TestDomainModules(unittest.TestCase):
         self.assertIs(dashboard.live_report, reports.live_report)
         self.assertIs(dashboard.live_presence, reports.live_presence)
 
+    def test_chat_report_triggers_and_officer_gate(self):
+        import datetime as dt
+        import shutil
+        import reports
+        td = tempfile.mkdtemp(prefix='lastz_chatrep_')
+        try:
+            now_ms = int(dt.datetime.now().timestamp() * 1000)
+            off5d = now_ms - 5 * 86400 * 1000
+            db.save_member_metrics(
+                td, '2026-12-21T10:00:00', '2026-12-21',
+                [('u1', 'BossR5', 5, 30, 170_000_000, 500_000, 10000, 80000, 1, 0),
+                 ('u2', 'OficialR4', 4, 27, 110_000_000, 200_000, 5000, 60000, 1, 0),
+                 ('u3', 'MemberR3', 3, 25, 90_000_000, 30_000, 0, 0, 1, 0),
+                 ('u4', 'GhostR1', 1, 22, 35_000_000, 10_000, 0, 0, 0, off5d)])
+            db.save_member_metrics(
+                td, '2026-12-22T10:00:00', '2026-12-22',
+                [('u1', 'BossR5', 5, 30, 172_000_000, 505_000, 12000, 100000, 1, 0),
+                 ('u2', 'OficialR4', 4, 27, 98_000_000, 210_000, 9000, 85000, 1, 0),
+                 ('u3', 'MemberR3', 3, 25, 90_000_000, 30_000, 0, 0, 1, 0),
+                 ('u4', 'GhostR1', 1, 22, 31_000_000, 10_000, 0, 0, 0, off5d)])
+            db.save_vs(td, '2026-12-22T10:00:00', '2026-12-22', 'dia',
+                       [('mia', 1, 'BossR5', 15_000_000),
+                        ('mia', 2, 'OficialR4', 12_000_000)])
+            db.log_presence(td, '2026-12-21T10:00:00', 'u3', 'MemberR3', 'conecto')
+            db.log_presence(td, '2026-12-21T13:00:00', 'u3', 'MemberR3', 'desconecto')
+
+            # Permisos: solo R4/R5
+            self.assertTrue(reports.is_officer(td, 'BossR5'))
+            self.assertTrue(reports.is_officer(td, 'OficialR4'))
+            self.assertFalse(reports.is_officer(td, 'MemberR3'))
+            self.assertFalse(reports.is_officer(td, 'GhostR1'))
+            self.assertFalse(reports.is_officer(td, 'Desconocido'))
+
+            # Todos los comandos producen chunks <= 255 chars y sin prefijo '!'
+            for cmd in ('!reporte', '!report', '!top', '!vs',
+                        '!sinaporte', '!nooutput', '!bajas', '!loss',
+                        '!inactivos', '!inactive',
+                        '!jugador BossR5', '!player OficialR4',
+                        '!comandos', '!cmds'):
+                self.assertTrue(reports.is_report_cmd(cmd))
+                chunks = reports.format_chat_report(td, cmd)
+                self.assertTrue(chunks, f'sin salida para {cmd}')
+                for ch in chunks:
+                    self.assertLessEqual(len(ch), 255, f'muy largo ({len(ch)}): {ch}')
+                    self.assertFalse(ch.startswith('!'))
+
+            # Contenido esperado
+            sa_txt = ' '.join(reports.format_chat_report(td, '!sinaporte'))
+            self.assertIn('MemberR3', sa_txt)
+            loss_txt = ' '.join(reports.format_chat_report(td, '!bajas'))
+            self.assertIn('OficialR4', loss_txt)
+            self.assertIn('Guerra', loss_txt)
+            self.assertIn('GhostR1', loss_txt)
+            self.assertIn('Aband', loss_txt)
+            ina_txt = ' '.join(reports.format_chat_report(td, '!inactivos'))
+            self.assertIn('GhostR1', ina_txt)
+            pl_txt = reports.format_chat_report(td, '!jugador BossR5')[0]
+            self.assertIn('R5·HQ30', pl_txt)
+            self.assertIsNone(reports.format_chat_report(td, 'hola equipo'))
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

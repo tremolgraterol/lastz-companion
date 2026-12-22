@@ -632,3 +632,319 @@ def live_report(ranking_dir, semana=None):
     return fecha, rows
 
 
+# ================= DISPARADORES DE REPORTES EN CHAT (R4/R5) =================
+
+_ES_CMDS = {
+    '!reporte': 'reporte', '!resumen': 'reporte',
+    '!sinaporte': 'sinaporte',
+    '!bajas': 'bajas', '!poder': 'bajas',
+    '!inactivos': 'inactivos',
+    '!jugador': 'jugador', '!miembro': 'jugador',
+    '!comandos': 'comandos',
+}
+_EN_CMDS = {
+    '!report': 'reporte', '!summary': 'reporte',
+    '!nooutput': 'sinaporte',
+    '!loss': 'bajas', '!powerloss': 'bajas',
+    '!inactive': 'inactivos',
+    '!player': 'jugador', '!member': 'jugador',
+    '!cmds': 'comandos',
+}
+_NEUTRAL_CMDS = {
+    '!top': 'top', '!vs': 'vs',
+}
+CHAT_REPORT_CMDS = {**_ES_CMDS, **_EN_CMDS, **_NEUTRAL_CMDS}
+
+
+def is_report_cmd(text):
+    """True si el mensaje empieza con un disparador de reporte reconocido."""
+    parts = (text or '').strip().split()
+    return bool(parts and parts[0].lower() in CHAT_REPORT_CMDS)
+
+
+def is_officer(ranking_dir, sender):
+    """True si `sender` figura como R4 o R5 (rango >= 4) en el ultimo
+    snapshot de member_metrics en SQLite."""
+    key = _norm_key(sender)
+    if not key:
+        return False
+    try:
+        import db as _db
+        _, metrics = _db.latest_member_metrics(ranking_dir)
+    except Exception:
+        return False
+    for m in metrics:
+        if _norm_key(m.get('nombre') or '') == key:
+            return int(m.get('rango') or 0) >= 4
+    return False
+
+
+def _short_num(v):
+    v = int(v or 0)
+    av = abs(v)
+    if av >= 1_000_000:
+        return '%.1fM' % (v / 1e6)
+    if av >= 1_000:
+        return '%.1fK' % (v / 1e3)
+    return str(v)
+
+
+def _short_delta(v):
+    v = int(v or 0)
+    if v == 0:
+        return '0'
+    s = '+' if v > 0 else '-'
+    av = abs(v)
+    if av >= 1_000_000:
+        return '%s%.1fM' % (s, av / 1e6)
+    if av >= 1_000:
+        return '%s%.1fK' % (s, av / 1e3)
+    return '%s%d' % (s, av)
+
+
+def _short_h(mins, dias_off=0):
+    m = int(mins or 0)
+    if m >= 60:
+        return '%.1fh' % (m / 60.0)
+    if m > 0:
+        return '%dm' % m
+    return '%dd' % int(dias_off or 0)
+
+
+def _pack_chunks(header, items, sep=', ', max_len=255, max_msgs=4):
+    """Empaqueta `items` en mensajes <= max_len chars (max `max_msgs`)."""
+    if not items:
+        return [header[:max_len]]
+    out = []
+    cur = header
+    for it in items:
+        piece = (' ' + it) if cur == header else (sep + it)
+        if len(cur) + len(piece) <= max_len:
+            cur += piece
+        else:
+            out.append(cur[:max_len])
+            if len(out) >= max_msgs:
+                return out
+            cur = it[:max_len]
+    if cur and len(out) < max_msgs:
+        out.append(cur[:max_len])
+    return out
+
+
+_EST_LABEL_LANG = {
+    'es': {
+        'elite': 'Élite', 'eficiente': 'Eficiente', 'activo': 'Activo',
+        'medio': 'Medio', 'sin_aporte': 'Sin aporte', 'inactivo': 'Inactivo',
+        'nuevo': 'Nuevo', 'farm': 'Granja',
+    },
+    'en': {
+        'elite': 'Elite', 'eficiente': 'Efficient', 'activo': 'Active',
+        'medio': 'Mid', 'sin_aporte': 'No output', 'inactivo': 'Inactive',
+        'nuevo': 'New', 'farm': 'Farm',
+    },
+}
+
+
+def format_chat_report(ranking_dir, text, default_lang='es'):
+    """Procesa un comando de reporte en chat y devuelve una lista de mensajes
+    cortos (<= 255 chars cada uno) listos para enviar, o None si no aplica.
+
+    Comandos:
+      !reporte / !report [YYYY-Www]
+      !top / !vs [N]
+      !sinaporte / !nooutput
+      !bajas / !poder / !loss
+      !inactivos / !inactive
+      !jugador / !player <nombre>
+      !comandos / !cmds
+    """
+    parts = (text or '').strip().split()
+    if not parts:
+        return None
+    raw_cmd = parts[0].lower()
+    kind = CHAT_REPORT_CMDS.get(raw_cmd)
+    if not kind:
+        return None
+    lang = ('es' if raw_cmd in _ES_CMDS else
+            'en' if raw_cmd in _EN_CMDS else
+            ('es' if default_lang == 'es' else 'en'))
+    en = (lang == 'en')
+    arg = ' '.join(parts[1:]).strip()
+
+    if kind == 'comandos':
+        return [(
+            'Commands (R4/R5): !report | !top | !vs | !nooutput | !loss | !inactive | !player <name>'
+            if en else
+            'Comandos (R4/R5): !reporte | !top | !vs | !sinaporte | !bajas | !inactivos | !jugador <nombre>'
+        )]
+
+    # Semana opcional: !reporte 2026-W52
+    sem = None
+    if arg and re.match(r'^\d{4}-W\d{2}$', arg, re.I):
+        sem = arg.upper()
+    if not sem:
+        wks = available_weeks(ranking_dir)
+        sem = wks[0] if wks else None
+
+    fecha, rows = live_report(ranking_dir, sem)
+    if not rows:
+        return ['No report data yet.' if en else 'Sin datos de reporte aún.']
+
+    est_map = _EST_LABEL_LANG[lang]
+    principals = [r for r in rows if not r.get('farm')]
+
+    if kind == 'reporte':
+        cnt = collections.Counter(r.get('estado_key') for r in rows)
+        fb = rows[0].get('fecha_base', '')
+        dt_s = (' %s→%s' % (fb[5:], fecha[5:]) if (fb and fecha)
+                else (' ' + fecha if fecha else ''))
+        loss = [r for r in rows if r.get('has_baseline') and not r.get('nuevo')
+                and int(r.get('delta_poder') or 0) < 0]
+        if en:
+            m1 = ('[Report %s%s] %d members | Elite:%d Eff:%d Act:%d Mid:%d | '
+                  'NoOut:%d Inact:%d | -Pwr:%d'
+                  % (sem or '', dt_s, len(rows), cnt['elite'], cnt['eficiente'],
+                     cnt['activo'], cnt['medio'], cnt['sin_aporte'],
+                     cnt['inactivo'], len(loss)))
+        else:
+            m1 = ('[Reporte %s%s] %d miembros | Élite:%d Efic:%d Act:%d Med:%d | '
+                  'SinAp:%d Inact:%d | -Pod:%d'
+                  % (sem or '', dt_s, len(rows), cnt['elite'], cnt['eficiente'],
+                     cnt['activo'], cnt['medio'], cnt['sin_aporte'],
+                     cnt['inactivo'], len(loss)))
+        top_sc = sorted(principals,
+                        key=lambda r: (r.get('score', 0), r.get('poder', 0)),
+                        reverse=True)[:5]
+        m2 = ('Top Score: ' + ' '.join(
+            '%d.%s(%.1f)' % (i, r['nombre'], r.get('score', 0))
+            for i, r in enumerate(top_sc, 1)))[:255]
+        top_vs = sorted(principals,
+                        key=lambda r: (r.get('vs_sem', 0), r.get('score', 0)),
+                        reverse=True)[:5]
+        if any(r.get('vs_sem', 0) > 0 for r in top_vs):
+            m3 = ('Top VS: ' + ' '.join(
+                '%d.%s(%s)' % (i, r['nombre'], _short_num(r.get('vs_sem', 0)))
+                for i, r in enumerate(top_vs, 1)))[:255]
+            return [m1[:255], m2, m3]
+        return [m1[:255], m2]
+
+    if kind in ('top', 'vs'):
+        n = 10
+        if arg.isdigit():
+            n = max(3, min(15, int(arg)))
+        if kind == 'vs':
+            ordered = sorted(principals,
+                             key=lambda r: (r.get('vs_sem', 0), r.get('score', 0)),
+                             reverse=True)[:n]
+            hdr = 'Top %d VS (%s):' % (len(ordered), sem or '')
+            items = ['%d.%s(%s)' % (i, r['nombre'], _short_num(r.get('vs_sem', 0)))
+                     for i, r in enumerate(ordered, 1)]
+        else:
+            ordered = sorted(principals,
+                             key=lambda r: (r.get('score', 0), r.get('vs_sem', 0)),
+                             reverse=True)[:n]
+            hdr = 'Top %d (%s):' % (len(ordered), sem or '')
+            items = ['%d.%s %.1f(VS:%s|%s)'
+                     % (i, r['nombre'], r.get('score', 0),
+                        _short_num(r.get('vs_sem', 0)),
+                        _short_h(r.get('min_sem', 0), r.get('dias_off', 0)))
+                     for i, r in enumerate(ordered, 1)]
+        return _pack_chunks(hdr, items, sep=' | ', max_len=255, max_msgs=3)
+
+    if kind == 'sinaporte':
+        sa = sorted([r for r in rows if r.get('estado_key') == 'sin_aporte'],
+                    key=lambda r: (-int(r.get('min_sem') or 0),
+                                   r.get('score', 0)))
+        if not sa:
+            return ['No "No output" players right now.' if en
+                    else 'Sin jugadores en "Sin aporte" ahora.']
+        hdr = ('[No output · %d]' % len(sa)) if en else ('[Sin aporte · %d]' % len(sa))
+        items = ['%s(%s|C:%s|VS:%s)'
+                 % (r['nombre'],
+                    _short_h(r.get('min_sem', 0), r.get('dias_off', 0)),
+                    _short_num(r.get('contrib_sem', 0)),
+                    _short_num(r.get('vs_sem', 0)))
+                 for r in sa[:20]]
+        return _pack_chunks(hdr, items, sep=', ', max_len=255, max_msgs=4)
+
+    if kind == 'bajas':
+        loss = sorted(
+            [r for r in rows if r.get('has_baseline') and not r.get('nuevo')
+             and int(r.get('delta_poder') or 0) < 0],
+            key=lambda r: int(r.get('delta_poder') or 0))
+        if not loss:
+            return ['No power losses recorded in this period.' if en
+                    else 'Sin pérdidas de poder registradas en este periodo.']
+        tot = sum(int(r.get('delta_poder') or 0) for r in loss)
+        n_w = sum(1 for r in loss if r.get('motivo_poder') == 'guerra')
+        n_a = sum(1 for r in loss if r.get('motivo_poder') == 'abandono')
+        if en:
+            hdr = ('[Power loss · %d | %s | War:%d Drop:%d]'
+                   % (len(loss), _short_delta(tot), n_w, n_a))
+            items = ['%s(%s %s)' % (
+                r['nombre'], _short_delta(r['delta_poder']),
+                'War' if r.get('motivo_poder') == 'guerra' else 'Drop')
+                for r in loss[:16]]
+        else:
+            hdr = ('[Pérdida poder · %d | %s | Guerra:%d Aband:%d]'
+                   % (len(loss), _short_delta(tot), n_w, n_a))
+            items = ['%s(%s %s)' % (
+                r['nombre'], _short_delta(r['delta_poder']),
+                'Guerra' if r.get('motivo_poder') == 'guerra' else 'Aband')
+                for r in loss[:16]]
+        return _pack_chunks(hdr, items, sep=', ', max_len=255, max_msgs=4)
+
+    if kind == 'inactivos':
+        ina = sorted([r for r in rows if r.get('estado_key') == 'inactivo'],
+                     key=lambda r: (-int(r.get('dias_off') or 0),
+                                    r.get('score', 0)))
+        if not ina:
+            return ['No inactive players right now.' if en
+                    else 'Sin jugadores inactivos ahora.']
+        hdr = ('[Inactive · %d]' % len(ina)) if en else ('[Inactivos · %d]' % len(ina))
+        items = ['%s(%dd|S:%.0f)' % (r['nombre'], int(r.get('dias_off') or 0),
+                                     r.get('score', 0))
+                 for r in ina[:20]]
+        return _pack_chunks(hdr, items, sep=', ', max_len=255, max_msgs=3)
+
+    if kind == 'jugador':
+        if not arg:
+            return ['Usage: !player <name>' if en else 'Uso: !jugador <nombre>']
+        q = arg.lower()
+        hits = [r for r in rows if q in r['nombre'].lower()]
+        if not hits:
+            return [('Player not found: %s' % arg) if en
+                    else ('Jugador no encontrado: %s' % arg)]
+        # preferir coincidencia exacta o prefijo
+        hits.sort(key=lambda r: (0 if r['nombre'].lower() == q
+                                 else 1 if r['nombre'].lower().startswith(q)
+                                 else 2, -r.get('score', 0)))
+        r = hits[0]
+        rg = ('R%d·' % r['rango']) if r.get('rango', 0) > 0 else ''
+        hq = ('HQ%d' % r['nivel']) if r.get('nivel', 0) > 0 else 'HQ?'
+        est = est_map.get(r.get('estado_key'), r.get('estado_lbl', ''))
+        dp = (_short_delta(r['delta_poder'])
+              if r.get('has_baseline') and not r.get('nuevo') else '—')
+        dk = (_short_delta(r['delta_kills'])
+              if r.get('has_baseline') and not r.get('nuevo') else '—')
+        off = 'ON' if r.get('online') else ('%dd' % int(r.get('dias_off') or 0))
+        if en:
+            line = ('%s [%s%s] %s | Score %.1f | %s | dPwr %s | dKills %s | '
+                    'Contrib %s | VS %s | Off %s'
+                    % (r['nombre'], rg, hq, est, r.get('score', 0),
+                       _short_h(r.get('min_sem', 0), r.get('dias_off', 0)),
+                       dp, dk, _short_num(r.get('contrib_sem', 0)),
+                       _short_num(r.get('vs_sem', 0)), off))
+        else:
+            line = ('%s [%s%s] %s | Score %.1f | %s | ΔPod %s | ΔKills %s | '
+                    'Contrib %s | VS %s | Off %s'
+                    % (r['nombre'], rg, hq, est, r.get('score', 0),
+                       _short_h(r.get('min_sem', 0), r.get('dias_off', 0)),
+                       dp, dk, _short_num(r.get('contrib_sem', 0)),
+                       _short_num(r.get('vs_sem', 0)), off))
+        return [line[:255]]
+
+    return None
+
+
+

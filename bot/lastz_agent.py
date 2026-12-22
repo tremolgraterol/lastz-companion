@@ -41,6 +41,7 @@ except Exception:
     _db = None
 
 import chatbot as _chatbot
+import reports as _reports
 from alliance_data import (
     NEWS_URL,
     VS_ALERTS,
@@ -547,6 +548,39 @@ class LastZAgent(FridaTransport):
             state['news_seen'] = list(seen)[-60:]
             self._watch_state_save(state)
 
+    def _handle_report_cmd(self, room, sender, text, me, chat, last_rep):
+        """Disparadores de reportes en chat (!reporte, !top, !sinaporte,
+        !bajas, !inactivos, !jugador, !comandos). Solo autorizados: propia
+        cuenta (`me`) y oficiales R4/R5 (rango >= 4 en member_metrics).
+        Devuelve True si consumio el mensaje."""
+        if not _reports.is_report_cmd(text):
+            return False
+        is_me = (sender == me)
+        if not is_me and not _reports.is_officer(_RANK_DIR, sender):
+            return True
+        if chat == 'off' and not is_me:
+            return True
+        now = time.time()
+        if not is_me and now - last_rep.get(room, 0) < 15:
+            return True
+        chunks = _reports.format_chat_report(
+            _RANK_DIR, text, default_lang=_bot_lang())
+        if not chunks:
+            return True
+        send_live = (chat == 'auto' or is_me)
+        for idx, msg in enumerate(chunks):
+            if send_live:
+                print('[report->%s] %s' % (room, msg), flush=True)
+                r = self.chat_send(msg, room)
+                print(' ', r, flush=True)
+                if idx + 1 < len(chunks):
+                    time.sleep(1.2)
+            else:
+                print('[sugerido@%s] %s' % (room, msg), flush=True)
+        if send_live:
+            last_rep[room] = time.time()
+        return True
+
     def watch(self, interval=45, chat='suggest', chat_interval=15,
               rooms=('alliance', 'r4r5')):
         """Daemon unico (evita colisiones de canal): claims, colas, chat, presencia."""
@@ -586,6 +620,7 @@ class LastZAgent(FridaTransport):
             self._news_check(state, chat)
         history = {room: collections.deque(maxlen=12) for room in rooms}
         last_sent = {}
+        last_rep = {}
         AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
         tick = 0
         try:
@@ -599,6 +634,10 @@ class LastZAgent(FridaTransport):
                         if sender != me:
                             print('[%s] %s: %s' % (room, sender, text), flush=True)
                         history[room].append((sender, text))
+                        # disparadores de reporte (!reporte, !top, !sinaporte, !bajas...)
+                        if self._handle_report_cmd(
+                                room, sender, text, me, chat, last_rep):
+                            continue
                         test_cmd = (sender == me and
                                     text.lower().startswith('!bot'))
                         if (sender == me and not test_cmd) or chat == 'off':
