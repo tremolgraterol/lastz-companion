@@ -89,24 +89,43 @@ def load_vs_sem(fecha):
         iso = datetime.date.fromisoformat(fecha).isocalendar()
     except Exception:
         iso = datetime.date.today().isocalendar()
-    vdir = os.path.join(BASE, 'vs', f'{iso[0]}-W{iso[1]:02d}')
+    return _load_vs_weeks([f'{iso[0]}-W{iso[1]:02d}'])
+
+
+def load_vs_4sem(fecha):
+    """Score VS acumulado de las ultimas 4 semanas ISO terminando en `fecha`."""
+    try:
+        d0 = datetime.date.fromisoformat(fecha)
+    except Exception:
+        d0 = datetime.date.today()
+    wks = []
+    for i in range(4):
+        iso = (d0 - datetime.timedelta(days=7 * i)).isocalendar()
+        wks.append(f'{iso[0]}-W{iso[1]:02d}')
+    return _load_vs_weeks(wks)
+
+
+def _load_vs_weeks(weeks):
     tot = {}
-    for f in glob.glob(os.path.join(vdir, '*.csv')):
-        if os.path.basename(f) == 'resumen.json':
-            continue
-        try:
-            for r in csv.DictReader(open(f, encoding='utf-8-sig')):
-                if (r.get('alianza') or '').strip().lower() != 'mia':
-                    continue
-                nk = k(r.get('nombre') or '')
-                if not nk:
-                    continue
-                try:
-                    tot[nk] = tot.get(nk, 0) + int(re.sub(r'\D', '', r.get('score') or '0') or 0)
-                except Exception:
-                    pass
-        except Exception:
-            pass
+    for w in weeks:
+        vdir = os.path.join(BASE, 'vs', w)
+        for f in glob.glob(os.path.join(vdir, '*.csv')):
+            if os.path.basename(f) == 'resumen.json':
+                continue
+            try:
+                with open(f, encoding='utf-8-sig') as fh:
+                    for r in csv.DictReader(fh):
+                        if (r.get('alianza') or '').strip().lower() != 'mia':
+                            continue
+                        nk = k(r.get('nombre') or '')
+                        if not nk:
+                            continue
+                        try:
+                            tot[nk] = tot.get(nk, 0) + int(re.sub(r'\D', '', r.get('score') or '0') or 0)
+                        except Exception:
+                            pass
+            except Exception:
+                pass
     order = sorted(tot.items(), key=lambda kv: -kv[1])
     return {kk: (i, v) for i, (kk, v) in enumerate(order, 1)}
 
@@ -124,6 +143,7 @@ def main():
     semanal = load_rank(os.path.join(hdir, 'semanal.csv'))
     diario = load_rank(os.path.join(hdir, 'diario.csv'))
     vs_sem = load_vs_sem(fecha)
+    vs_4sem = load_vs_4sem(fecha)
 
     roster = list(csv.DictReader(open(os.path.join(BASE, 'miembros_todos.csv'), encoding='utf-8-sig')))
     # semana anterior = carpeta historial mas reciente anterior a fecha
@@ -138,14 +158,32 @@ def main():
     def pct(rankmap, kk):
         return max(0.0, 1 - (rankmap[kk][0] - 1) / (N - 1)) if kk in rankmap else 0.0
 
+    def pts100(rankmap, kk):
+        # 100 (mejor) .. 1 (peor) por orden de ranking
+        if kk not in rankmap or rankmap[kk][1] <= 0:
+            return 1.0
+        if N <= 1:
+            return 100.0
+        return round(max(1.0, 100.0 - (rankmap[kk][0] - 1) * 99.0 / (N - 1)), 1)
+
     WA = P['peso_actividad']
     out = []
     for r in roster:
         n = r['nombre']; kk = k(n); d = dias(r['ultima_conexion']); farm = es_farm(n)
+        try:
+            hq = int(float(r.get('nivel') or 0))
+        except Exception:
+            hq = 0
         pw = poder.get(kk, (0, 0))[1]
         cs = semanal.get(kk, (0, 0))[1]
         cd = diario.get(kk, (0, 0))[1]
         kl = matanzas.get(kk, (0, 0))[1]
+        v4 = vs_4sem.get(kk, (0, 0))[1]
+        # Formula esfuerzo vs resultado:
+        # (kills + 4w_vs + weekly_vs + weekly_contrib) * HQ (cada param 1..100)
+        sc_esf = round((pts100(matanzas, kk) + pts100(vs_4sem, kk)
+                        + pts100(vs_sem, kk) + pts100(semanal, kk))
+                       * (hq if hq > 0 else 1), 1)
         eleg = d * 24 < P['horas_conexion'] and cs > 0
         p_sem = round(P['peso_semanal'] * pct(semanal, kk), 1)
         p_kl = round(P['peso_kills'] * pct(matanzas, kk), 1)
@@ -158,6 +196,7 @@ def main():
         exc = exento(n)
         sug = 'EXENTA' if exc else 'R4' if eleg and score >= UMBRAL_R4 and pw >= PODER_MIN_R4 and not farm else 'R3' if eleg and score >= UMBRAL_R3 else 'R1/R2'
         out.append(dict(miembro=n, score=score, sug=sug, poder=pw, sem=cs, hoy=cd, kills=kl, dias=d,
+                        hq=hq, vs_4sem=v4, score_esfuerzo=sc_esf,
                         farm='si' if farm else '', eleg='si' if eleg else 'no', prev=s_prev, exc=exc or '',
                         rk_sem=semanal.get(kk, ('', 0))[0], rk_kills=matanzas.get(kk, ('', 0))[0],
                         rk_dia=diario.get(kk, ('', 0))[0], rk_pow=poder.get(kk, ('', 0))[0],
@@ -189,14 +228,14 @@ def main():
 
     # escribir baremo de esta semana
     w = csv.writer(open(os.path.join(hdir, 'baremo.csv'), 'w', newline='', encoding='utf-8-sig'))
-    w.writerow(['miembro', 'score', 'sugerencia', 'poder', 'contrib_sem', 'contrib_hoy', 'matanzas', 'dias_off',
+    w.writerow(['miembro', 'score', 'score_esfuerzo', 'hq', 'sugerencia', 'poder', 'contrib_sem', 'contrib_hoy', 'matanzas', 'vs_4sem', 'dias_off',
                 'rk_sem', 'pct_sem', 'pts_sem', 'rk_kills', 'pct_kills', 'pts_kills', 'pts_act',
                 'rk_dia', 'pct_dia', 'pts_dia', 'rk_pow', 'pct_pow', 'pts_pow',
                 'rk_vs', 'pct_vs', 'pts_vs',
                 'farm', 'elegible', 'score_prev', 'delta', 'excepcion'])
     for r in out:
         delta = '' if r['prev'] is None else round(r['score'] - r['prev'], 1)
-        w.writerow([r['miembro'], r['score'], r['sug'], r['poder'], r['sem'], r['hoy'], r['kills'], r['dias'],
+        w.writerow([r['miembro'], r['score'], r['score_esfuerzo'], r['hq'], r['sug'], r['poder'], r['sem'], r['hoy'], r['kills'], r['vs_4sem'], r['dias'],
                     r['rk_sem'], r['pct_sem'], r['pts_sem'], r['rk_kills'], r['pct_kills'], r['pts_kills'], r['pts_act'],
                     r['rk_dia'], r['pct_dia'], r['pts_dia'], r['rk_pow'], r['pct_pow'], r['pts_pow'],
                     r['rk_vs'], r['pct_vs'], r['pts_vs'],

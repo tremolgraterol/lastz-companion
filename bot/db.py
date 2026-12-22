@@ -353,6 +353,33 @@ def vs_scores(ranking_dir, semana):
     return tot
 
 
+def prev_iso_weeks(semana, count=4):
+    """Devuelve lista de `count` semanas ISO 'YYYY-Www' terminando en `semana`
+    (incluyendo cruces de ano W01 -> W52/W53)."""
+    mon = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
+    out = []
+    for k in range(count):
+        d = mon - dt.timedelta(days=7 * k)
+        iso = d.isocalendar()
+        out.append('%04d-W%02d' % (iso[0], iso[1]))
+    return out
+
+
+def vs_scores_4weeks(ranking_dir, semana):
+    """-> ({nombre: score_4sem}, semanas_con_datos) acumulando las 4 semanas
+    ISO terminando en `semana` desde vs_snapshots."""
+    wks = prev_iso_weeks(semana, 4)
+    tot = {}
+    n_wks = 0
+    for w in wks:
+        sc = vs_scores(ranking_dir, w)
+        if sc:
+            n_wks += 1
+            for nm, v in sc.items():
+                tot[nm] = tot.get(nm, 0) + int(v or 0)
+    return tot, n_wks
+
+
 def latest_member_metrics(ranking_dir):
     """-> (fecha, [dict(...)]) del ultimo snapshot de metricas en DB,
     o (None, []) si aun no hay registros."""

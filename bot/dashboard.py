@@ -168,6 +168,63 @@ def live_vs(ranking_dir, semana=None):
     return dict(tot)
 
 
+def _prev_iso_weeks(semana, count=4):
+    mon = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
+    out = []
+    for k in range(count):
+        d = mon - dt.timedelta(days=7 * k)
+        iso = d.isocalendar()
+        out.append('%04d-W%02d' % (iso[0], iso[1]))
+    return out
+
+
+def live_vs_4w(ranking_dir, semana=None):
+    """-> ({nombre: score_4sem}, semanas_con_datos) para las ultimas 4
+    semanas ISO terminando en `semana`."""
+    if not semana:
+        iso = dt.date.today().isocalendar()
+        semana = '%04d-W%02d' % (iso[0], iso[1])
+    try:
+        import db as _db
+        tot, nw = _db.vs_scores_4weeks(ranking_dir, semana)
+        if tot or nw:
+            return tot, nw
+    except Exception:
+        pass
+    tot = collections.defaultdict(int)
+    nw = 0
+    for w in _prev_iso_weeks(semana, 4):
+        sc = live_vs(ranking_dir, w)
+        if sc:
+            nw += 1
+            for nm, v in sc.items():
+                tot[nm] += int(v or 0)
+    return dict(tot), nw
+
+
+def _rank_pts_100(rows, field):
+    """Asigna de 100 pts (mejor) a 1 pt (peor) por orden en `field`.
+    Empates reciben el mismo rango; valor <= 0 recibe 1.0 pt."""
+    n = len(rows)
+    if n == 0:
+        return {}
+    ordered = sorted(rows, key=lambda r: -int(r.get(field) or 0))
+    pts = {}
+    prev_val = None
+    prev_rank = 1
+    for i, r in enumerate(ordered, 1):
+        val = int(r.get(field) or 0)
+        if val <= 0:
+            pts[r['nombre']] = 1.0
+            continue
+        rank = prev_rank if (prev_val is not None and val == prev_val) else i
+        prev_val = val
+        prev_rank = rank
+        p = 100.0 if n == 1 else (100.0 - (rank - 1) * 99.0 / (n - 1))
+        pts[r['nombre']] = round(max(1.0, min(100.0, p)), 1)
+    return pts
+
+
 def available_weeks(ranking_dir):
     """Semanas ISO 'YYYY-Www' disponibles en SQLite o carpetas vs/historial."""
     iso = dt.date.today().isocalendar()
@@ -343,10 +400,46 @@ def live_report(ranking_dir, semana=None):
             by_key[kk] = dict(
                 nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
                 contrib_sem=0, contrib_dia=0, vs_sem=int(sc or 0),
-                dias_off=0, online=False, farm=_es_farm(nm),
+                vs_4w=0, dias_off=0, online=False, farm=_es_farm(nm),
             )
 
-    return fecha, list(by_key.values())
+    vs4, nw4 = live_vs_4w(ranking_dir, semana)
+    for r in by_key.values():
+        r.setdefault('vs_4w', 0)
+    for nm, sc in vs4.items():
+        kk = _norm_key(nm)
+        row = by_key.get(kk)
+        if row is not None:
+            row['vs_4w'] = int(sc or 0)
+        else:
+            by_key[kk] = dict(
+                nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
+                contrib_sem=0, contrib_dia=0, vs_sem=0,
+                vs_4w=int(sc or 0), dias_off=0, online=False,
+                farm=_es_farm(nm),
+            )
+
+    rows = list(by_key.values())
+    # Formula esfuerzo vs resultado:
+    # (kills + 4weeks_vs + weekly_vs + weekly_contrib) * HQ_level
+    # cada parametro puntuado de 1 a 100 por orden (mejor=100, peor=1)
+    pk = _rank_pts_100(rows, 'matanzas')
+    p4 = _rank_pts_100(rows, 'vs_4w')
+    p1 = _rank_pts_100(rows, 'vs_sem')
+    pc = _rank_pts_100(rows, 'contrib_sem')
+    for r in rows:
+        nm = r['nombre']
+        r['pts_kills'] = pk.get(nm, 1.0)
+        r['pts_vs4w'] = p4.get(nm, 1.0)
+        r['pts_vs1w'] = p1.get(nm, 1.0)
+        r['pts_contrib'] = pc.get(nm, 1.0)
+        hq = r['nivel'] if r['nivel'] > 0 else 1
+        r['score'] = round(
+            (r['pts_kills'] + r['pts_vs4w']
+             + r['pts_vs1w'] + r['pts_contrib']) * hq, 1)
+        r['vs_4w_wks'] = nw4
+
+    return fecha, rows
 
 
 class ScrollImgs(tk.Frame):
@@ -449,8 +542,8 @@ class App(tk.Tk):
         super().__init__()
         self.title('lastz-companion')
         _apply_icon(self)
-        self.geometry('840x740')
-        self.minsize(680, 560)
+        self.geometry('940x740')
+        self.minsize(780, 560)
         self.attributes('-topmost', True)
         self.configure(bg='#282c34')
         self._style_dark()
@@ -820,16 +913,18 @@ class App(tk.Tk):
         ])
 
     # ================= TAB INFORMES (vivo + imagenes si hay) =================
-    INF_COLS = [('pos', '#', 34),
-                ('nombre', _('Jugador'), 155),
-                ('rango', _('Rango'), 48),
-                ('nivel', 'HQ', 38),
-                ('poder', _('Poder'), 74),
-                ('matanzas', _('Matanzas'), 86),
-                ('contrib_sem', _('Contrib. sem'), 88),
-                ('contrib_dia', _('Contrib. hoy'), 80),
-                ('vs_sem', _('VS sem'), 86),
-                ('dias_off', _('Off'), 44)]
+    INF_COLS = [('pos', '#', 32),
+                ('nombre', _('Jugador'), 145),
+                ('rango', _('Rango'), 44),
+                ('nivel', 'HQ', 36),
+                ('score', _('Score'), 70),
+                ('poder', _('Poder'), 68),
+                ('matanzas', _('Matanzas'), 80),
+                ('contrib_sem', _('Contrib. sem'), 82),
+                ('contrib_dia', _('Contrib. hoy'), 74),
+                ('vs_sem', _('VS sem'), 80),
+                ('vs_4w', _('VS 4sem'), 84),
+                ('dias_off', _('Off'), 40)]
 
     def _tab_informes(self, nb):
         f = ttk.Frame(nb)
@@ -885,7 +980,7 @@ class App(tk.Tk):
 
         self._vs_rows = []
         self._inf_fecha = None
-        self._vs_sort = ('poder', True)  # (col, descendente)
+        self._vs_sort = ('score', True)  # (col, descendente)
         self._vs_user_sorted = False
         # --- baremo semanal completo (si hay datos en historial/) ---
         if self._latest_baremo():
@@ -1072,13 +1167,16 @@ class App(tk.Tk):
         for i, r in enumerate(rows, 1):
             rg = ('R%d' % r['rango']) if r['rango'] > 0 else '—'
             nv = str(r['nivel']) if r['nivel'] > 0 else '—'
+            sc_txt = ('%s' % format(round(r.get('score', 0)), ',')
+                      if r.get('score', 0) > 0 else '—')
             off = 'ON' if r['online'] else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d')
-            vals = (i, r['nombre'], rg, nv,
+            vals = (i, r['nombre'], rg, nv, sc_txt,
                     self._fmt_poder(r['poder']),
                     self._fmt_num(r['matanzas']),
                     self._fmt_num(r['contrib_sem']),
                     self._fmt_num(r['contrib_dia']),
                     self._fmt_num(r['vs_sem']),
+                    self._fmt_num(r.get('vs_4w', 0)),
                     off)
             tag = ('r5' if r['rango'] == 5 else
                    'r4' if r['rango'] == 4 else
@@ -1087,10 +1185,12 @@ class App(tk.Tk):
         if hasattr(self, 'lbl_inf'):
             has_metrics = any(r['poder'] > 0 or r['matanzas'] > 0
                               or r['contrib_sem'] > 0 for r in self._vs_rows)
+            nw4 = self._vs_rows[0].get('vs_4w_wks', 0) if self._vs_rows else 0
             if has_metrics:
                 dt_txt = (' · ' + self._inf_fecha) if self._inf_fecha else ''
+                w4_txt = (_(' · VS 4sem: %d/4') % nw4) if nw4 else ''
                 self.lbl_inf.config(
-                    text='%d / %d%s' % (len(rows), len(self._vs_rows), dt_txt))
+                    text='%d / %d%s%s' % (len(rows), len(self._vs_rows), dt_txt, w4_txt))
             elif self._vs_rows:
                 self.lbl_inf.config(
                     text=_('%d jugadores · esperando snapshot de poder/matanzas/contrib (~45s)')
@@ -1109,8 +1209,9 @@ class App(tk.Tk):
             sem = wks[0] if wks else None
         self._inf_fecha, self._vs_rows = live_report(RANK, sem)
         if not self._vs_user_sorted:
-            has_pow = any(r['poder'] > 0 for r in self._vs_rows)
-            self._vs_sort = ('poder' if has_pow else 'vs_sem', True)
+            has_metrics = any(r['poder'] > 0 or r['matanzas'] > 0
+                              for r in self._vs_rows)
+            self._vs_sort = ('score' if has_metrics else 'vs_sem', True)
         self._render_vs()
 
     def _export_report_csv(self):
@@ -1118,21 +1219,26 @@ class App(tk.Tk):
         os.makedirs(RANK, exist_ok=True)
         out = os.path.join(RANK, 'reporte_%s.csv' % sem)
         rows = sorted(self._vs_rows,
-                      key=lambda r: (r.get('poder', 0), r.get('vs_sem', 0)),
+                      key=lambda r: (r.get('score', 0), r.get('poder', 0)),
                       reverse=True)
         try:
             with open(out, 'w', newline='', encoding='utf-8-sig') as f:
                 w = csv.writer(f)
-                w.writerow(['pos', 'nombre', 'rango', 'nivel', 'poder',
+                w.writerow(['pos', 'nombre', 'rango', 'hq', 'score', 'poder',
                             'matanzas', 'contrib_sem', 'contrib_dia',
-                            'vs_sem', 'dias_off', 'farm'])
+                            'vs_sem', 'vs_4sem',
+                            'pts_kills', 'pts_vs4w', 'pts_vs1w', 'pts_contrib',
+                            'dias_off', 'farm'])
                 for i, r in enumerate(rows, 1):
                     w.writerow([
                         i, r['nombre'],
                         ('R%d' % r['rango']) if r['rango'] > 0 else '',
-                        r['nivel'], r['poder'], r['matanzas'],
+                        r['nivel'], r.get('score', 0), r['poder'], r['matanzas'],
                         r['contrib_sem'], r['contrib_dia'],
-                        r['vs_sem'], r['dias_off'],
+                        r['vs_sem'], r.get('vs_4w', 0),
+                        r.get('pts_kills', 0), r.get('pts_vs4w', 0),
+                        r.get('pts_vs1w', 0), r.get('pts_contrib', 0),
+                        r['dias_off'],
                         'si' if r['farm'] else ''])
             if hasattr(self, 'lbl_inf'):
                 self.lbl_inf.config(

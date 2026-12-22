@@ -151,6 +151,35 @@ class TestDashboardData(unittest.TestCase):
         self.assertEqual(rows[0]['matanzas'], 450000)
         self.assertEqual(rows[0]['contrib_sem'], 22000)
 
+    def test_effort_score_formula_and_4w_vs(self):
+        import dashboard
+        # 5 semanas de VS (W48..W52): para W52 solo suman W49+W50+W51+W52 (4 sem)
+        for dia, wscore_top, wscore_low in (
+            ('2026-11-26', 9999999, 0),   # W48 -> fuera de ventana de 4 sem
+            ('2026-12-03', 1000, 100),    # W49
+            ('2026-12-10', 2000, 200),    # W50
+            ('2026-12-17', 3000, 300),    # W51
+            ('2026-12-21', 4000, 400),    # W52 (actual)
+        ):
+            db.save_vs(self.dir, dia + 'T12:00:00', dia, 'dia',
+                       [('mia', 1, 'Top', wscore_top),
+                        ('mia', 2, 'Low', wscore_low)])
+        db.save_member_metrics(
+            self.dir, '2026-12-21T12:00:00', '2026-12-21',
+            [('u1', 'Top', 5, 30, 150000000, 2000000, 1000, 25000, 1, 0),
+             ('u2', 'Low', 1, 20, 40000000, 10000, 100, 500, 0, 0)])
+
+        _, rows = dashboard.live_report(self.dir, '2026-W52')
+        by = {r['nombre']: r for r in rows}
+        # 4 semanas exactas: 1000+2000+3000+4000 = 10000 (W48 excluida)
+        self.assertEqual(by['Top']['vs_4w'], 10000)
+        self.assertEqual(by['Low']['vs_4w'], 1000)
+        self.assertEqual(by['Top']['vs_4w_wks'], 4)
+        # Mejor=100 en los 4 parametros -> 400 * HQ(30) = 12000.0
+        self.assertEqual(by['Top']['score'], 12000.0)
+        # Peor=1 en los 4 parametros -> 4 * HQ(20) = 80.0
+        self.assertEqual(by['Low']['score'], 80.0)
+
 
 class TestChatbotFilters(unittest.TestCase):
     @classmethod

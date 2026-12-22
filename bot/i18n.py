@@ -100,6 +100,7 @@ EN = {
     'Reporte de alianza (Poder · Matanzas · Contribución · VS)':
     'Alliance report (Power · Kills · Contribution · VS)',
     'Rango': 'Rank', 'Contrib. sem': 'Wk contrib', 'Contrib. hoy': 'Day contrib',
+    'VS 4sem': '4w VS', ' · VS 4sem: %d/4': ' · 4w VS: %d/4',
     'Off': 'Off',
     '%d jugadores · esperando snapshot de poder/matanzas/contrib (~45s)':
     '%d players · waiting for power/kills/contrib snapshot (~45s)',
