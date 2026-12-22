@@ -431,6 +431,19 @@ def available_weeks(ranking_dir):
     return sorted(weeks, reverse=True)
 
 
+def _rows_to_metrics(rows):
+    out = []
+    for (uid, nombre, rango, nivel, poder, matanzas,
+         cdia, csem, online, off_ms, ts) in rows:
+        out.append(dict(
+            uid=uid, nombre=nombre or '?', rango=int(rango or 0),
+            nivel=int(nivel or 0), poder=int(poder or 0),
+            matanzas=int(matanzas or 0), contrib_dia=int(cdia or 0),
+            contrib_sem=int(csem or 0), online=bool(online),
+            offline_ms=int(off_ms or 0), ts=ts or ''))
+    return out
+
+
 def member_metrics_for_week(ranking_dir, semana):
     """-> (fecha, [dict(...)]) del ultimo snapshot dentro de la semana ISO
     'YYYY-Www'. Si esa semana no tiene snapshot propio, devuelve (None, [])."""
@@ -453,13 +466,39 @@ def member_metrics_for_week(ranking_dir, semana):
         con.close()
     except Exception:
         return None, []
-    out = []
-    for (uid, nombre, rango, nivel, poder, matanzas,
-         cdia, csem, online, off_ms, ts) in rows:
-        out.append(dict(
-            uid=uid, nombre=nombre or '?', rango=int(rango or 0),
-            nivel=int(nivel or 0), poder=int(poder or 0),
-            matanzas=int(matanzas or 0), contrib_dia=int(cdia or 0),
-            contrib_sem=int(csem or 0), online=bool(online),
-            offline_ms=int(off_ms or 0), ts=ts or ''))
-    return fecha, out
+    return fecha, _rows_to_metrics(rows)
+
+
+def member_metrics_baseline_for_week(ranking_dir, semana, fecha_fin=None):
+    """-> (fecha_base, [dict(...)]) para calcular deltas (antes vs ahora)
+    de la semana ISO 'YYYY-Www':
+      1) Ultimo snapshot de la semana anterior (en los 14 dias previos al lunes),
+      2) Si no hay previo, el snapshot mas antiguo dentro de la misma semana
+         estrictamente anterior a `fecha_fin`.
+    Devuelve (None, []) si solo existe un snapshot (o ninguno)."""
+    try:
+        ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
+        prev_min = ini - dt.timedelta(days=14)
+        con = connect(ranking_dir)
+        row = con.execute(
+            'SELECT MAX(fecha) FROM member_metrics'
+            ' WHERE fecha>=? AND fecha<?',
+            (prev_min.isoformat(), ini.isoformat())).fetchone()
+        fecha = row[0] if row else None
+        if not fecha and fecha_fin:
+            row = con.execute(
+                'SELECT MIN(fecha) FROM member_metrics'
+                ' WHERE fecha>=? AND fecha<?',
+                (ini.isoformat(), fecha_fin)).fetchone()
+            fecha = row[0] if row else None
+        if not fecha:
+            con.close()
+            return None, []
+        rows = con.execute(
+            'SELECT uid,nombre,rango,nivel,poder,matanzas,'
+            ' contrib_dia,contrib_sem,online,offline_ms,ts'
+            ' FROM member_metrics WHERE fecha=?', (fecha,)).fetchall()
+        con.close()
+    except Exception:
+        return None, []
+    return fecha, _rows_to_metrics(rows)

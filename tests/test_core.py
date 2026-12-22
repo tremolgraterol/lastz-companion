@@ -178,12 +178,80 @@ class TestDashboardData(unittest.TestCase):
         self.assertEqual(by['Top']['vs_4w'], 10000)
         self.assertEqual(by['Low']['vs_4w'], 1000)
         self.assertEqual(by['Top']['vs_4w_wks'], 4)
-        # Mejor=100 en los 4 parametros -> raw=400*30=12000, normalizado=100.0
+        # Mejor=100 en los 4 parametros -> raw=400*30=12000, score_hq=100.0
         self.assertEqual(by['Top']['score_raw'], 12000.0)
-        self.assertEqual(by['Top']['score'], 100.0)
-        # Peor=1 en los 4 parametros -> raw=4*20=80, normalizado=0.7
+        self.assertEqual(by['Top']['score_hq'], 100.0)
+        # Peor=1 en los 4 parametros -> raw=4*20=80, score_hq=0.7
         self.assertEqual(by['Low']['score_raw'], 80.0)
-        self.assertEqual(by['Low']['score'], round(80.0 * 100.0 / 12000.0, 1))
+        self.assertEqual(by['Low']['score_hq'], round(80.0 * 100.0 / 12000.0, 1))
+        # Score general tambien ordena Top > Low en escala 0..100
+        self.assertGreater(by['Top']['score'], by['Low']['score'])
+
+    def test_general_tracking_deltas_presence_and_states(self):
+        import datetime as dt
+        import dashboard
+        now_ms = int(dt.datetime.now().timestamp() * 1000)
+        off4d_ms = now_ms - 4 * 86400 * 1000
+        # Dia 1 (baseline) y Dia 2 (actual) en W52
+        db.save_member_metrics(
+            self.dir, '2026-12-21T10:00:00', '2026-12-21',
+            [('u1', 'BurnedFighter', 4, 27, 110_000_000, 200_000, 5000, 60000, 1, 0),
+             ('u2', 'AFKUser', 3, 25, 90_000_000, 30_000, 0, 0, 1, 0),
+             ('u3', 'ShortCarry', 3, 26, 100_000_000, 100_000, 4000, 50000, 0, now_ms),
+             ('u4', 'Quitter', 1, 23, 35_000_000, 20_000, 0, 0, 0, off4d_ms),
+             ('u5', 'Alpha Farm', 1, 25, 80_000_000, 50_000, 1000, 10000, 0, now_ms)])
+        db.save_member_metrics(
+            self.dir, '2026-12-22T10:00:00', '2026-12-22',
+            [('u1', 'BurnedFighter', 4, 27, 95_000_000, 215_000, 12000, 100000, 1, 0),
+             ('u2', 'AFKUser', 3, 25, 90_000_000, 30_000, 0, 0, 1, 0),
+             ('u3', 'ShortCarry', 3, 26, 104_000_000, 101_000, 10000, 85000, 0, now_ms),
+             ('u4', 'Quitter', 1, 23, 32_000_000, 20_000, 0, 0, 0, off4d_ms),
+             ('u5', 'Alpha Farm', 1, 25, 81_000_000, 50_000, 2000, 15000, 0, now_ms),
+             ('u6', 'NewWhale', 5, 30, 170_000_000, 1_500_000, 8000, 8000, 1, 0)])
+        db.save_vs(self.dir, '2026-12-22T10:00:00', '2026-12-22', 'dia',
+                   [('mia', 1, 'BurnedFighter', 18_000_000),
+                    ('mia', 2, 'ShortCarry', 12_000_000),
+                    ('mia', 3, 'NewWhale', 5_000_000),
+                    ('mia', 4, 'AFKUser', 0),
+                    ('mia', 5, 'Quitter', 0)])
+        # Presencia: AFKUser conectado 4h sin producir; ShortCarry solo 45 min
+        db.log_presence(self.dir, '2026-12-21T10:00:00', 'u2', 'AFKUser', 'conecto')
+        db.log_presence(self.dir, '2026-12-21T14:00:00', 'u2', 'AFKUser', 'desconecto')
+        db.log_presence(self.dir, '2026-12-21T10:00:00', 'u3', 'ShortCarry', 'conecto')
+        db.log_presence(self.dir, '2026-12-21T10:45:00', 'u3', 'ShortCarry', 'desconecto')
+
+        _, rows = dashboard.live_report(self.dir, '2026-W52')
+        by = {r['nombre']: r for r in rows}
+
+        # AFKUser conectado 4h con 0 produccion -> 0 puntos y estado 'sin_aporte'
+        self.assertEqual(by['AFKUser']['min_sem'], 240)
+        self.assertEqual(by['AFKUser']['score'], 0.0)
+        self.assertEqual(by['AFKUser']['estado_key'], 'sin_aporte')
+
+        # BurnedFighter perdio -15M pero hizo +15k kills + VS top -> guerra, score alto
+        self.assertEqual(by['BurnedFighter']['delta_poder'], -15_000_000)
+        self.assertEqual(by['BurnedFighter']['delta_kills'], 15_000)
+        self.assertEqual(by['BurnedFighter']['motivo_poder'], 'guerra')
+        self.assertGreaterEqual(by['BurnedFighter']['score'], 75.0)
+
+        # Quitter perdio -3M sin actividad y 4d off -> abandono + inactivo
+        self.assertEqual(by['Quitter']['delta_poder'], -3_000_000)
+        self.assertEqual(by['Quitter']['motivo_poder'], 'abandono')
+        self.assertEqual(by['Quitter']['estado_key'], 'inactivo')
+
+        # NewWhale no existia en baseline -> nuevo protegido, deltas en 0 (no inflados)
+        self.assertTrue(by['NewWhale']['nuevo'])
+        self.assertEqual(by['NewWhale']['delta_poder'], 0)
+        self.assertEqual(by['NewWhale']['delta_kills'], 0)
+        self.assertEqual(by['NewWhale']['estado_key'], 'nuevo')
+
+        # Alpha Farm separada como granja
+        self.assertEqual(by['Alpha Farm']['estado_key'], 'farm')
+
+        # ShortCarry con solo 45 min online y gran aporte -> eficiente con score alto
+        self.assertEqual(by['ShortCarry']['min_sem'], 45)
+        self.assertGreaterEqual(by['ShortCarry']['score'], 60.0)
+        self.assertEqual(by['ShortCarry']['estado_key'], 'eficiente')
 
 
 class TestChatbotFilters(unittest.TestCase):

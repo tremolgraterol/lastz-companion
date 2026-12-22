@@ -99,7 +99,21 @@ EN = {
     'Weekly VS per player (watch snapshots)',
     'Reporte de alianza (Poder · Matanzas · Contribución · VS)':
     'Alliance report (Power · Kills · Contribution · VS)',
+    'Seguimiento general (Actividad · Deltas · Contribución · VS)':
+    'General tracking (Activity · Deltas · Contribution · VS)',
     'Rango': 'Rank', 'Contrib. sem': 'Wk contrib', 'Contrib. hoy': 'Day contrib',
+    'Contrib.': 'Contrib.', 'Horas': 'Hours', 'ΔPoder': 'ΔPower',
+    'Filtro:': 'Filter:',
+    'Élite': 'Elite', 'Eficiente': 'Efficient', 'Activo': 'Active',
+    'Medio': 'Mid', 'Sin aporte': 'No output', 'Inactivo': 'Inactive',
+    'Nuevo': 'New', 'Granja': 'Farm',
+    'Pérdida de poder': 'Power loss', 'Élite / Activos': 'Elite / Active',
+    'Inactivos': 'Inactive', 'Nuevos': 'New',
+    'Guerra': 'War', 'Abandono': 'Drop',
+    '%d · Total: %+.1fM (Guerra: %d · Abandono: %d)':
+    '%d · Total: %+.1fM (War: %d · Drop: %d)',
+    ' · Sin aporte: %d': ' · No output: %d',
+    ' · -poder: %d': ' · -power: %d',
     'VS 4sem': '4w VS', ' · VS 4sem: %d/4': ' · 4w VS: %d/4',
     'Off': 'Off',
     '%d jugadores · esperando snapshot de poder/matanzas/contrib (~45s)':

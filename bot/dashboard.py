@@ -8,7 +8,7 @@ Pestanas:
 
 Uso: python dashboard.py   (o doble click en dashboard.bat)
 """
-import os, re, sys, time, glob, csv, subprocess, threading
+import os, re, sys, time, glob, csv, bisect, subprocess, threading
 import collections, datetime as dt
 import tkinter as tk
 from tkinter import ttk
@@ -79,16 +79,25 @@ def _ov(a, b, c, d):
     return max(0.0, (min(b, d) - max(a, c)).total_seconds() / 60)
 
 
-def live_presence(ranking_dir):
-    """-> {nombre: {estado,min_hoy,min_sem,last}} desde lastz.db
+def live_presence(ranking_dir, semana=None):
+    """-> {nombre: {estado,min_hoy,min_sem,sesiones,last,uid}} desde lastz.db
     (SQLite) con fallback a presencia_log.csv.
 
     estado='on' si su ultima sesion sigue abierta. min_hoy = minutos
-    online hoy; min_sem = minutos en la semana ISO actual.
+    online hoy; min_sem = minutos en la semana ISO indicada (o actual);
+    sesiones = numero de sesiones que tocaron esa semana.
     """
     hoy = dt.date.today()
-    iso = hoy.isocalendar()
-    ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
+    if semana:
+        try:
+            ini_sem = dt.datetime.fromisocalendar(
+                int(semana[:4]), int(semana[6:]), 1)
+        except Exception:
+            iso = hoy.isocalendar()
+            ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
+    else:
+        iso = hoy.isocalendar()
+        ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
     fin_sem = ini_sem + dt.timedelta(days=7)
     ini_dia = dt.datetime.combine(hoy, dt.time.min)
     ahora = dt.datetime.now()
@@ -105,13 +114,14 @@ def live_presence(ranking_dir):
         por_uid = collections.defaultdict(list)
         if os.path.exists(pres):
             try:
-                for e in csv.DictReader(open(pres, encoding='utf-8-sig')):
-                    try:
-                        t = dt.datetime.fromisoformat(e['ts'])
-                    except Exception:
-                        continue
-                    por_uid[e['uid']].append((t, e.get('nombre', '?'),
-                                              e.get('evento', '')))
+                with open(pres, encoding='utf-8-sig') as _f:
+                    for e in csv.DictReader(_f):
+                        try:
+                            t = dt.datetime.fromisoformat(e['ts'])
+                        except Exception:
+                            continue
+                        por_uid[e['uid']].append((t, e.get('nombre', '?'),
+                                                  e.get('evento', '')))
             except Exception:
                 pass
 
@@ -129,14 +139,21 @@ def live_presence(ranking_dir):
                 abierto = None
         estado = 'off'
         if abierto:
-            segs.append((abierto, min(ahora, fin_sem)))
+            fin_ab = min(ahora, fin_sem)
+            if abierto < fin_ab:
+                segs.append((abierto, fin_ab))
             estado = 'on'
         mh = ms = 0.0
+        ses = 0
         for a, b in segs:
             mh += _ov(a, b, ini_dia, ahora)
-            ms += _ov(a, b, ini_sem, fin_sem)
+            ov_s = _ov(a, b, ini_sem, fin_sem)
+            if ov_s > 0:
+                ms += ov_s
+                ses += 1
         out[nombre] = dict(estado=estado, min_hoy=round(mh),
-                           min_sem=round(ms), last=evs[-1][0], uid=uid)
+                           min_sem=round(ms), sesiones=ses,
+                           last=evs[-1][0], uid=uid)
     return out
 
 
@@ -266,20 +283,74 @@ def _parse_off_days(conn):
     return int(m.group(1)) if m else 0
 
 
+def _pct_against_pool(rows, pool, field):
+    """Percentil 0..100 calculado contra el universo de cuentas principales
+    (`pool`, sin farms). Valor <= 0 recibe 0.0 (no regala puntos)."""
+    vals = sorted(int(r.get(field) or 0) for r in pool
+                  if int(r.get(field) or 0) > 0)
+    if not vals:
+        return {r['nombre']: 0.0 for r in rows}
+    n = len(vals)
+    out = {}
+    for r in rows:
+        v = int(r.get(field) or 0)
+        if v <= 0:
+            out[r['nombre']] = 0.0
+        else:
+            out[r['nombre']] = round(
+                min(100.0, bisect.bisect_right(vals, v) * 100.0 / n), 1)
+    return out
+
+
+_ESTADO_ORDER = {
+    'elite': 1, 'eficiente': 2, 'activo': 3, 'medio': 4,
+    'sin_aporte': 5, 'inactivo': 6, 'nuevo': 7, 'farm': 8,
+}
+
+
+def _estado_label(key):
+    return {
+        'elite': _('Élite'),
+        'eficiente': _('Eficiente'),
+        'activo': _('Activo'),
+        'medio': _('Medio'),
+        'sin_aporte': _('Sin aporte'),
+        'inactivo': _('Inactivo'),
+        'nuevo': _('Nuevo'),
+        'farm': _('Granja'),
+    }.get(key, key or '—')
+
+
 def live_report(ranking_dir, semana=None):
-    """Reporte unificado de la alianza para la semana ISO indicada:
-    Poder, Matanzas, Contribucion semanal/diaria, Nivel HQ, Rango y VS.
-    Fuente: SQLite (member_metrics + vs_snapshots), con fallback automatico
-    a ranking/historial/<fecha>/*.csv + miembros_todos.csv."""
+    """Reporte unificado de seguimiento general para la semana ISO indicada:
+    Antes vs Ahora (deltas de poder y matanzas), presencia (horas y sesiones),
+    contribucion, VS semanal/4sem, score general (0-100 ponderado por
+    actividad efectiva) y diagnostico automatico de estado.
+    Fuente: SQLite (member_metrics + vs_snapshots + presence_events),
+    con fallback a ranking/historial/<fecha>/*.csv + miembros_todos.csv."""
     if not semana:
         iso = dt.date.today().isocalendar()
         semana = '%04d-W%02d' % (iso[0], iso[1])
     fecha, metrics = None, []
+    fecha_base, base_metrics = None, []
     try:
         import db as _db
         fecha, metrics = _db.member_metrics_for_week(ranking_dir, semana)
+        if fecha:
+            fecha_base, base_metrics = _db.member_metrics_baseline_for_week(
+                ranking_dir, semana, fecha)
     except Exception:
         fecha, metrics = None, []
+        fecha_base, base_metrics = None, []
+
+    base_by_uid = {}
+    base_by_key = {}
+    for bm in base_metrics:
+        u = str(bm.get('uid') or '')
+        if u and not u.startswith('csv:'):
+            base_by_uid[u] = bm
+        base_by_key[_norm_key(bm.get('nombre') or '')] = bm
+    has_baseline = bool(base_metrics)
 
     now_s = time.time()
     by_key = {}
@@ -287,6 +358,8 @@ def live_report(ranking_dir, semana=None):
     if metrics:
         for m in metrics:
             nm = m.get('nombre') or '?'
+            uid = str(m.get('uid') or '')
+            kk = _norm_key(nm)
             on = bool(m.get('online'))
             off_ms = int(m.get('offline_ms') or 0)
             if on:
@@ -295,18 +368,35 @@ def live_report(ranking_dir, semana=None):
                 doff = int(max(0, now_s - off_ms / 1000.0) // 86400)
             else:
                 doff = 0
-            by_key[_norm_key(nm)] = dict(
+            bm = (base_by_uid.get(uid) if uid and not uid.startswith('csv:')
+                  else None) or base_by_key.get(kk)
+            nuevo = bool(has_baseline and bm is None)
+            pw = int(m.get('poder') or 0)
+            kl = int(m.get('matanzas') or 0)
+            pw_prev = int(bm.get('poder') or 0) if bm else 0
+            kl_prev = int(bm.get('matanzas') or 0) if bm else 0
+            dpw = (pw - pw_prev) if (bm is not None) else 0
+            dkl = max(0, kl - kl_prev) if (bm is not None) else 0
+            by_key[kk] = dict(
+                uid=uid,
                 nombre=nm,
                 rango=int(m.get('rango') or 0),
                 nivel=int(m.get('nivel') or 0),
-                poder=int(m.get('poder') or 0),
-                matanzas=int(m.get('matanzas') or 0),
+                poder=pw,
+                poder_antes=pw_prev,
+                delta_poder=dpw,
+                matanzas=kl,
+                kills_antes=kl_prev,
+                delta_kills=dkl,
                 contrib_sem=int(m.get('contrib_sem') or 0),
                 contrib_dia=int(m.get('contrib_dia') or 0),
                 vs_sem=0,
                 dias_off=doff,
                 online=on,
                 farm=_es_farm(nm),
+                nuevo=nuevo,
+                has_baseline=has_baseline,
+                fecha_base=fecha_base or '',
             )
     else:
         # fallback: leer historial/<fecha>/ dentro de la semana ISO elegida
@@ -334,12 +424,13 @@ def live_report(ranking_dir, semana=None):
             if not path or not os.path.exists(path):
                 return out
             try:
-                for r in csv.DictReader(open(path, encoding='utf-8-sig')):
-                    nm = (r.get('nombre') or '').strip()
-                    if not nm:
-                        continue
-                    v = int(re.sub(r'\D', '', r.get('valor') or '0') or 0)
-                    out[_norm_key(nm)] = (nm, v)
+                with open(path, encoding='utf-8-sig') as _f:
+                    for r in csv.DictReader(_f):
+                        nm = (r.get('nombre') or '').strip()
+                        if not nm:
+                            continue
+                        v = int(re.sub(r'\D', '', r.get('valor') or '0') or 0)
+                        out[_norm_key(nm)] = (nm, v)
             except Exception:
                 pass
             return out
@@ -354,30 +445,34 @@ def live_report(ranking_dir, semana=None):
         cur_week = '%04d-W%02d' % (iso_now[0], iso_now[1])
         if semana == cur_week and os.path.exists(roster_path):
             try:
-                for r in csv.DictReader(open(roster_path, encoding='utf-8-sig')):
-                    nm = (r.get('nombre') or '').strip()
-                    if not nm:
-                        continue
-                    kk = _norm_key(nm)
-                    conn = r.get('ultima_conexion') or ''
-                    on = 'linea' in conn.lower() or 'línea' in conn.lower()
-                    try:
-                        pw = int(float(r.get('poder_M') or 0))
-                    except Exception:
-                        pw = 0
-                    try:
-                        nv = int(float(r.get('nivel') or 0))
-                    except Exception:
-                        nv = 0
-                    by_key[kk] = dict(
-                        nombre=nm, rango=0, nivel=nv,
-                        poder=m_pow.get(kk, (nm, pw))[1],
-                        matanzas=m_kil.get(kk, (nm, 0))[1],
-                        contrib_sem=m_sem.get(kk, (nm, 0))[1],
-                        contrib_dia=m_dia.get(kk, (nm, 0))[1],
-                        vs_sem=0, dias_off=0 if on else _parse_off_days(conn),
-                        online=on, farm=_es_farm(nm),
-                    )
+                with open(roster_path, encoding='utf-8-sig') as _f:
+                    for r in csv.DictReader(_f):
+                        nm = (r.get('nombre') or '').strip()
+                        if not nm:
+                            continue
+                        kk = _norm_key(nm)
+                        conn = r.get('ultima_conexion') or ''
+                        on = 'linea' in conn.lower() or 'línea' in conn.lower()
+                        try:
+                            pw = int(float(r.get('poder_M') or 0))
+                        except Exception:
+                            pw = 0
+                        try:
+                            nv = int(float(r.get('nivel') or 0))
+                        except Exception:
+                            nv = 0
+                        by_key[kk] = dict(
+                            uid='', nombre=nm, rango=0, nivel=nv,
+                            poder=m_pow.get(kk, (nm, pw))[1],
+                            poder_antes=0, delta_poder=0,
+                            matanzas=m_kil.get(kk, (nm, 0))[1],
+                            kills_antes=0, delta_kills=0,
+                            contrib_sem=m_sem.get(kk, (nm, 0))[1],
+                            contrib_dia=m_dia.get(kk, (nm, 0))[1],
+                            vs_sem=0, dias_off=0 if on else _parse_off_days(conn),
+                            online=on, farm=_es_farm(nm), nuevo=False,
+                            has_baseline=False, fecha_base='',
+                        )
             except Exception:
                 pass
 
@@ -385,9 +480,12 @@ def live_report(ranking_dir, semana=None):
                            (m_sem, 'contrib_sem'), (m_dia, 'contrib_dia')):
             for kk, (nm, val) in src.items():
                 row = by_key.setdefault(kk, dict(
-                    nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
+                    uid='', nombre=nm, rango=0, nivel=0,
+                    poder=0, poder_antes=0, delta_poder=0,
+                    matanzas=0, kills_antes=0, delta_kills=0,
                     contrib_sem=0, contrib_dia=0, vs_sem=0, dias_off=0,
-                    online=False, farm=_es_farm(nm)))
+                    online=False, farm=_es_farm(nm), nuevo=False,
+                    has_baseline=False, fecha_base=''))
                 row[field] = val
 
     has_roster = bool(by_key)
@@ -399,9 +497,12 @@ def live_report(ranking_dir, semana=None):
             row['vs_sem'] = int(sc or 0)
         elif not has_roster:
             by_key[kk] = dict(
-                nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
+                uid='', nombre=nm, rango=0, nivel=0,
+                poder=0, poder_antes=0, delta_poder=0,
+                matanzas=0, kills_antes=0, delta_kills=0,
                 contrib_sem=0, contrib_dia=0, vs_sem=int(sc or 0),
                 vs_4w=0, dias_off=0, online=False, farm=_es_farm(nm),
+                nuevo=False, has_baseline=False, fecha_base='',
             )
 
     vs4, nw4 = live_vs_4w(ranking_dir, semana)
@@ -414,17 +515,38 @@ def live_report(ranking_dir, semana=None):
             row['vs_4w'] = int(sc or 0)
         elif not has_roster:
             by_key[kk] = dict(
-                nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
+                uid='', nombre=nm, rango=0, nivel=0,
+                poder=0, poder_antes=0, delta_poder=0,
+                matanzas=0, kills_antes=0, delta_kills=0,
                 contrib_sem=0, contrib_dia=0, vs_sem=0,
                 vs_4w=int(sc or 0), dias_off=0, online=False,
-                farm=_es_farm(nm),
+                farm=_es_farm(nm), nuevo=False,
+                has_baseline=False, fecha_base='',
             )
 
+    # Cruce con presencia semanal (horas online + sesiones) por uid o nombre
+    pres = live_presence(ranking_dir, semana)
+    pres_by_uid = {str(s.get('uid') or ''): s for s in pres.values()
+                   if s.get('uid')}
+    pres_by_key = {_norm_key(nm): s for nm, s in pres.items()}
+    for r in by_key.values():
+        ps = (pres_by_uid.get(str(r.get('uid') or ''))
+              if r.get('uid') else None) or pres_by_key.get(_norm_key(r['nombre']))
+        if ps:
+            r['min_sem'] = int(ps.get('min_sem') or 0)
+            r['sesiones'] = int(ps.get('sesiones') or 0)
+            if ps.get('estado') == 'on':
+                r['online'] = True
+                r['dias_off'] = 0
+        else:
+            r['min_sem'] = 0
+            r['sesiones'] = 0
+        r['horas_sem'] = round(r['min_sem'] / 60.0, 1)
+
     rows = list(by_key.values())
-    # Formula esfuerzo vs resultado:
-    # raw = (kills + 4weeks_vs + weekly_vs + weekly_contrib) * HQ_level
-    # cada parametro puntuado de 1 a 100 por orden (mejor=100, peor=1)
-    # y normalizado a escala 0..100 (mejor=100.0) conservando el orden exacto
+
+    # 1) Formula esfuerzo HQ (preservada para CSV y compatibilidad):
+    #    raw = (kills + 4weeks_vs + weekly_vs + weekly_contrib) * HQ_level
     pk = _rank_pts_100(rows, 'matanzas')
     p4 = _rank_pts_100(rows, 'vs_4w')
     p1 = _rank_pts_100(rows, 'vs_sem')
@@ -445,7 +567,124 @@ def live_report(ranking_dir, semana=None):
             max_raw = raw
         r['vs_4w_wks'] = nw4
     for r in rows:
-        r['score'] = round(r['score_raw'] * 100.0 / max_raw, 1) if max_raw > 0 else 0.0
+        r['score_hq'] = (round(r['score_raw'] * 100.0 / max_raw, 1)
+                         if max_raw > 0 else 0.0)
+
+    # 2) Formula Seguimiento General (0..100) — "te conectas, pero que hiciste?"
+    #    Percentiles sobre principales (excluye granjas de la curva).
+    #    Bloques de produccion (85 pts):
+    #      VS sem (25) + VS 4sem (5) + Contrib sem (22) + Contrib dia (8)
+    #      + Combate dKills (15) + Progreso dPoder (10)
+    #    Actividad efectiva (15 pts):
+    #      presencia_0_100 * (produccion_0_100 / 100) -> conectarse SIN
+    #      produccion suma 0 puntos.
+    pool = [r for r in rows if not r['farm']] or rows
+    has_vs = any(r['vs_sem'] > 0 for r in pool)
+    has_vs4 = any(r['vs_4w'] > 0 for r in pool)
+    has_csem = any(r['contrib_sem'] > 0 for r in pool)
+    has_cdia = any(r['contrib_dia'] > 0 for r in pool)
+    use_dkills = has_baseline and any(r['delta_kills'] > 0 for r in pool)
+    use_dpoder = has_baseline and any(r['delta_poder'] != 0 for r in pool)
+    # Con baseline activo, si nadie hizo kills en el periodo (dias pacificos),
+    # redistribuir ese peso a VS/Contrib/dPoder en vez de premiar kills viejos.
+    has_kills = use_dkills or (not has_baseline
+                               and any(r['matanzas'] > 0 for r in pool))
+    has_poder = use_dpoder or (not has_baseline
+                               and any(r['poder'] > 0 for r in pool))
+    has_pres = any(r['min_sem'] > 0 for r in rows)
+
+    g_vs = _pct_against_pool(rows, pool, 'vs_sem') if has_vs else {}
+    g_vs4 = _pct_against_pool(rows, pool, 'vs_4w') if has_vs4 else {}
+    g_csem = _pct_against_pool(rows, pool, 'contrib_sem') if has_csem else {}
+    g_cdia = _pct_against_pool(rows, pool, 'contrib_dia') if has_cdia else {}
+    g_kl = (_pct_against_pool(rows, pool, 'delta_kills') if use_dkills
+            else (_pct_against_pool(rows, pool, 'matanzas') if has_kills else {}))
+    g_pw = (_pct_against_pool(rows, pool, 'delta_poder') if use_dpoder
+            else (_pct_against_pool(rows, pool, 'poder') if has_poder else {}))
+
+    w_prod_total = (
+        (25.0 if has_vs else 0.0)
+        + (5.0 if has_vs4 else 0.0)
+        + (22.0 if has_csem else 0.0)
+        + (8.0 if has_cdia else 0.0)
+        + (15.0 if has_kills else 0.0)
+        + (10.0 if has_poder else 0.0)
+    )
+
+    for r in rows:
+        nm = r['nombre']
+        p_vs = g_vs.get(nm, 0.0)
+        p_vs4 = g_vs4.get(nm, 0.0)
+        p_cs = g_csem.get(nm, 0.0)
+        p_cd = g_cdia.get(nm, 0.0)
+        p_kl = g_kl.get(nm, 0.0)
+        p_pw = g_pw.get(nm, 0.0)
+        # No penalizar perdida de poder si hubo combate/aporte (quemada en guerra)
+        if use_dpoder and r['delta_poder'] < 0 and (
+                r['delta_kills'] > 0 or p_vs >= 40.0 or p_cs >= 50.0):
+            p_pw = 50.0
+
+        prod_pts = (
+            (25.0 * p_vs / 100.0 if has_vs else 0.0)
+            + (5.0 * p_vs4 / 100.0 if has_vs4 else 0.0)
+            + (22.0 * p_cs / 100.0 if has_csem else 0.0)
+            + (8.0 * p_cd / 100.0 if has_cdia else 0.0)
+            + (15.0 * p_kl / 100.0 if has_kills else 0.0)
+            + (10.0 * p_pw / 100.0 if has_poder else 0.0)
+        )
+        prod_100 = (prod_pts * 100.0 / w_prod_total) if w_prod_total > 0 else 0.0
+        r['prod'] = round(prod_100, 1)
+
+        # Presencia (0..100) modulada por produccion real
+        doff = r['dias_off']
+        msem = r['min_sem']
+        if r['online'] or (has_pres and msem >= 120) or doff == 0:
+            act_raw = 100.0
+        elif (has_pres and msem >= 30) or doff == 1:
+            act_raw = 60.0
+        elif doff == 2:
+            act_raw = 25.0
+        else:
+            act_raw = 0.0
+        act_eff = act_raw * (prod_100 / 100.0)
+
+        sc_gen = round(prod_100 * 0.85 + act_eff * 0.15, 1)
+        r['score_gen'] = sc_gen
+        r['score'] = sc_gen
+
+        # Motivo de perdida de poder (para filtro "Perdida de poder")
+        if has_baseline and not r['nuevo'] and r['delta_poder'] < 0:
+            r['motivo_poder'] = ('guerra' if (r['delta_kills'] > 0
+                                              or prod_100 >= 30.0)
+                                 else 'abandono')
+        else:
+            r['motivo_poder'] = ''
+
+        # Diagnostico automatico de estado
+        connected = (r['online'] or r['sesiones'] >= 1
+                     or msem >= 15 or doff == 0)
+        if r['farm']:
+            est = 'farm'
+        elif r['nuevo']:
+            est = 'nuevo'
+        elif doff >= 3 or (prod_100 < 10.0 and msem == 0 and doff >= 2):
+            est = 'inactivo'
+        elif connected and (
+            (prod_100 < 25.0 and r['vs_sem'] < 200_000
+             and r['contrib_sem'] < 4_000 and r['delta_kills'] == 0)
+            or (msem >= 180 and prod_100 < 25.0 and r['vs_sem'] < 1_000_000)
+        ):
+            est = 'sin_aporte'
+        elif sc_gen >= 75.0:
+            est = 'elite'
+        elif sc_gen >= 55.0 and 0 < msem <= 180:
+            est = 'eficiente'
+        elif sc_gen >= 50.0:
+            est = 'activo'
+        else:
+            est = 'medio'
+        r['estado_key'] = est
+        r['estado_lbl'] = _estado_label(est)
 
     return fecha, rows
 
@@ -920,26 +1159,35 @@ class App(tk.Tk):
              _('ACTIVIDAD — análisis semanal (reporte)')),
         ])
 
-    # ================= TAB INFORMES (vivo + imagenes si hay) =================
-    INF_COLS = [('pos', '#', 34),
-                ('nombre', _('Jugador'), 145),
-                ('rango', _('Rango'), 56),
-                ('nivel', 'HQ', 38),
-                ('score', _('Score'), 62),
-                ('poder', _('Poder'), 70),
-                ('matanzas', _('Matanzas'), 82),
-                ('contrib_sem', _('Contrib. sem'), 92),
-                ('contrib_dia', _('Contrib. hoy'), 90),
-                ('vs_sem', _('VS sem'), 82),
-                ('vs_4w', _('VS 4sem'), 84),
-                ('dias_off', _('Off'), 42)]
+    # ================= TAB INFORMES (seguimiento general + filtro) =================
+    INF_COLS = [('pos', '#', 32),
+                ('nombre', _('Jugador'), 135),
+                ('rango', _('Rango'), 48),
+                ('nivel', 'HQ', 34),
+                ('estado_lbl', _('Estado'), 88),
+                ('score', _('Score'), 52),
+                ('min_sem', _('Horas'), 52),
+                ('delta_poder', _('ΔPoder'), 72),
+                ('delta_kills', _('ΔKills'), 66),
+                ('contrib_sem', _('Contrib.'), 76),
+                ('vs_sem', _('VS sem'), 80),
+                ('dias_off', _('Off'), 38)]
+
+    INF_FILTERS = [
+        ('todos', _('Todos')),
+        ('sin_aporte', _('Sin aporte')),
+        ('perdida_poder', _('Pérdida de poder')),
+        ('activos', _('Élite / Activos')),
+        ('inactivo', _('Inactivos')),
+        ('nuevo', _('Nuevos')),
+    ]
 
     def _tab_informes(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text=_('  📈 Informes  '))
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=(8, 4))
-        ttk.Label(top, text=_('Reporte de alianza (Poder · Matanzas · Contribución · VS)'),
+        ttk.Label(top, text=_('Seguimiento general (Actividad · Deltas · Contribución · VS)'),
                   foreground='#7f848e').pack(side='left')
         ttk.Button(top, text=_('Actualizar'),
                    command=self._load_informe).pack(side='right')
@@ -959,12 +1207,21 @@ class App(tk.Tk):
         self.var_week = tk.StringVar(value=wks[0] if wks else '')
         self.cmb_week = ttk.Combobox(bar, textvariable=self.var_week,
                                      width=10, state='readonly', values=wks)
-        self.cmb_week.pack(side='left', padx=(4, 10))
+        self.cmb_week.pack(side='left', padx=(4, 8))
         self.cmb_week.bind('<<ComboboxSelected>>',
                            lambda e: self._load_informe())
+        ttk.Label(bar, text=_('Filtro:')).pack(side='left')
+        flt_labels = [lbl for _, lbl in self.INF_FILTERS]
+        self.var_inf_flt = tk.StringVar(value=flt_labels[0])
+        self.cmb_inf_flt = ttk.Combobox(bar, textvariable=self.var_inf_flt,
+                                        width=16, state='readonly',
+                                        values=flt_labels)
+        self.cmb_inf_flt.pack(side='left', padx=(4, 8))
+        self.cmb_inf_flt.bind('<<ComboboxSelected>>',
+                              lambda e: self._on_inf_filter())
         ttk.Label(bar, text=_('Buscar:')).pack(side='left')
-        self.ent_inf = ttk.Entry(bar, width=18)
-        self.ent_inf.pack(side='left', padx=(4, 10))
+        self.ent_inf = ttk.Entry(bar, width=15)
+        self.ent_inf.pack(side='left', padx=(4, 8))
         self.ent_inf.bind('<KeyRelease>', lambda e: self._render_vs())
         self.var_inf_farm = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text=_('Ocultar farms'),
@@ -976,8 +1233,13 @@ class App(tk.Tk):
         wrap = ttk.Frame(f)
         wrap.pack(fill='both', expand=True, padx=6, pady=(0, 4))
         self.tv_inf = self._tree(wrap, self.INF_COLS)
-        self.tv_inf.tag_configure('r5', foreground='#e5c07b')
-        self.tv_inf.tag_configure('r4', foreground='#61afef')
+        self.tv_inf.tag_configure('elite', foreground='#e5c07b')
+        self.tv_inf.tag_configure('eficiente', foreground='#61afef')
+        self.tv_inf.tag_configure('activo', foreground='#98c379')
+        self.tv_inf.tag_configure('sin_aporte', foreground='#e06c75')
+        self.tv_inf.tag_configure('inactivo', foreground='#be5046')
+        self.tv_inf.tag_configure('nuevo', foreground='#c678dd')
+        self.tv_inf.tag_configure('farm', foreground='#7f848e')
         for cid, _lbl, _w in self.INF_COLS:
             if cid != 'pos':
                 self.tv_inf.heading(cid, command=lambda c=cid: self._sort_vs(c))
@@ -1143,12 +1405,32 @@ class App(tk.Tk):
         self.lbl_bm.config(
             text='%d / %d' % (len(rows), len(self._bm_all)))
 
+    def _inf_filter_key(self):
+        if not hasattr(self, 'var_inf_flt'):
+            return 'todos'
+        cur = self.var_inf_flt.get()
+        for fk, lbl in self.INF_FILTERS:
+            if lbl == cur:
+                return fk
+        return 'todos'
+
+    def _on_inf_filter(self):
+        fk = self._inf_filter_key()
+        if not self._vs_user_sorted:
+            if fk == 'perdida_poder':
+                self._vs_sort = ('delta_poder', False)
+            elif fk == 'sin_aporte':
+                self._vs_sort = ('min_sem', True)
+            else:
+                self._vs_sort = ('score', True)
+        self._render_vs()
+
     def _sort_vs(self, col):
         self._vs_user_sorted = True
         if self._vs_sort[0] == col:
             self._vs_sort = (col, not self._vs_sort[1])
         else:
-            self._vs_sort = (col, col != 'nombre')
+            self._vs_sort = (col, col not in ('nombre', 'estado_lbl'))
         self._render_vs()
 
     def _fmt_poder(self, v):
@@ -1156,18 +1438,68 @@ class App(tk.Tk):
             return '—'
         return '%.1fM' % (v / 1e6) if v >= 1e6 else format(int(v), ',')
 
+    def _fmt_delta_poder(self, r):
+        if not r.get('has_baseline') or r.get('nuevo'):
+            return '—'
+        v = int(r.get('delta_poder') or 0)
+        if v == 0:
+            return '0'
+        if abs(v) >= 1_000_000:
+            return '%+.1fM' % (v / 1e6)
+        if abs(v) >= 1_000:
+            return '%+.0fK' % (v / 1e3)
+        return '%+d' % v
+
+    def _fmt_delta_kills(self, r):
+        if not r.get('has_baseline') or r.get('nuevo'):
+            return '—'
+        v = int(r.get('delta_kills') or 0)
+        if v == 0:
+            return '0'
+        return ('+%s' % format(v, ',')) if v > 0 else format(v, ',')
+
+    def _fmt_horas(self, mins):
+        m = int(mins or 0)
+        if m <= 0:
+            return '—'
+        if m < 60:
+            return '%dm' % m
+        return '%.1fh' % (m / 60.0)
+
     def _fmt_num(self, v):
         return format(int(v), ',') if v else '—'
 
     def _render_vs(self):
         q = self.ent_inf.get().strip().lower() if hasattr(self, 'ent_inf') else ''
         hide_farm = self.var_inf_farm.get() if hasattr(self, 'var_inf_farm') else False
+        fk = self._inf_filter_key()
+
+        def _match_flt(r):
+            if fk == 'todos':
+                return True
+            if fk == 'sin_aporte':
+                return r.get('estado_key') == 'sin_aporte'
+            if fk == 'perdida_poder':
+                return (r.get('has_baseline') and not r.get('nuevo')
+                        and int(r.get('delta_poder') or 0) < 0)
+            if fk == 'activos':
+                return r.get('estado_key') in ('elite', 'eficiente', 'activo')
+            if fk == 'inactivo':
+                return r.get('estado_key') == 'inactivo'
+            if fk == 'nuevo':
+                return r.get('estado_key') == 'nuevo'
+            return True
+
         rows = [r for r in self._vs_rows
                 if (not q or q in r['nombre'].lower())
-                and not (hide_farm and r['farm'])]
+                and not (hide_farm and r['farm'])
+                and _match_flt(r)]
         col, desc = self._vs_sort
         if col == 'nombre':
             rows.sort(key=lambda r: r['nombre'].lower(), reverse=desc)
+        elif col == 'estado_lbl':
+            rows.sort(key=lambda r: (_ESTADO_ORDER.get(r.get('estado_key'), 9),
+                                     -r.get('score', 0)), reverse=desc)
         else:
             rows.sort(key=lambda r: (r.get(col, 0), r.get('poder', 0)),
                       reverse=desc)
@@ -1175,30 +1507,61 @@ class App(tk.Tk):
         for i, r in enumerate(rows, 1):
             rg = ('R%d' % r['rango']) if r['rango'] > 0 else '—'
             nv = str(r['nivel']) if r['nivel'] > 0 else '—'
+            if fk == 'perdida_poder':
+                mp = r.get('motivo_poder')
+                est_txt = (_('Guerra') if mp == 'guerra'
+                           else _('Abandono') if mp == 'abandono'
+                           else r.get('estado_lbl', '—'))
+                tag = 'activo' if mp == 'guerra' else 'sin_aporte'
+            else:
+                est_txt = r.get('estado_lbl', '—')
+                tag = r.get('estado_key', '')
             sc_txt = ('%.1f' % r.get('score', 0)
-                      if r.get('score', 0) > 0 else '—')
-            off = 'ON' if r['online'] else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d')
-            vals = (i, r['nombre'], rg, nv, sc_txt,
-                    self._fmt_poder(r['poder']),
-                    self._fmt_num(r['matanzas']),
+                      if (r.get('score', 0) > 0
+                          or r.get('estado_key') in ('sin_aporte', 'inactivo'))
+                      else '—')
+            off = ('ON' if r['online']
+                   else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d'))
+            vals = (i, r['nombre'], rg, nv, est_txt, sc_txt,
+                    self._fmt_horas(r.get('min_sem', 0)),
+                    self._fmt_delta_poder(r),
+                    self._fmt_delta_kills(r),
                     self._fmt_num(r['contrib_sem']),
-                    self._fmt_num(r['contrib_dia']),
                     self._fmt_num(r['vs_sem']),
-                    self._fmt_num(r.get('vs_4w', 0)),
                     off)
-            tag = ('r5' if r['rango'] == 5 else
-                   'r4' if r['rango'] == 4 else
-                   'on' if r['online'] else '')
-            self.tv_inf.insert('', 'end', values=vals, tags=(tag,) if tag else ())
+            self.tv_inf.insert('', 'end', values=vals,
+                               tags=(tag,) if tag else ())
         if hasattr(self, 'lbl_inf'):
             has_metrics = any(r['poder'] > 0 or r['matanzas'] > 0
                               or r['contrib_sem'] > 0 for r in self._vs_rows)
-            nw4 = self._vs_rows[0].get('vs_4w_wks', 0) if self._vs_rows else 0
-            if has_metrics:
-                dt_txt = (' · ' + self._inf_fecha) if self._inf_fecha else ''
-                w4_txt = (_(' · VS 4sem: %d/4') % nw4) if nw4 else ''
+            if fk == 'perdida_poder':
+                tot_loss = sum(int(r.get('delta_poder') or 0) for r in rows)
+                n_war = sum(1 for r in rows if r.get('motivo_poder') == 'guerra')
+                n_ab = sum(1 for r in rows if r.get('motivo_poder') == 'abandono')
                 self.lbl_inf.config(
-                    text='%d / %d%s%s' % (len(rows), len(self._vs_rows), dt_txt, w4_txt))
+                    text=_('%d · Total: %+.1fM (Guerra: %d · Abandono: %d)')
+                    % (len(rows), tot_loss / 1e6, n_war, n_ab))
+            elif has_metrics:
+                fb = self._vs_rows[0].get('fecha_base', '') if self._vs_rows else ''
+                if fb and self._inf_fecha:
+                    dt_txt = ' · %s→%s' % (fb[5:], self._inf_fecha[5:])
+                elif self._inf_fecha:
+                    dt_txt = ' · ' + self._inf_fecha
+                else:
+                    dt_txt = ''
+                n_sa = sum(1 for r in self._vs_rows
+                           if r.get('estado_key') == 'sin_aporte')
+                n_lp = sum(1 for r in self._vs_rows
+                           if r.get('has_baseline') and not r.get('nuevo')
+                           and int(r.get('delta_poder') or 0) < 0)
+                extra = ''
+                if n_sa:
+                    extra += _(' · Sin aporte: %d') % n_sa
+                if n_lp:
+                    extra += _(' · -poder: %d') % n_lp
+                self.lbl_inf.config(
+                    text='%d / %d%s%s' % (len(rows), len(self._vs_rows),
+                                          dt_txt, extra))
             elif self._vs_rows:
                 self.lbl_inf.config(
                     text=_('%d jugadores · esperando snapshot de poder/matanzas/contrib (~45s)')
@@ -1217,9 +1580,15 @@ class App(tk.Tk):
             sem = wks[0] if wks else None
         self._inf_fecha, self._vs_rows = live_report(RANK, sem)
         if not self._vs_user_sorted:
-            has_metrics = any(r['poder'] > 0 or r['matanzas'] > 0
-                              for r in self._vs_rows)
-            self._vs_sort = ('score' if has_metrics else 'vs_sem', True)
+            fk = self._inf_filter_key()
+            if fk == 'perdida_poder':
+                self._vs_sort = ('delta_poder', False)
+            elif fk == 'sin_aporte':
+                self._vs_sort = ('min_sem', True)
+            else:
+                has_metrics = any(r['poder'] > 0 or r['matanzas'] > 0
+                                  for r in self._vs_rows)
+                self._vs_sort = ('score' if has_metrics else 'vs_sem', True)
         self._render_vs()
 
     def _export_report_csv(self):
@@ -1232,23 +1601,30 @@ class App(tk.Tk):
         try:
             with open(out, 'w', newline='', encoding='utf-8-sig') as f:
                 w = csv.writer(f)
-                w.writerow(['pos', 'nombre', 'rango', 'hq', 'score', 'score_raw',
-                            'poder', 'matanzas', 'contrib_sem', 'contrib_dia',
-                            'vs_sem', 'vs_4sem',
-                            'pts_kills', 'pts_vs4w', 'pts_vs1w', 'pts_contrib',
-                            'dias_off', 'farm'])
+                w.writerow(['pos', 'nombre', 'rango', 'hq', 'estado',
+                            'motivo_poder', 'score', 'score_hq', 'score_hq_raw',
+                            'produccion', 'horas_sem', 'sesiones',
+                            'poder_antes', 'poder_ahora', 'delta_poder',
+                            'kills_antes', 'kills_ahora', 'delta_kills',
+                            'contrib_sem', 'contrib_dia',
+                            'vs_sem', 'vs_4sem', 'dias_off', 'tipo'])
                 for i, r in enumerate(rows, 1):
                     w.writerow([
                         i, r['nombre'],
                         ('R%d' % r['rango']) if r['rango'] > 0 else '',
-                        r['nivel'], r.get('score', 0), r.get('score_raw', 0),
-                        r['poder'], r['matanzas'],
+                        r['nivel'], r.get('estado_lbl', ''),
+                        r.get('motivo_poder', ''),
+                        r.get('score', 0), r.get('score_hq', 0),
+                        r.get('score_raw', 0), r.get('prod', 0),
+                        r.get('horas_sem', 0), r.get('sesiones', 0),
+                        r.get('poder_antes', 0), r['poder'],
+                        r.get('delta_poder', 0),
+                        r.get('kills_antes', 0), r['matanzas'],
+                        r.get('delta_kills', 0),
                         r['contrib_sem'], r['contrib_dia'],
                         r['vs_sem'], r.get('vs_4w', 0),
-                        r.get('pts_kills', 0), r.get('pts_vs4w', 0),
-                        r.get('pts_vs1w', 0), r.get('pts_contrib', 0),
                         r['dias_off'],
-                        'si' if r['farm'] else ''])
+                        'Granja' if r['farm'] else 'Principal'])
             if hasattr(self, 'lbl_inf'):
                 self.lbl_inf.config(
                     text=_('Exportado: %s') % os.path.basename(out))
