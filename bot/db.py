@@ -196,22 +196,23 @@ def _import_vs(con, ranking_dir):
             con.execute('DELETE FROM vs_snapshots WHERE dia=? AND tema=?',
                         (dia, tema))
             n = 0
-            for r in csv.DictReader(open(path, encoding='utf-8-sig')):
-                al = (r.get('alianza') or '').strip()
-                if al not in ('mia', 'rival'):
-                    continue  # saltar total_mia/total_rival
-                sc = ''.join(ch for ch in (r.get('score') or '')
-                             if ch.isdigit())
-                try:
-                    pos = int(r.get('pos') or 0)
-                except ValueError:
-                    pos = 0
-                con.execute(
-                    'INSERT INTO vs_snapshots(ts,dia,tema,alianza,pos,'
-                    'nombre,score,src) VALUES(?,?,?,?,?,?,?,?)',
-                    (snap_ts, dia, tema, al, pos, r.get('nombre', '?'),
-                     int(sc or 0), rel))
-                n += 1
+            with open(path, encoding='utf-8-sig') as _f:
+                for r in csv.DictReader(_f):
+                    al = (r.get('alianza') or '').strip()
+                    if al not in ('mia', 'rival'):
+                        continue  # saltar total_mia/total_rival
+                    sc = ''.join(ch for ch in (r.get('score') or '')
+                                 if ch.isdigit())
+                    try:
+                        pos = int(r.get('pos') or 0)
+                    except ValueError:
+                        pos = 0
+                    con.execute(
+                        'INSERT INTO vs_snapshots(ts,dia,tema,alianza,pos,'
+                        'nombre,score,src) VALUES(?,?,?,?,?,?,?,?)',
+                        (snap_ts, dia, tema, al, pos, r.get('nombre', '?'),
+                         int(sc or 0), rel))
+                    n += 1
             con.execute(
                 'INSERT OR REPLACE INTO imported_files(path,mtime,rows)'
                 ' VALUES(?,?,?)', (rel, mt, n))
@@ -263,12 +264,13 @@ def _import_historial(con, ranking_dir):
                 out = {}
                 if not os.path.exists(p):
                     return out
-                for r in csv.DictReader(open(p, encoding='utf-8-sig')):
-                    nm = (r.get('nombre') or '').strip()
-                    if not nm:
-                        continue
-                    v = ''.join(ch for ch in (r.get('valor') or '') if ch.isdigit())
-                    out[nm] = int(v or 0)
+                with open(p, encoding='utf-8-sig') as _f:
+                    for r in csv.DictReader(_f):
+                        nm = (r.get('nombre') or '').strip()
+                        if not nm:
+                            continue
+                        v = ''.join(ch for ch in (r.get('valor') or '') if ch.isdigit())
+                        out[nm] = int(v or 0)
                 return out
 
             mp = _read_tab('poder.csv')

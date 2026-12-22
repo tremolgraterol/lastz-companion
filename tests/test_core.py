@@ -153,6 +153,16 @@ class TestDashboardData(unittest.TestCase):
 
 
 class TestChatbotFilters(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # CI corre solo con stdlib (sin frida instalado)
+        import types
+        if not sys.modules.get('frida'):
+            try:
+                import frida  # noqa: F401
+            except ImportError:
+                sys.modules['frida'] = types.ModuleType('frida')
+
     def test_detect_lang_multilingual(self):
         import lastz_agent as la
         self.assertEqual(

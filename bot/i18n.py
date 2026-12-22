@@ -23,8 +23,8 @@ def _load_ui_lang():
     cfg = {}
     for fn in ('config.json', 'config.local.json'):
         try:
-            cfg.update(json.load(
-                open(os.path.join(BASE_DIR, fn), encoding='utf-8')))
+            with open(os.path.join(BASE_DIR, fn), encoding='utf-8') as f:
+                cfg.update(json.load(f))
         except Exception:
             pass
     l = str(cfg.get('ui_lang', 'auto')).lower()
