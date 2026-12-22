@@ -227,6 +227,9 @@ LLM_SYSTEM_PRE = (
     "REGLAS: maximo 1-2 frases cortas, mismo idioma de la pregunta, tono casual de jugador. "
     "Sin emojis excesivos, sin 'como IA', sin disclaimers. "
     "NUNCA te presentes ni digas un nombre (eres un colega mas, punto). "
+    "NUNCA inventes datos personales de tu cuenta (tu nivel, HQ, investigaciones, poder, "
+    "tropas o progreso personal). Si preguntan en que nivel vas tu, como vas o tu progreso "
+    "('vous en etes ou?', 'where are you at?', 'en que nivel vas?'), responde: NO_RESPONDER. "
     "Se te da el chat reciente como contexto: responde coherente con la "
     "conversacion en curso; si la pregunta ya fue respondida por otro, NO_RESPONDER. "
     "Si preguntan QUE ESTA PASANDO ahora (algo no funciona, no se puede, bug, "
@@ -282,6 +285,29 @@ def _detect_lang(text):
     return 'espanol'
 
 
+_LANG_HINT = {
+    'frances': 'CRITICAL: Reply ONLY in FRENCH (français). Do NOT reply in Spanish.',
+    'ingles': 'CRITICAL: Reply ONLY in ENGLISH. Do NOT reply in Spanish.',
+    'aleman': 'CRITICAL: Reply ONLY in GERMAN (Deutsch). Do NOT reply in Spanish.',
+    'ruso': 'CRITICAL: Reply ONLY in RUSSIAN (русский). Do NOT reply in Spanish.',
+    'coreano': 'CRITICAL: Reply ONLY in KOREAN (한국어). Do NOT reply in Spanish.',
+    'japones': 'CRITICAL: Reply ONLY in JAPANESE (日本語). Do NOT reply in Spanish.',
+    'chino': 'CRITICAL: Reply ONLY in CHINESE (中文). Do NOT reply in Spanish.',
+    'vietnamita': 'CRITICAL: Reply ONLY in VIETNAMESE (Tiếng Việt). Do NOT reply in Spanish.',
+    'holandes': 'CRITICAL: Reply ONLY in DUTCH (Nederlands). Do NOT reply in Spanish.',
+    'hungaro': 'CRITICAL: Reply ONLY in HUNGARIAN (magyar). Do NOT reply in Spanish.',
+    'serbio/croata': 'CRITICAL: Reply ONLY in SERBIAN/CROATIAN. Do NOT reply in Spanish.',
+}
+
+
+def _lang_mismatch(expected, out):
+    """True si la pregunta era claramente no-espanol pero el LLM respondio
+    en espanol (deriva tipica cuando el system prompt esta en espanol)."""
+    if not expected or expected == 'espanol':
+        return False
+    return _detect_lang(out) == 'espanol'
+
+
 def llm_answer(text, sender, context=None, timeout=60):
     """Consulta el LLM local (LM Studio via lms CLI). None si inseguro/error."""
     ctx = ''
@@ -289,8 +315,9 @@ def llm_answer(text, sender, context=None, timeout=60):
         lines = ['%s: %s' % (s, t) for s, t in list(context)[-10:]]
         ctx = 'Chat reciente:\n%s\n\n' % '\n'.join(lines)
     lang = _detect_lang(text)
-    prompt = ('%s%s pregunta: %s\nRESPONDE EN %s.'
-              % (ctx, sender, text, lang.upper()))
+    lang_rule = _LANG_HINT.get(lang, 'RESPONDE EN ESPANOL.')
+    prompt = ('%s%s pregunta: %s\n%s'
+              % (ctx, sender, text, lang_rule))
     system = (LLM_SYSTEM_PRE
               + _kb_select(_load_game_knowledge(), text, context)
               + LLM_SYSTEM_POST)
@@ -318,6 +345,10 @@ def llm_answer(text, sender, context=None, timeout=60):
     if any(b in out.lower() for b in ('soy un bot', 'como ia', 'soy una ia', 'no soy humano')):
         print('[llm] auto-delatada: "%s"' % out[:60], flush=True)
         return None
+    if _lang_mismatch(lang, out):
+        print('[llm] idioma incorrecto (esperado=%s): "%s"'
+              % (lang, out[:70]), flush=True)
+        return None
     return out
 
 
@@ -325,12 +356,25 @@ _PROBLEM = _re.compile(
     r"(no funciona|no puedo|not work|doesn.?t work|can.?t |cannot|"
     r"ne radi|nije|nem |bug|falla|error|roto|broken|blocad)")
 
+# Preguntas sobre el progreso PERSONAL del jugador ("vous en etes ou?",
+# "where are you guys at?", "en que nivel vas?"): el bot no tiene estado
+# personal conversacional y no debe inventar niveles/stats falsos.
+_PERSONAL_Q = _re.compile(
+    r"\b(vous en [eê]tes o[uù]|tu en es o[uù]|et vous\s*\?|"
+    r"where are you( guys| all)? (at|in)\b|"
+    r"what level (are you|is your)|how far are you|"
+    r"show me your\b|en qu[eé] nivel (vas|est[aá]s|van)|"
+    r"c[oó]mo vas (t[uú]|con tu)|y ustedes\s*\?)"
+)
+
 
 def responder(text, sender, context=None, force=False, llm_fn=None):
     """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
     _llm = llm_fn or llm_answer
     t = text.lower().strip()
     if len(t) < 4 or _re.match(r'^[?\W_]+$', t):
+        return None
+    if not force and _PERSONAL_Q.search(t):
         return None
     is_q = (force or '?' in text or t.startswith((
         'como', 'que ', 'quien', 'donde', 'cuando', 'alguien', 'hay algun',

@@ -289,16 +289,25 @@ class TestChatbotFilters(unittest.TestCase):
         la.llm_answer = lambda text, sender, context=None, timeout=60: (
             called.append(text) or 'LLM_OK')
         try:
-            # Charlas sociales -> silencio (ni KB ni LLM)
+            # Charlas sociales y preguntas personales de progreso -> silencio (ni KB ni LLM)
             for msg in (
                 "estás ahí?",
                 "You're here already?? Hahaha",
                 "Baby Kim? She will not join 😅",
                 "how do you feel kae",
                 "ты добрался ?",
+                "Les amis mon point faible dans le jeu c'est les recherches technologiques . Vous en etes ou vous?",
+                "where are you guys at with research?",
+                "Trem, show me your tech?",
+                "en qué nivel vas de investigación?",
             ):
                 self.assertIsNone(la.responder(msg, 'User'), f"no debio responder: {msg}")
             self.assertEqual(called, [])
+            # Guard de idioma: rechaza salida en espanol para pregunta en frances/ingles
+            import chatbot as _cb
+            self.assertTrue(_cb._lang_mismatch('frances', 'Yo estoy en el nivel 18 con el Peace Shield listo'))
+            self.assertFalse(_cb._lang_mismatch('frances', "Pour les recherches, priorise Peace Shield d'abord."))
+            self.assertFalse(_cb._lang_mismatch('espanol', 'Prioriza Peace Shield primero.'))
 
             # Preguntas en frances NO disparan el KB fijo en espanol (van al LLM en frances)
             r_inv = la.responder(
