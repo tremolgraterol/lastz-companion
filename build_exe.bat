@@ -18,6 +18,7 @@ python -m PyInstaller --noconfirm --onedir --noconsole --name lastz-companion ^
   --add-data "%CD%\game_api.md;." ^
   --add-data "%CD%\tech_names.json;." ^
   --add-data "%CD%\game_knowledge.md;." ^
+  --add-data "%CD%\..\img\lastz-companion.ico;." ^
   --distpath ..\dist_pkg --workpath ..\build_app --specpath ..\build_app ^
   app.py || goto err
 
@@ -38,6 +39,7 @@ copy /y ..\pkg\CONFIGURAR.bat ..\dist\lastz-companion\ >nul
 copy /y ..\pkg\AUTOARRANQUE.bat ..\dist\lastz-companion\ >nul
 copy /y ..\LEEME.txt ..\dist\lastz-companion\ >nul
 copy /y ..\VERSION ..\dist\lastz-companion\ >nul
+copy /y ..\img\lastz-companion.ico ..\dist\lastz-companion\ >nul
 
 echo Comprimiendo zip...
 cd ..\dist

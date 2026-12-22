@@ -10,9 +10,11 @@ import "frida-il2cpp-bridge";
 let luaEnv: Il2Cpp.Object | null = null;
 
 const INSTALL_LUA = `
-if _G.__botInstalled_v9 then return 'already' end
-_G.__botInstalled_v9 = true
-local CMD = 'C:\\\\Users\\\\Dange\\\\AppData\\\\Local\\\\Temp\\\\lastz_bot_cmd_v9.lua'
+if _G.__botInstalled_v10 then return 'already' end
+_G.__botInstalled_v10 = true
+local TMP = CS.System.Environment.GetEnvironmentVariable('TEMP')
+if not TMP or TMP == '' then TMP = os.getenv('TEMP') end
+local CMD = TMP .. '\\\\lastz_bot_cmd_v10.lua'
 local ok, err = pcall(function()
   local File = CS.System.IO.File
   local tick = 0

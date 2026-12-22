@@ -30,6 +30,15 @@ if sys.stdout is None:
     sys.stdout = sys.stderr = open(os.devnull, 'w', encoding='utf-8',
                                    errors='replace')
 
+# AppUserModelID propio ANTES de crear ventanas Tk: evita que Windows
+# muestre la pluma generica de Tkinter en la barra de tareas.
+try:
+    import ctypes as _ct
+    _ct.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+        'tr3w0l.lastz.companion')
+except Exception:
+    pass
+
 
 def _dispatch():
     """Modos internos: devuelve True si consumio los args."""
@@ -61,10 +70,10 @@ def _dispatch():
     if mode == '--config':
         import config_gui
         c = config_gui.App()
-        # la ventana principal puede quedar encima: topmost breve la
-        # fuerza al frente y luego vuelve a z-order normal
+        # mantener siempre encima del dashboard (el panel tambien es topmost)
         c.attributes('-topmost', True)
-        c.after(600, lambda: c.attributes('-topmost', False))
+        c.lift()
+        c.focus_force()
         c.mainloop()
         return True
     return False

@@ -48,6 +48,7 @@ EN = {
     'ACTIVO': 'ACTIVE', 'INACTIVO': 'INACTIVE',
     'hace %ds': '%ds ago', 'sin log': 'no log',
     '%s miembros': '%s members',
+    '%s [%s]\n%s miembros': '%s [%s]\n%s members',
     '↻ Reiniciar bot': '↻ Restart bot',
     '⟳ Reiniciar app': '⟳ Restart app',
     'Cerrar': 'Close',
@@ -96,6 +97,16 @@ EN = {
     # --- informes ---
     'VS semanal por jugador (snapshots del watch)':
     'Weekly VS per player (watch snapshots)',
+    'Reporte de alianza (Poder · Matanzas · Contribución · VS)':
+    'Alliance report (Power · Kills · Contribution · VS)',
+    'Rango': 'Rank', 'Contrib. sem': 'Wk contrib', 'Contrib. hoy': 'Day contrib',
+    'Off': 'Off',
+    '%d jugadores · esperando snapshot de poder/matanzas/contrib (~45s)':
+    '%d players · waiting for power/kills/contrib snapshot (~45s)',
+    'sin datos aún': 'no data yet',
+    'Semana:': 'Week:',
+    'Exportar CSV': 'Export CSV',
+    'Exportado: %s': 'Exported: %s',
     'Configuración': 'Settings',
     'Generar imágenes del domingo': 'Generate Sunday images',
     'Abrir carpeta': 'Open folder',

@@ -13,6 +13,8 @@ WHAT IT DOES (by itself, while the game is open):
   - Answers alliance / R4-R5 chats (per your settings)
   - Windows notification + sound when you are attacked
   - Visual panel: status, activity, reports and live logs
+  - Reports tab: Power, Kills, Weekly/Daily Contribution, HQ, Rank & VS
+    stored in SQLite (ranking/lastz.db) with ISO week selector + Export CSV
   - Shows YOUR alliance and YOUR player (read from the game)
 
 PANEL BUTTONS:
@@ -31,7 +33,7 @@ NOTES:
     It only shows the first time.
   - The exe is digitally signed (publisher: Tr3w0L).
   - Logs: %TEMP%\lastz_watch.log (Logs tab in the panel).
-  - UI language: Settings -> "Interface language" (auto / es / en).
-    'auto' follows your Windows language.
+  - UI language: use the top-bar 🌐 EN / ES / Auto selector (instant switch)
+    or Settings -> "Interface language". 'auto' follows your Windows language.
 
 Support / code: github.com/tremolgraterol/lastz-companion

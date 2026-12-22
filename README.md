@@ -40,12 +40,27 @@ of its publisher; no game assets are used here.</sub>
 | **`auto_bot`** | Watches for `Survival.exe` → starts/stops the daemon by itself. Windows autostart via Run key + `shell:startup` `.bat` (→ `wscript` + `auto_bot.vbs`) — **user-session** persistence, deliberately no service / scheduled task |
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
-| **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR** |
+| **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR**. Also captured automatically every ~30 min into SQLite (`lastz.db`) for the **Reports** tab |
+| **`dashboard`** | Live desktop panel (`lastz-companion.exe`): **Status** (game, watch, alliance, player, online, daily VS), **Activity** (live presence), **Reports** (Power, Kills, Weekly/Daily Contribution, HQ, Rank & VS with **ISO week selector**, search, farm filter & **Export CSV**), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
 | **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
+
+<p align="center">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion v1.0.8 overview">
+</p>
+
+<p align="center">
+  <img src="img/dashboard-status.png" width="760" alt="lastz-companion dashboard">
+</p>
 
 ## Quick start
 
-**Windows one-click**: double-click [`install.bat`](install.bat) — it
+**Windows Installer (recommended — no Python required)**: download
+[`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+(or the portable `lastz-companion.zip`) from the latest Release, install
+and open **lastz-companion**. Click **Settings** on the bottom bar to
+pick your UI language (`auto / es / en`), chatbot mode, and options.
+
+**From source (developers / one-click)**: double-click [`install.bat`](install.bat) — it
 auto-installs Python if missing (via `winget`, zero interaction),
 installs `frida`, optionally adds the bot to Windows startup and tests
 the live connection. No technical knowledge needed — if anything fails,
@@ -112,10 +127,12 @@ LLM on/off, daily VS briefing, cooldown. `auto_bot` re-reads
 open. Or look at `%TEMP%\lastz_auto_bot.log` — it should say
 `Survival.exe detectado -> arrancando watch`.
 
-**See it with your eyes**: double-click `bot\dashboard.bat` — a window
-with live status, the activity feed (claims, chat, incoming-attack
-alerts) and your daily VS score, plus the project's report images
-(presence/activity/weekly report) on their own tabs.
+**See it with your eyes**: open **lastz-companion** (or double-click
+`bot\dashboard.bat`) — a window with live status, the activity feed
+(claims, chat, incoming-attack alerts), your daily VS score, and the
+**Reports** tab with Power, Kills, Weekly/Daily Contribution, HQ, Rank
+and VS per player — including an **ISO week selector** (`2026-W52`, ...)
+and one-click **Export CSV** backed by `ranking/lastz.db`.
 
 **If it doesn't auto-start** (booted the PC and no bot): double-click
 `bot\auto_bot.bat` — runs under your session and survives anything.

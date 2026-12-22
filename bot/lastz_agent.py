@@ -396,11 +396,14 @@ if MARCH_PLACEHOLDER and _G.__march_send then
 end
 -- 8. puntos VS del dia (Alliance Duel): mi score + totales de equipo.
 --    Sirve para cerrar el loop: el bot sabe si sus acciones sumaron.
+--    Solo emitir si la lista esta poblada (nm>0): tras relogin/reinicio
+--    myAllianceDailyRank llega vacia y emitir 0 pisaba el marcador real.
 local acd = DataCenter.AllianceCompeteDataManager
 if acd then
   local myUid = tostring(LuaEntry.Player.uid)
-  local me, mine, foe = 0, 0, 0
+  local me, mine, foe, nm = 0, 0, 0, 0
   for _, p in pairs(acd.myAllianceDailyRank or {}) do
+    nm = nm + 1
     local s = tonumber(p.score) or 0
     mine = mine + s
     if tostring(p.uid) == myUid then me = s end
@@ -408,9 +411,11 @@ if acd then
   for _, p in pairs(acd.enemyAllianceDailyRank or {}) do
     foe = foe + (tonumber(p.score) or 0)
   end
-  emit('vsme', me)
-  emit('vsteam', mine)
-  emit('vsfoe', foe)
+  if nm > 0 then
+    emit('vsme', me)
+    emit('vsteam', mine)
+    emit('vsfoe', foe)
+  end
 end
 -- NOTA: el cierre de popups NO va aqui — los sends son async y el
 -- modal (UICommonRewardPopUp) lo abre la respuesta del server, que
@@ -1168,6 +1173,8 @@ class LastZAgent:
         mine = _parse(parts[0][2:]) if parts[0].startswith('M|') else []
         foe = _parse(parts[1][2:]) if len(parts) > 1 \
             and parts[1].startswith('F|') else []
+        if not mine and not foe:
+            return
 
         iso = now.isocalendar()
         # ranking/ de la raiz del repo (el watch corre con cwd=bot/);
@@ -1462,12 +1469,13 @@ end
 return table.concat(out, '\n')
 """
 
-    def rank_export(self, outdir=None):
+    def rank_export(self, outdir=None, quiet=False):
         """Las 4 tablas del ranking de alianza + roster, sin capturas:
-        poder/matanzas se ordenan local; diario/semanal via DonaterRank."""
+        poder/matanzas se ordenan local; diario/semanal via DonaterRank.
+        Ademas persiste el snapshot completo en SQLite (member_metrics)."""
         import csv, datetime
-        outdir = outdir or os.path.join(
-            _RANK_DIR, 'historial', datetime.date.today().isoformat())
+        fecha = datetime.date.today().isoformat()
+        outdir = outdir or os.path.join(_RANK_DIR, 'historial', fecha)
         os.makedirs(outdir, exist_ok=True)
         roster_csv = os.path.join(_RANK_DIR, 'miembros_todos.csv')
 
@@ -1476,14 +1484,22 @@ return table.concat(out, '\n')
             p = ln.split('\t')
             if len(p) >= 8:
                 mems.append(p)
+        if not mems:
+            return 0
+
+        def _num(v):
+            try:
+                return int(float(v or 0))
+            except Exception:
+                return 0
 
         def write_rank(path, rows, key_idx, name_idx=1):
-            rows = sorted(rows, key=lambda p: -int(p[key_idx] or 0))
+            rows = sorted(rows, key=lambda p: -_num(p[key_idx]))
             with open(path, 'w', newline='', encoding='utf-8-sig') as f:
                 w = csv.writer(f)
                 w.writerow(['rank', 'nombre', 'valor'])
                 for i, p in enumerate(rows, 1):
-                    w.writerow([i, p[name_idx], p[key_idx]])
+                    w.writerow([i, p[name_idx], _num(p[key_idx])])
             return len(rows)
         n_pow = write_rank(os.path.join(outdir, 'poder.csv'), mems, 3)
         n_kil = write_rank(os.path.join(outdir, 'matanzas.csv'), mems, 4)
@@ -1493,11 +1509,11 @@ return table.concat(out, '\n')
         with open(roster_csv, 'w', newline='', encoding='utf-8-sig') as f:
             w = csv.writer(f)
             w.writerow(['nombre', 'nivel', 'poder_M', 'ultima_conexion'])
-            for p in sorted(mems, key=lambda p: -int(p[3] or 0)):
+            for p in sorted(mems, key=lambda p: -_num(p[3])):
                 if p[6] == '1':
                     conn = 'En linea'
                 else:
-                    dt = max(0, now - int(p[7] or 0) / 1000)
+                    dt = max(0, now - _num(p[7]) / 1000)
                     if dt < 3600:
                         conn = 'Hace %dmin' % (dt // 60)
                     elif dt < 86400:
@@ -1514,11 +1530,40 @@ return table.concat(out, '\n')
             rows = [ln.split('\t') for ln in
                     (self.exec(self.LUA_DONATER_DUMP) or '').splitlines()
                     if '\t' in ln]
-            return write_rank(os.path.join(outdir, fname), rows, 1, 0)
-        n_dia = donater('DailyAllianceDonaterRank', 'diario.csv')
-        n_sem = donater('WeekAllianceDonaterRank', 'semanal.csv')
-        print('[rank] %s: poder=%d matanzas=%d diario=%d semanal=%d roster=%d'
-              % (outdir, n_pow, n_kil, n_dia, n_sem, len(mems)), flush=True)
+            n = write_rank(os.path.join(outdir, fname), rows, 1, 0)
+            by_name = {r[0]: _num(r[1]) for r in rows if r[0]}
+            return n, by_name
+        n_dia, dia_map = donater('DailyAllianceDonaterRank', 'diario.csv')
+        n_sem, sem_map = donater('WeekAllianceDonaterRank', 'semanal.csv')
+
+        if _db:
+            ts_iso = datetime.datetime.now().isoformat(timespec='seconds')
+            db_rows = [
+                (p[0], p[1], _num(p[2]), _num(p[5]), _num(p[3]), _num(p[4]),
+                 dia_map.get(p[1], 0), sem_map.get(p[1], 0),
+                 1 if p[6] == '1' else 0, _num(p[7]))
+                for p in mems
+            ]
+            _db.save_member_metrics(_RANK_DIR, ts_iso, fecha, db_rows)
+
+        if not quiet:
+            print('[rank] %s: poder=%d matanzas=%d diario=%d semanal=%d roster=%d'
+                  % (outdir, n_pow, n_kil, n_dia, n_sem, len(mems)), flush=True)
+        return len(mems)
+
+    def _rank_snapshot(self, state):
+        """Cada ~30min exporta poder/matanzas/contribucion diaria+semanal
+        para que la pestana Informes del dashboard siempre muestre datos
+        completos (no solo VS)."""
+        if time.time() - float(state.get('rank_snap_ts', 0)) \
+                < float(CFG.get('rank_snap_secs', 1800)):
+            return
+        n = self.rank_export(quiet=True)
+        if n > 0:
+            state['rank_snap_ts'] = time.time()
+            self._watch_state_save(state)
+            print('[watch] rank snapshot: %d miembros (poder/matanzas/contrib)'
+                  % n, flush=True)
 
     LUA_PRESENCE = r"""
 local m = DataCenter.AllianceMemberDataManager
@@ -1614,7 +1659,10 @@ return table.concat(out, '\n')
         - hooks push de colas + barrido de colas cada 4 ticks (60s)
         - cada `chat_interval` s: lee chats nuevos; chat='suggest' sugiere,
           chat='auto' responde, chat='off' solo imprime."""
-        me = 'Tr3w0L'
+        me_raw = (self.exec(
+            "return tostring(LuaEntry and LuaEntry.Player "
+            "and LuaEntry.Player.name or '')") or '').strip()
+        me = me_raw if (me_raw and not me_raw.startswith('ERR')) else 'Tr3w0L'
         presence = self._presence_snapshot()  # baseline: marca 'base', no 'conecto'
         for uid, (name, on) in presence.items():
             if on:
@@ -1852,13 +1900,14 @@ return table.concat(out, '\n')
                             print('[watch] VS: nuevo dia — score '
                                   'reiniciado', flush=True)
                             state['vs_day_total'] = 0
-                        if prev != cur:
+                            prev = 0
+                        if prev != cur or (cur == 0 and state.get('vsme') != 0):
                             if prev is None or int(prev or 0) == 0:
-                                if cur > 0:
-                                    print('[watch] VS hoy: yo=%d | '
-                                          'equipo=%s vs rival=%s'
-                                          % (cur, kv.get('vsteam', '?'),
-                                             kv.get('vsfoe', '?')), flush=True)
+                                print('[watch] VS hoy: yo=%d | '
+                                      'equipo=%s vs rival=%s'
+                                      % (cur, kv.get('vsteam', '?'),
+                                         kv.get('vsfoe', '?')), flush=True)
+                                state['vs_day_total'] = cur
                             else:
                                 state['vs_day_total'] = (
                                     state.get('vs_day_total', 0)
@@ -1875,6 +1924,11 @@ return table.concat(out, '\n')
                         self._vs_snapshot(state, self._game_now())
                     except Exception as e:
                         print('[watch] vs_snapshot err: %s' % e, flush=True)
+                    # snapshot metricas alianza: poder, matanzas, contribucion
+                    try:
+                        self._rank_snapshot(state)
+                    except Exception as e:
+                        print('[watch] rank_snapshot err: %s' % e, flush=True)
                     # donaciones Ko-fi (throttle ~15min interno)
                     try:
                         self._kofi_check(state)
@@ -2103,9 +2157,9 @@ VS_ALERTS = {
  'tr': {4: (8, 22, 2, "Dikkat ekip: reset'ten ÖNCE kalkan aç — yarın Gün 6 "
                      "Savaş (Enemy Buster). İstila: askerler rally ya da madende, "
                      "şehirde güç yok.")},
- 'ru': {4: (8, 22, 2, ", :     —   6 "
-                     " (Enemy Buster). :     , "
-                     "  .")},
+ 'ru': {4: (8, 22, 2, "Внимание, команда: поставьте щит ДО ресета — завтра День 6 "
+                     "Бой (Enemy Buster). Вторжение: войска в ралли или на шахтах, "
+                     "ничего в городе.")},
  'de': {4: (8, 22, 2, "Achtung Team: Schild VOR dem Reset aktivieren — morgen ist "
                      "Tag 6 Kampf (Enemy Buster). Invasion: Truppen raus in "
                      "Rallies oder Minen, nichts in der Stadt.")},
@@ -2119,7 +2173,7 @@ VS_ALERTS = {
 
 _NEWS_LABEL = {
     'es': 'Noticia oficial', 'en': 'Official news', 'pt': 'Notícia oficial',
-    'vi': 'Tin chính thức', 'tr': 'Resmi haber', 'ru': 'ÐÑÐ¸ÑÐ¸Ð°Ð»ÑÐ½Ð°Ñ Ð½Ð¾Ð²Ð¾ÑÑÑ',
+    'vi': 'Tin chính thức', 'tr': 'Resmi haber', 'ru': 'Официальная новость',
     'de': 'Offizielle News', 'fr': 'Annonce officielle', 'id': 'Berita resmi',
 }
 
@@ -2532,6 +2586,14 @@ def presencia_report():
 
     ses = _sessions(events, t_end)
     me = 'Tr3w0L'
+    try:
+        st = json.load(open(os.path.join(_RANK_DIR, '.watch_state.json'),
+                            encoding='utf-8'))
+        nm = str(st.get('me') or '').split('|')[0].strip()
+        if nm and nm != '?':
+            me = nm
+    except Exception:
+        pass
     my_ses = ses.get(me, [])
     my_min = sum((b - a).total_seconds() / 60 for a, b in my_ses)
     print('\n=== solapamiento con %s (%.0f min online registrados) ==='

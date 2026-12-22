@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FROZEN = getattr(sys, 'frozen', False)
 BASE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE
 CFG_FILE = os.path.join(BASE_DIR, 'config.json')
+LOCAL_CFG_FILE = os.path.join(BASE_DIR, 'config.local.json')
 
 DEFAULTS = {
     'llm_enabled': True,
@@ -44,6 +45,15 @@ def load():
         cfg.update(json.load(open(CFG_FILE, encoding='utf-8')))
     except Exception:
         pass
+    # ui_lang/lang pueden estar sobreescritos en config.local.json —
+    # reflejar el valor efectivo en la UI sin copiar secretos a config.json
+    try:
+        loc = json.load(open(LOCAL_CFG_FILE, encoding='utf-8'))
+        for k in ('ui_lang', 'lang', 'chat_mode'):
+            if k in loc:
+                cfg[k] = loc[k]
+    except Exception:
+        pass
     return cfg
 
 
@@ -51,7 +61,20 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(_('lastz-companion — Configuración'))
+        for p in (os.path.join(BASE_DIR, 'lastz-companion.ico'),
+                  os.path.join(BASE_DIR, 'img', 'lastz-companion.ico'),
+                  os.path.join(os.path.dirname(HERE), 'img', 'lastz-companion.ico'),
+                  os.path.join(getattr(sys, '_MEIPASS', ''), 'lastz-companion.ico')):
+            if p and os.path.exists(p):
+                try:
+                    self.iconbitmap(p)
+                    break
+                except Exception:
+                    pass
         self.resizable(False, False)
+        self.attributes('-topmost', True)
+        self.lift()
+        self.after(50, self.focus_force)
         cfg = load()
 
         self.var_lms = tk.StringVar(value=cfg['lms_path'])
@@ -200,8 +223,25 @@ class App(tk.Tk):
         return d
 
     def _save(self):
-        json.dump(self._cfg_dict(), open(CFG_FILE, 'w', encoding='utf-8'),
-                  indent=2, ensure_ascii=False)
+        cfg = self._cfg_dict()
+        with open(CFG_FILE, 'w', encoding='utf-8') as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
+        # si config.local.json sobreescribia ui_lang/lang/chat_mode,
+        # actualizarlo ahi tambien para que el cambio grafico surta efecto
+        if os.path.exists(LOCAL_CFG_FILE):
+            try:
+                with open(LOCAL_CFG_FILE, encoding='utf-8') as f:
+                    loc = json.load(f)
+                changed = False
+                for k in ('ui_lang', 'lang', 'chat_mode'):
+                    if k in loc and loc[k] != cfg[k]:
+                        loc[k] = cfg[k]
+                        changed = True
+                if changed:
+                    with open(LOCAL_CFG_FILE, 'w', encoding='utf-8') as f:
+                        json.dump(loc, f, indent=2, ensure_ascii=False)
+            except Exception:
+                pass
         self.lbl.config(text=_('Guardado — reinicia el watch para aplicar.'))
 
     def _run_bg(self, cmd, done_msg):

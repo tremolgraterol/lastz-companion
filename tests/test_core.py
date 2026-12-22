@@ -92,6 +92,65 @@ class TestDashboardData(unittest.TestCase):
         import dashboard
         self.assertEqual(dashboard.live_vs(self.dir), {})
 
+    def test_member_metrics_and_multi_week_report(self):
+        import dashboard
+        # W51 (2026-12-20)
+        db.save_member_metrics(
+            self.dir, '2026-12-20T18:00:00', '2026-12-20',
+            [('u1', 'Leader', 5, 30, 173800000, 1700000, 500, 12000, 1, 0),
+             ('u2', 'My Farm', 2, 24, 50000000, 10000, 100, 2000, 0, 0)])
+        db.save_vs(self.dir, '2026-12-20T18:00:00', '2026-12-20',
+                   'prep', [('mia', 1, 'Leader', 500000)])
+        # W52 (2026-12-21)
+        db.save_member_metrics(
+            self.dir, '2026-12-21T20:00:00', '2026-12-21',
+            [('u1', 'Leader', 5, 30, 175000000, 1800000, 900, 15000, 1, 0)])
+        db.save_vs(self.dir, '2026-12-21T20:00:00', '2026-12-21',
+                   'vehiculo', [('mia', 1, 'Leader', 3160895)])
+        # segundo snapshot mismo dia/tema no duplica ni pisa con viejo
+        db.save_vs(self.dir, '2026-12-21T21:00:00', '2026-12-21',
+                   'vehiculo', [('mia', 1, 'Leader', 3200000)])
+
+        wks = db.available_weeks(self.dir)
+        self.assertIn('2026-W52', wks)
+        self.assertIn('2026-W51', wks)
+
+        f51, r51 = dashboard.live_report(self.dir, '2026-W51')
+        self.assertEqual(f51, '2026-12-20')
+        by51 = {r['nombre']: r for r in r51}
+        self.assertEqual(by51['Leader']['poder'], 173800000)
+        self.assertEqual(by51['Leader']['contrib_sem'], 12000)
+        self.assertEqual(by51['Leader']['vs_sem'], 500000)
+        self.assertTrue(by51['My Farm']['farm'])
+
+        f52, r52 = dashboard.live_report(self.dir, '2026-W52')
+        self.assertEqual(f52, '2026-12-21')
+        by52 = {r['nombre']: r for r in r52}
+        self.assertEqual(by52['Leader']['poder'], 175000000)
+        self.assertEqual(by52['Leader']['matanzas'], 1800000)
+        self.assertEqual(by52['Leader']['vs_sem'], 3200000)
+
+    def test_import_historial_csv(self):
+        import csv
+        import dashboard
+        hdir = os.path.join(self.dir, 'historial', '2026-12-04')
+        os.makedirs(hdir, exist_ok=True)
+        for fn, val in (('poder.csv', 95000000), ('matanzas.csv', 450000),
+                        ('diario.csv', 1500), ('semanal.csv', 22000)):
+            with open(os.path.join(hdir, fn), 'w', newline='',
+                      encoding='utf-8-sig') as f:
+                w = csv.writer(f)
+                w.writerow(['rank', 'nombre', 'valor'])
+                w.writerow([1, 'PlayerOne', val])
+        wks = dashboard.available_weeks(self.dir)
+        self.assertIn('2026-W49', wks)
+        fecha, rows = dashboard.live_report(self.dir, '2026-W49')
+        self.assertEqual(fecha, '2026-12-04')
+        self.assertEqual(rows[0]['nombre'], 'PlayerOne')
+        self.assertEqual(rows[0]['poder'], 95000000)
+        self.assertEqual(rows[0]['matanzas'], 450000)
+        self.assertEqual(rows[0]['contrib_sem'], 22000)
+
 
 if __name__ == '__main__':
     unittest.main()

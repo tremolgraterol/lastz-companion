@@ -34,9 +34,9 @@ Section "Install"
   File /r "${SRC_DIR}\*.*"
   CreateDirectory "$SMPROGRAMS\lastz-companion"
   CreateShortcut "$SMPROGRAMS\lastz-companion\lastz-companion.lnk" \
-    "$INSTDIR\INICIAR.bat" "" "$INSTDIR\lastz-companion.exe" 0
+    "$INSTDIR\INICIAR.bat" "" "$INSTDIR\lastz-companion.ico" 0
   CreateShortcut "$DESKTOP\lastz-companion.lnk" \
-    "$INSTDIR\INICIAR.bat" "" "$INSTDIR\lastz-companion.exe" 0
+    "$INSTDIR\INICIAR.bat" "" "$INSTDIR\lastz-companion.ico" 0
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   IfSilent skip_launch
   ExecShell "open" "$INSTDIR\INICIAR.bat"

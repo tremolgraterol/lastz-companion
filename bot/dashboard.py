@@ -37,8 +37,10 @@ IMG_W = 500  # ancho de las imagenes en el panel
 
 def proc_alive(name):
     try:
-        out = subprocess.run(['tasklist', '/NH'], capture_output=True,
-                             text=True, timeout=5, **_NO_WIN).stdout.lower()
+        out = subprocess.run(
+            ['tasklist', '/FI', 'IMAGENAME eq ' + name, '/NH'],
+            capture_output=True, text=True, encoding='utf-8',
+            errors='replace', timeout=5, **NO_WIN).stdout.lower()
         return name.lower() in out
     except Exception:
         return False
@@ -138,11 +140,12 @@ def live_presence(ranking_dir):
     return out
 
 
-def live_vs(ranking_dir):
-    """Puntos VS de la semana ISO actual por jugador (alianza propia).
+def live_vs(ranking_dir, semana=None):
+    """Puntos VS de la semana ISO indicada (default: actual) por jugador.
     Fuente: lastz.db; fallback a ranking/vs/<semana>/*.csv."""
-    iso = dt.date.today().isocalendar()
-    semana = '%04d-W%02d' % (iso[0], iso[1])
+    if not semana:
+        iso = dt.date.today().isocalendar()
+        semana = '%04d-W%02d' % (iso[0], iso[1])
     try:
         import db as _db
         tot = _db.vs_scores(ranking_dir, semana)
@@ -163,6 +166,187 @@ def live_vs(ranking_dir):
         except Exception:
             pass
     return dict(tot)
+
+
+def available_weeks(ranking_dir):
+    """Semanas ISO 'YYYY-Www' disponibles en SQLite o carpetas vs/historial."""
+    iso = dt.date.today().isocalendar()
+    weeks = {'%04d-W%02d' % (iso[0], iso[1])}
+    try:
+        import db as _db
+        weeks.update(_db.available_weeks(ranking_dir))
+    except Exception:
+        pass
+    for d in glob.glob(os.path.join(ranking_dir, 'vs', '*-W*')):
+        if os.path.isdir(d):
+            weeks.add(os.path.basename(d))
+    for d in glob.glob(os.path.join(ranking_dir, 'historial', '*')):
+        if os.path.isdir(d):
+            try:
+                w = dt.date.fromisoformat(os.path.basename(d)).isocalendar()
+                weeks.add('%04d-W%02d' % (w[0], w[1]))
+            except Exception:
+                pass
+    return sorted(weeks, reverse=True)
+
+
+def _es_farm(nombre):
+    nk = (nombre or '').replace('\xa0', ' ').strip().lower()
+    if 'farm' in nk or 'f4rm' in nk:
+        return True
+    return len(nk) >= 2 and nk[-1] == 'f' and not nk[-2].isalpha()
+
+
+def _norm_key(nombre):
+    return re.sub(r'\s+', '', (nombre or '').strip().lower())
+
+
+def _parse_off_days(conn):
+    s = (conn or '').strip().lower()
+    if not s or 'linea' in s or 'línea' in s or 'min' in s or 'h' in s:
+        return 0
+    m = re.search(r'(\d+)\s*d', s)
+    return int(m.group(1)) if m else 0
+
+
+def live_report(ranking_dir, semana=None):
+    """Reporte unificado de la alianza para la semana ISO indicada:
+    Poder, Matanzas, Contribucion semanal/diaria, Nivel HQ, Rango y VS.
+    Fuente: SQLite (member_metrics + vs_snapshots), con fallback automatico
+    a ranking/historial/<fecha>/*.csv + miembros_todos.csv."""
+    if not semana:
+        iso = dt.date.today().isocalendar()
+        semana = '%04d-W%02d' % (iso[0], iso[1])
+    fecha, metrics = None, []
+    try:
+        import db as _db
+        fecha, metrics = _db.member_metrics_for_week(ranking_dir, semana)
+    except Exception:
+        fecha, metrics = None, []
+
+    now_s = time.time()
+    by_key = {}
+
+    if metrics:
+        for m in metrics:
+            nm = m.get('nombre') or '?'
+            on = bool(m.get('online'))
+            off_ms = int(m.get('offline_ms') or 0)
+            if on:
+                doff = 0
+            elif off_ms > 0:
+                doff = int(max(0, now_s - off_ms / 1000.0) // 86400)
+            else:
+                doff = 0
+            by_key[_norm_key(nm)] = dict(
+                nombre=nm,
+                rango=int(m.get('rango') or 0),
+                nivel=int(m.get('nivel') or 0),
+                poder=int(m.get('poder') or 0),
+                matanzas=int(m.get('matanzas') or 0),
+                contrib_sem=int(m.get('contrib_sem') or 0),
+                contrib_dia=int(m.get('contrib_dia') or 0),
+                vs_sem=0,
+                dias_off=doff,
+                online=on,
+                farm=_es_farm(nm),
+            )
+    else:
+        # fallback: leer historial/<fecha>/ dentro de la semana ISO elegida
+        try:
+            ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
+            fin = ini + dt.timedelta(days=7)
+        except Exception:
+            ini = fin = None
+        hdirs = []
+        for d in sorted(glob.glob(os.path.join(ranking_dir, 'historial', '*'))):
+            if not os.path.isdir(d):
+                continue
+            try:
+                dd = dt.date.fromisoformat(os.path.basename(d))
+            except Exception:
+                continue
+            if ini is None or (ini <= dd < fin):
+                hdirs.append(d)
+        hdir = hdirs[-1] if hdirs else None
+        if hdir:
+            fecha = os.path.basename(hdir)
+
+        def _csv_map(path):
+            out = {}
+            if not path or not os.path.exists(path):
+                return out
+            try:
+                for r in csv.DictReader(open(path, encoding='utf-8-sig')):
+                    nm = (r.get('nombre') or '').strip()
+                    if not nm:
+                        continue
+                    v = int(re.sub(r'\D', '', r.get('valor') or '0') or 0)
+                    out[_norm_key(nm)] = (nm, v)
+            except Exception:
+                pass
+            return out
+
+        m_pow = _csv_map(os.path.join(hdir, 'poder.csv')) if hdir else {}
+        m_kil = _csv_map(os.path.join(hdir, 'matanzas.csv')) if hdir else {}
+        m_sem = _csv_map(os.path.join(hdir, 'semanal.csv')) if hdir else {}
+        m_dia = _csv_map(os.path.join(hdir, 'diario.csv')) if hdir else {}
+
+        roster_path = os.path.join(ranking_dir, 'miembros_todos.csv')
+        iso_now = dt.date.today().isocalendar()
+        cur_week = '%04d-W%02d' % (iso_now[0], iso_now[1])
+        if semana == cur_week and os.path.exists(roster_path):
+            try:
+                for r in csv.DictReader(open(roster_path, encoding='utf-8-sig')):
+                    nm = (r.get('nombre') or '').strip()
+                    if not nm:
+                        continue
+                    kk = _norm_key(nm)
+                    conn = r.get('ultima_conexion') or ''
+                    on = 'linea' in conn.lower() or 'línea' in conn.lower()
+                    try:
+                        pw = int(float(r.get('poder_M') or 0))
+                    except Exception:
+                        pw = 0
+                    try:
+                        nv = int(float(r.get('nivel') or 0))
+                    except Exception:
+                        nv = 0
+                    by_key[kk] = dict(
+                        nombre=nm, rango=0, nivel=nv,
+                        poder=m_pow.get(kk, (nm, pw))[1],
+                        matanzas=m_kil.get(kk, (nm, 0))[1],
+                        contrib_sem=m_sem.get(kk, (nm, 0))[1],
+                        contrib_dia=m_dia.get(kk, (nm, 0))[1],
+                        vs_sem=0, dias_off=0 if on else _parse_off_days(conn),
+                        online=on, farm=_es_farm(nm),
+                    )
+            except Exception:
+                pass
+
+        for src, field in ((m_pow, 'poder'), (m_kil, 'matanzas'),
+                           (m_sem, 'contrib_sem'), (m_dia, 'contrib_dia')):
+            for kk, (nm, val) in src.items():
+                row = by_key.setdefault(kk, dict(
+                    nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
+                    contrib_sem=0, contrib_dia=0, vs_sem=0, dias_off=0,
+                    online=False, farm=_es_farm(nm)))
+                row[field] = val
+
+    vs = live_vs(ranking_dir, semana)
+    for nm, sc in vs.items():
+        kk = _norm_key(nm)
+        row = by_key.get(kk)
+        if row is not None:
+            row['vs_sem'] = int(sc or 0)
+        else:
+            by_key[kk] = dict(
+                nombre=nm, rango=0, nivel=0, poder=0, matanzas=0,
+                contrib_sem=0, contrib_dia=0, vs_sem=int(sc or 0),
+                dias_off=0, online=False, farm=_es_farm(nm),
+            )
+
+    return fecha, list(by_key.values())
 
 
 class ScrollImgs(tk.Frame):
@@ -215,12 +399,58 @@ class ScrollImgs(tk.Frame):
         self.canvas.yview_moveto(0)
 
 
+def _apply_icon(win):
+    """Pone lastz-companion.ico en barra de titulo, barra de tareas y Alt+Tab."""
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            'tr3w0l.lastz.companion')
+    except Exception:
+        pass
+    cands = [
+        os.path.join(BASE_DIR, 'lastz-companion.ico'),
+        os.path.join(BASE_DIR, 'img', 'lastz-companion.ico'),
+        os.path.join(ROOT, 'img', 'lastz-companion.ico'),
+    ]
+    mp = getattr(sys, '_MEIPASS', None)
+    if mp:
+        cands.append(os.path.join(mp, 'lastz-companion.ico'))
+    ico = next((p for p in cands if os.path.exists(p)), None)
+    if not ico:
+        return
+    try:
+        win.iconbitmap(default=ico)
+    except Exception:
+        try:
+            win.iconbitmap(ico)
+        except Exception:
+            pass
+
+    def _set_win32_icons():
+        try:
+            import ctypes
+            u32 = ctypes.windll.user32
+            hwnd = u32.GetParent(win.winfo_id()) or win.winfo_id()
+            # LR_LOADFROMFILE=0x10, IMAGE_ICON=1, WM_SETICON=0x80
+            h_big = u32.LoadImageW(0, ico, 1, 48, 48, 0x10)
+            h_sml = u32.LoadImageW(0, ico, 1, 16, 16, 0x10)
+            if h_big:
+                u32.SendMessageW(hwnd, 0x80, 1, h_big)
+            if h_sml:
+                u32.SendMessageW(hwnd, 0x80, 0, h_sml)
+            win._hicons = (h_big, h_sml)
+        except Exception:
+            pass
+    win.after(60, _set_win32_icons)
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('lastz-companion')
-        self.geometry('680x720')
-        self.minsize(560, 560)
+        _apply_icon(self)
+        self.geometry('840x740')
+        self.minsize(680, 560)
         self.attributes('-topmost', True)
         self.configure(bg='#282c34')
         self._style_dark()
@@ -243,7 +473,19 @@ class App(tk.Tk):
         except Exception:
             _ver = '1.0'
         ttk.Label(head, text='v' + _ver, foreground='#7f848e',
-                  font=('Segoe UI', 9)).pack(side='left', padx=8)
+                  font=('Segoe UI', 9)).pack(side='left', padx=(8, 10))
+        # selector rapido de idioma visible en cabecera (1 clic -> guarda y reinicia)
+        self._lang_map = {'EN': 'en', 'ES': 'es', 'Auto': 'auto'}
+        self._lang_rev = {'en': 'EN', 'es': 'ES', 'auto': 'Auto'}
+        self._cur_ui_lang = self._read_ui_lang_cfg()
+        self.var_hdr_lang = tk.StringVar(
+            value=self._lang_rev.get(self._cur_ui_lang, 'Auto'))
+        ttk.Label(head, text='🌐', font=('Segoe UI', 10)).pack(side='left')
+        self.cmb_hdr_lang = ttk.Combobox(
+            head, textvariable=self.var_hdr_lang, width=5, state='readonly',
+            values=['EN', 'ES', 'Auto'])
+        self.cmb_hdr_lang.pack(side='left', padx=(2, 6))
+        self.cmb_hdr_lang.bind('<<ComboboxSelected>>', self._on_quick_lang)
         self.chips = {}
         for key, label in (('game', _('🎮 juego')), ('watch', '🤖 watch'),
                            ('online', _('👥 online')), ('vs', _('⚔ VS hoy'))):
@@ -267,19 +509,35 @@ class App(tk.Tk):
                    command=self._restart_bot).pack(side='left')
         ttk.Button(bar, text=_('⟳ Reiniciar app'),
                    command=self._restart_app).pack(side='left', padx=6)
+        ttk.Button(bar, text=_('Configuración'),
+                   command=lambda: subprocess.Popen(self._config_cmd())
+                   ).pack(side='left', padx=6)
         ttk.Button(bar, text='☕ Ko-fi',
                    command=self._open_kofi).pack(side='left', padx=6)
         ttk.Button(bar, text=_('Cerrar'), command=self._on_close).pack(side='right')
         ttk.Separator(self, orient='horizontal').pack(
             fill='x', padx=8, pady=(0, 4))
 
-        # estado del log
+        # estado del log (seed inicial desde .watch_state.json para no
+        # depender de que el watch re-imprima ally/me/vs tras reiniciar UI)
         self._lines = []
         self._pos = 0
         self._vs = None
         self._online = None
         self._ally = None   # 'NOMBRE | ABR | cur/max | lider'
         self._me = None     # 'nombre | server | poder'
+        try:
+            import json as _j
+            st = _j.load(open(os.path.join(RANK, '.watch_state.json'),
+                              encoding='utf-8'))
+            if st.get('ally'):
+                self._ally = str(st['ally']).replace('|', ' | ')
+            if st.get('me'):
+                self._me = str(st['me']).replace('|', ' | ')
+            if isinstance(st.get('vsme'), (int, float)):
+                self._vs = int(st['vsme'])
+        except Exception:
+            pass
         self._poll()
 
     def _style_dark(self):
@@ -334,8 +592,21 @@ class App(tk.Tk):
                     font=('Segoe UI', 9, 'bold'))
         s.configure('TScrollbar', background=PANEL, troughcolor=BG,
                     bordercolor=BG, arrowcolor=FG)
-        s.configure('Combobox', fieldbackground=FIELD,
-                    background=FIELD, foreground=FG)
+        s.configure('TCombobox', fieldbackground=FIELD,
+                    background=PANEL, foreground=FG, arrowcolor=FG,
+                    bordercolor=BORDER, lightcolor=PANEL, darkcolor=PANEL)
+        s.map('TCombobox',
+              fieldbackground=[('readonly', FIELD), ('disabled', PANEL)],
+              foreground=[('readonly', FG)],
+              background=[('readonly', PANEL), ('active', BORDER)],
+              selectbackground=[('readonly', FIELD)],
+              selectforeground=[('readonly', FG)])
+        s.configure('TEntry', fieldbackground=FIELD, foreground=FG,
+                    insertcolor=FG, bordercolor=BORDER)
+        self.option_add('*TCombobox*Listbox.background', FIELD)
+        self.option_add('*TCombobox*Listbox.foreground', FG)
+        self.option_add('*TCombobox*Listbox.selectBackground', ACCENT)
+        self.option_add('*TCombobox*Listbox.selectForeground', ON_ACCENT)
 
     def _kofi_url(self):
         try:
@@ -379,13 +650,53 @@ class App(tk.Tk):
         except Exception:
             pass
 
+    def _read_ui_lang_cfg(self):
+        import json as _j
+        val = 'auto'
+        for fn in ('config.json', 'config.local.json'):
+            try:
+                d = _j.load(open(os.path.join(BASE_DIR, fn), encoding='utf-8'))
+                if 'ui_lang' in d:
+                    val = str(d['ui_lang']).lower()
+            except Exception:
+                pass
+        return val if val in ('en', 'es', 'auto') else 'auto'
+
+    def _on_quick_lang(self, _ev=None):
+        import json as _j
+        chosen = self._lang_map.get(self.var_hdr_lang.get(), 'auto')
+        if chosen == self._cur_ui_lang:
+            return
+        cfg_p = os.path.join(BASE_DIR, 'config.json')
+        try:
+            d = _j.load(open(cfg_p, encoding='utf-8')) if os.path.exists(cfg_p) else {}
+            d['ui_lang'] = chosen
+            with open(cfg_p, 'w', encoding='utf-8') as f:
+                _j.dump(d, f, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
+        loc_p = os.path.join(BASE_DIR, 'config.local.json')
+        if os.path.exists(loc_p):
+            try:
+                loc = _j.load(open(loc_p, encoding='utf-8'))
+                if 'ui_lang' in loc:
+                    loc['ui_lang'] = chosen
+                    with open(loc_p, 'w', encoding='utf-8') as f:
+                        _j.dump(loc, f, indent=2, ensure_ascii=False)
+            except Exception:
+                pass
+        self._cur_ui_lang = chosen
+        self._restart_app()
+
     def _restart_app(self):
         try:
             self.restart_app_hook()
         except Exception:
-            # dashboard.exe suelto: se relanza a si mismo
+            # dashboard suelto (exe o .py): se relanza a si mismo
             try:
-                subprocess.Popen([sys.executable])
+                cmd = ([sys.executable] if FROZEN
+                       else [sys.executable, os.path.abspath(__file__)])
+                subprocess.Popen(cmd)
             except Exception:
                 pass
             self._on_close()
@@ -499,8 +810,6 @@ class App(tk.Tk):
             v = list(r['vals']); v[0] = i
             tag = 'on' if r['vals'][2] == _('EN LÍNEA') else 'off'
             self.tv_act.insert('', 'end', values=tuple(v), tags=(tag,))
-        # auto-refresh suave cada 60s
-        self.after(60000, self._load_activity)
 
     def _load_activity_images(self):
         self.img_act.load([
@@ -511,34 +820,73 @@ class App(tk.Tk):
         ])
 
     # ================= TAB INFORMES (vivo + imagenes si hay) =================
+    INF_COLS = [('pos', '#', 34),
+                ('nombre', _('Jugador'), 155),
+                ('rango', _('Rango'), 48),
+                ('nivel', 'HQ', 38),
+                ('poder', _('Poder'), 74),
+                ('matanzas', _('Matanzas'), 86),
+                ('contrib_sem', _('Contrib. sem'), 88),
+                ('contrib_dia', _('Contrib. hoy'), 80),
+                ('vs_sem', _('VS sem'), 86),
+                ('dias_off', _('Off'), 44)]
+
     def _tab_informes(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text=_('  📈 Informes  '))
         top = ttk.Frame(f)
-        top.pack(fill='x', padx=10, pady=8)
-        ttk.Label(top, text=_('VS semanal por jugador (snapshots del watch)'),
+        top.pack(fill='x', padx=10, pady=(8, 4))
+        ttk.Label(top, text=_('Reporte de alianza (Poder · Matanzas · Contribución · VS)'),
                   foreground='#7f848e').pack(side='left')
         ttk.Button(top, text=_('Actualizar'),
                    command=self._load_informe).pack(side='right')
-        ttk.Button(top, text=_('Configuración'),
-                   command=lambda: subprocess.Popen(self._config_cmd())
-                   ).pack(side='right', padx=6)
-        cols = [('pos', '#', 34), ('nombre', _('Jugador'), 170),
-                ('vs', _('Puntos VS sem'), 110)]
-        self.tv_inf = self._tree(f, cols)
-        # click en cabecera = ordenar
-        self.tv_inf.heading('vs', command=lambda: self._sort_vs('vs'))
-        self.tv_inf.heading('nombre',
-                            command=lambda: self._sort_vs('nombre'))
-        self._vs_rows = []
-        self._vs_sort = ('vs', True)  # (col, descendente)
-        self.tv_inf.pack(fill='both', expand=True, padx=6, pady=(0, 4))
+        ttk.Button(top, text=_('Exportar CSV'),
+                   command=self._export_report_csv).pack(side='right', padx=(0, 6))
         if not FROZEN:
             ttk.Button(top, text=_('Generar imágenes del domingo'),
-                       command=self._gen_informe).pack(side='right', padx=6)
+                       command=self._gen_informe).pack(side='right', padx=(0, 6))
         if os.path.isdir(RANK):
             ttk.Button(top, text=_('Abrir carpeta'),
-                       command=lambda: os.startfile(RANK)).pack(side='right')
+                       command=lambda: os.startfile(RANK)).pack(side='right', padx=(0, 6))
+
+        bar = ttk.Frame(f)
+        bar.pack(fill='x', padx=10, pady=(0, 4))
+        ttk.Label(bar, text=_('Semana:')).pack(side='left')
+        wks = available_weeks(RANK)
+        self.var_week = tk.StringVar(value=wks[0] if wks else '')
+        self.cmb_week = ttk.Combobox(bar, textvariable=self.var_week,
+                                     width=10, state='readonly', values=wks)
+        self.cmb_week.pack(side='left', padx=(4, 10))
+        self.cmb_week.bind('<<ComboboxSelected>>',
+                           lambda e: self._load_informe())
+        ttk.Label(bar, text=_('Buscar:')).pack(side='left')
+        self.ent_inf = ttk.Entry(bar, width=18)
+        self.ent_inf.pack(side='left', padx=(4, 10))
+        self.ent_inf.bind('<KeyRelease>', lambda e: self._render_vs())
+        self.var_inf_farm = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text=_('Ocultar farms'),
+                        variable=self.var_inf_farm,
+                        command=self._render_vs).pack(side='left')
+        self.lbl_inf = ttk.Label(bar, text='', foreground='#7f848e')
+        self.lbl_inf.pack(side='right')
+
+        wrap = ttk.Frame(f)
+        wrap.pack(fill='both', expand=True, padx=6, pady=(0, 4))
+        self.tv_inf = self._tree(wrap, self.INF_COLS)
+        self.tv_inf.tag_configure('r5', foreground='#e5c07b')
+        self.tv_inf.tag_configure('r4', foreground='#61afef')
+        for cid, _lbl, _w in self.INF_COLS:
+            if cid != 'pos':
+                self.tv_inf.heading(cid, command=lambda c=cid: self._sort_vs(c))
+        sb_inf = ttk.Scrollbar(wrap, command=self.tv_inf.yview)
+        self.tv_inf.configure(yscrollcommand=sb_inf.set)
+        sb_inf.pack(side='right', fill='y')
+        self.tv_inf.pack(side='left', fill='both', expand=True)
+
+        self._vs_rows = []
+        self._inf_fecha = None
+        self._vs_sort = ('poder', True)  # (col, descendente)
+        self._vs_user_sorted = False
         # --- baremo semanal completo (si hay datos en historial/) ---
         if self._latest_baremo():
             self._tab_baremo(f)
@@ -621,9 +969,10 @@ class App(tk.Tk):
                     dl = None
                 self._bm_all.append(dict(
                     miembro=r.get('miembro', ''),
-                    score=num('score'), sug=r.get('sugerencia', ''),
+                    score=num('score'), sugerencia=r.get('sugerencia', ''),
                     poder='%.1fM' % (poder / 1e6) if poder >= 1e6 else
                     format(int(poder), ','),
+                    poder_num=poder,
                     contrib_sem=num('contrib_sem'),
                     contrib_hoy=num('contrib_hoy'),
                     matanzas=num('matanzas'), dias_off=num('dias_off'),
@@ -642,6 +991,8 @@ class App(tk.Tk):
         self._render_baremo()
 
     def _bm_val(self, r, cid):
+        if cid == 'poder':
+            return float(r.get('poder_num') or 0.0)
         v = r.get(cid)
         if cid in ('score', 'contrib_sem', 'contrib_hoy', 'matanzas',
                    'dias_off', 'delta'):
@@ -675,7 +1026,7 @@ class App(tk.Tk):
         hide_farm = self.var_bm_farm.get()
         rows = [r for r in self._bm_all
                 if (not q or q in r['miembro'].lower())
-                and (not cargo or r['sug'] == cargo)
+                and (not cargo or r['sugerencia'] == cargo)
                 and not (hide_farm and r['farm'] == 'si')]
         rows.sort(key=lambda r: self._bm_val(r, self._bm_sort_key),
                   reverse=self._bm_desc)
@@ -684,34 +1035,112 @@ class App(tk.Tk):
             vals = tuple(self._bm_display(r, cid)
                          for cid, _l, _w, _k in self.BAREMO_COLS)
             tag = {'R4': 'r4', 'R3': 'r3',
-                   'EXENTA': 'ex'}.get(r['sug'], '')
+                   'EXENTA': 'ex'}.get(r['sugerencia'], '')
             self.tv_bm.insert('', 'end', values=vals, tags=(tag,))
         self.lbl_bm.config(
             text='%d / %d' % (len(rows), len(self._bm_all)))
 
     def _sort_vs(self, col):
+        self._vs_user_sorted = True
         if self._vs_sort[0] == col:
             self._vs_sort = (col, not self._vs_sort[1])
         else:
-            self._vs_sort = (col, col == 'vs')
+            self._vs_sort = (col, col != 'nombre')
         self._render_vs()
+
+    def _fmt_poder(self, v):
+        if not v:
+            return '—'
+        return '%.1fM' % (v / 1e6) if v >= 1e6 else format(int(v), ',')
+
+    def _fmt_num(self, v):
+        return format(int(v), ',') if v else '—'
 
     def _render_vs(self):
+        q = self.ent_inf.get().strip().lower() if hasattr(self, 'ent_inf') else ''
+        hide_farm = self.var_inf_farm.get() if hasattr(self, 'var_inf_farm') else False
+        rows = [r for r in self._vs_rows
+                if (not q or q in r['nombre'].lower())
+                and not (hide_farm and r['farm'])]
         col, desc = self._vs_sort
-        rows = list(self._vs_rows)
-        if col == 'vs':
-            rows.sort(key=lambda r: -r[1] if desc else r[1])
+        if col == 'nombre':
+            rows.sort(key=lambda r: r['nombre'].lower(), reverse=desc)
         else:
-            rows.sort(key=lambda r: r[0].lower(), reverse=desc)
+            rows.sort(key=lambda r: (r.get(col, 0), r.get('poder', 0)),
+                      reverse=desc)
         self.tv_inf.delete(*self.tv_inf.get_children())
-        for i, (n, sc) in enumerate(rows, 1):
-            self.tv_inf.insert('', 'end', values=(i, n, format(sc, ',')))
+        for i, r in enumerate(rows, 1):
+            rg = ('R%d' % r['rango']) if r['rango'] > 0 else '—'
+            nv = str(r['nivel']) if r['nivel'] > 0 else '—'
+            off = 'ON' if r['online'] else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d')
+            vals = (i, r['nombre'], rg, nv,
+                    self._fmt_poder(r['poder']),
+                    self._fmt_num(r['matanzas']),
+                    self._fmt_num(r['contrib_sem']),
+                    self._fmt_num(r['contrib_dia']),
+                    self._fmt_num(r['vs_sem']),
+                    off)
+            tag = ('r5' if r['rango'] == 5 else
+                   'r4' if r['rango'] == 4 else
+                   'on' if r['online'] else '')
+            self.tv_inf.insert('', 'end', values=vals, tags=(tag,) if tag else ())
+        if hasattr(self, 'lbl_inf'):
+            has_metrics = any(r['poder'] > 0 or r['matanzas'] > 0
+                              or r['contrib_sem'] > 0 for r in self._vs_rows)
+            if has_metrics:
+                dt_txt = (' · ' + self._inf_fecha) if self._inf_fecha else ''
+                self.lbl_inf.config(
+                    text='%d / %d%s' % (len(rows), len(self._vs_rows), dt_txt))
+            elif self._vs_rows:
+                self.lbl_inf.config(
+                    text=_('%d jugadores · esperando snapshot de poder/matanzas/contrib (~45s)')
+                    % len(rows))
+            else:
+                self.lbl_inf.config(text=_('sin datos aún'))
 
     def _load_informe(self):
-        vs = live_vs(RANK)
-        self._vs_rows = sorted(vs.items(), key=lambda kv: -kv[1])
+        wks = available_weeks(RANK)
+        if hasattr(self, 'cmb_week'):
+            self.cmb_week['values'] = wks
+            if self.var_week.get() not in wks and wks:
+                self.var_week.set(wks[0])
+            sem = self.var_week.get() or (wks[0] if wks else None)
+        else:
+            sem = wks[0] if wks else None
+        self._inf_fecha, self._vs_rows = live_report(RANK, sem)
+        if not self._vs_user_sorted:
+            has_pow = any(r['poder'] > 0 for r in self._vs_rows)
+            self._vs_sort = ('poder' if has_pow else 'vs_sem', True)
         self._render_vs()
-        self.after(60000, self._load_informe)
+
+    def _export_report_csv(self):
+        sem = self.var_week.get() if hasattr(self, 'var_week') else 'reporte'
+        os.makedirs(RANK, exist_ok=True)
+        out = os.path.join(RANK, 'reporte_%s.csv' % sem)
+        rows = sorted(self._vs_rows,
+                      key=lambda r: (r.get('poder', 0), r.get('vs_sem', 0)),
+                      reverse=True)
+        try:
+            with open(out, 'w', newline='', encoding='utf-8-sig') as f:
+                w = csv.writer(f)
+                w.writerow(['pos', 'nombre', 'rango', 'nivel', 'poder',
+                            'matanzas', 'contrib_sem', 'contrib_dia',
+                            'vs_sem', 'dias_off', 'farm'])
+                for i, r in enumerate(rows, 1):
+                    w.writerow([
+                        i, r['nombre'],
+                        ('R%d' % r['rango']) if r['rango'] > 0 else '',
+                        r['nivel'], r['poder'], r['matanzas'],
+                        r['contrib_sem'], r['contrib_dia'],
+                        r['vs_sem'], r['dias_off'],
+                        'si' if r['farm'] else ''])
+            if hasattr(self, 'lbl_inf'):
+                self.lbl_inf.config(
+                    text=_('Exportado: %s') % os.path.basename(out))
+            os.startfile(out)
+        except Exception as e:
+            if hasattr(self, 'lbl_inf'):
+                self.lbl_inf.config(text='error: %s' % e)
 
     def _load_informe_images(self):
         self.img_inf.load([

@@ -33,6 +33,21 @@ CREATE TABLE IF NOT EXISTS kofi_events(
   message_id TEXT PRIMARY KEY, ts TEXT, type TEXT, amount TEXT,
   currency TEXT, from_name TEXT, message TEXT, url TEXT,
   tier_name TEXT, is_public INTEGER);
+CREATE TABLE IF NOT EXISTS member_metrics(
+  fecha TEXT NOT NULL,
+  uid TEXT NOT NULL,
+  nombre TEXT,
+  rango INTEGER,
+  nivel INTEGER,
+  poder INTEGER,
+  matanzas INTEGER,
+  contrib_dia INTEGER,
+  contrib_sem INTEGER,
+  online INTEGER,
+  offline_ms INTEGER,
+  ts TEXT,
+  PRIMARY KEY(fecha, uid));
+CREATE INDEX IF NOT EXISTS ix_mm_fecha ON member_metrics(fecha);
 """
 
 # columnas agregadas despues — ALTER si la tabla ya existia sin ellas
@@ -76,17 +91,40 @@ def log_presence(ranking_dir, ts, uid, nombre, evento):
 
 def save_vs(ranking_dir, ts_iso, dia, tema, rows):
     """rows = [(alianza, pos, nombre, score)] — incluye totales.
-    src='live:<dia>:<tema>' replica el CSV por fecha: el ultimo snapshot
-    del dia pisa al anterior, igual que el archivo."""
+    Reemplaza cualquier snapshot previo del mismo (dia, tema) para evitar
+    duplicados entre live: y CSV importado."""
     src = 'live:%s:%s' % (dia, tema)
     try:
         con = connect(ranking_dir)
-        con.execute('DELETE FROM vs_snapshots WHERE src=?', (src,))
+        con.execute('DELETE FROM vs_snapshots WHERE dia=? AND tema=?',
+                    (dia, tema))
         con.executemany(
             'INSERT INTO vs_snapshots(ts,dia,tema,alianza,pos,nombre,score,src)'
             ' VALUES(?,?,?,?,?,?,?,?)',
             [(ts_iso, dia, tema, a, p, n, int(s), src)
              for a, p, n, s in rows])
+        con.commit(); con.close()
+    except Exception:
+        pass
+
+
+def save_member_metrics(ranking_dir, ts_iso, fecha, rows):
+    """Guarda snapshot diario de metricas de miembros:
+    rows = [(uid, nombre, rango, nivel, poder, matanzas,
+             contrib_dia, contrib_sem, online, offline_ms)]."""
+    try:
+        con = connect(ranking_dir)
+        con.execute('DELETE FROM member_metrics WHERE fecha=?', (fecha,))
+        con.executemany(
+            'INSERT OR REPLACE INTO member_metrics'
+            '(fecha,uid,nombre,rango,nivel,poder,matanzas,'
+            ' contrib_dia,contrib_sem,online,offline_ms,ts)'
+            ' VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+            [(fecha, str(uid), nombre, int(rango or 0), int(nivel or 0),
+              int(poder or 0), int(matanzas or 0), int(cdia or 0),
+              int(csem or 0), int(online or 0), int(off_ms or 0), ts_iso)
+             for (uid, nombre, rango, nivel, poder, matanzas,
+                  cdia, csem, online, off_ms) in rows])
         con.commit(); con.close()
     except Exception:
         pass
@@ -106,6 +144,7 @@ def _set_meta(con, k, v):
 def _migrate(con, ranking_dir):
     _import_presence(con, ranking_dir)
     _import_vs(con, ranking_dir)
+    _import_historial(con, ranking_dir)
 
 
 def _import_presence(con, ranking_dir):
@@ -154,7 +193,8 @@ def _import_vs(con, ranking_dir):
             dia, _, tema = fname.partition('_')
             snap_ts = dt.datetime.fromtimestamp(mt).isoformat(
                 timespec='seconds')
-            con.execute('DELETE FROM vs_snapshots WHERE src=?', (rel,))
+            con.execute('DELETE FROM vs_snapshots WHERE dia=? AND tema=?',
+                        (dia, tema))
             n = 0
             for r in csv.DictReader(open(path, encoding='utf-8-sig')):
                 al = (r.get('alianza') or '').strip()
@@ -175,6 +215,81 @@ def _import_vs(con, ranking_dir):
             con.execute(
                 'INSERT OR REPLACE INTO imported_files(path,mtime,rows)'
                 ' VALUES(?,?,?)', (rel, mt, n))
+            con.commit()
+        except Exception:
+            pass
+
+
+def _import_historial(con, ranking_dir):
+    """ranking/historial/<YYYY-MM-DD>/*.csv -> member_metrics (una vez por
+    mtime de carpeta, solo si esa fecha no tiene datos live mas nuevos)."""
+    hroot = os.path.join(ranking_dir, 'historial')
+    if not os.path.isdir(hroot):
+        return
+    for hdir in sorted(glob.glob(os.path.join(hroot, '*'))):
+        if not os.path.isdir(hdir):
+            continue
+        fecha = os.path.basename(hdir)
+        try:
+            dt.date.fromisoformat(fecha)
+        except Exception:
+            continue
+        files = [os.path.join(hdir, fn) for fn in
+                 ('poder.csv', 'matanzas.csv', 'diario.csv', 'semanal.csv')
+                 if os.path.exists(os.path.join(hdir, fn))]
+        if not files:
+            continue
+        mt = max(os.path.getmtime(p) for p in files)
+        key = 'historial/' + fecha
+        try:
+            row = con.execute(
+                'SELECT mtime FROM imported_files WHERE path=?',
+                (key,)).fetchone()
+            if row and row[0] >= mt:
+                continue
+            # no pisar un snapshot live del mismo dia que trae uid/rango/HQ
+            has_live = con.execute(
+                "SELECT 1 FROM member_metrics WHERE fecha=? AND uid NOT LIKE 'csv:%' LIMIT 1",
+                (fecha,)).fetchone()
+            if has_live:
+                con.execute(
+                    'INSERT OR REPLACE INTO imported_files(path,mtime,rows)'
+                    ' VALUES(?,?,?)', (key, mt, 0))
+                con.commit()
+                continue
+
+            def _read_tab(fname):
+                p = os.path.join(hdir, fname)
+                out = {}
+                if not os.path.exists(p):
+                    return out
+                for r in csv.DictReader(open(p, encoding='utf-8-sig')):
+                    nm = (r.get('nombre') or '').strip()
+                    if not nm:
+                        continue
+                    v = ''.join(ch for ch in (r.get('valor') or '') if ch.isdigit())
+                    out[nm] = int(v or 0)
+                return out
+
+            mp = _read_tab('poder.csv')
+            mk = _read_tab('matanzas.csv')
+            md = _read_tab('diario.csv')
+            ms = _read_tab('semanal.csv')
+            names = sorted(set(mp) | set(mk) | set(md) | set(ms))
+            snap_ts = dt.datetime.fromtimestamp(mt).isoformat(timespec='seconds')
+            con.execute("DELETE FROM member_metrics WHERE fecha=? AND uid LIKE 'csv:%'",
+                        (fecha,))
+            con.executemany(
+                'INSERT OR REPLACE INTO member_metrics'
+                '(fecha,uid,nombre,rango,nivel,poder,matanzas,'
+                ' contrib_dia,contrib_sem,online,offline_ms,ts)'
+                ' VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                [(fecha, 'csv:' + nm, nm, 0, 0, mp.get(nm, 0), mk.get(nm, 0),
+                  md.get(nm, 0), ms.get(nm, 0), 0, 0, snap_ts)
+                 for nm in names])
+            con.execute(
+                'INSERT OR REPLACE INTO imported_files(path,mtime,rows)'
+                ' VALUES(?,?,?)', (key, mt, len(names)))
             con.commit()
         except Exception:
             pass
@@ -227,10 +342,95 @@ def vs_scores(ranking_dir, semana):
         k = (dia, tema)
         if k not in mejor or ts > mejor[k][0]:
             mejor[k] = (ts, {nombre: score})
-        else:
+        elif ts == mejor[k][0]:
             mejor[k][1][nombre] = score
     tot = {}
     for ts, m in mejor.values():
         for nm, sc in m.items():
             tot[nm] = tot.get(nm, 0) + sc
     return tot
+
+
+def latest_member_metrics(ranking_dir):
+    """-> (fecha, [dict(...)]) del ultimo snapshot de metricas en DB,
+    o (None, []) si aun no hay registros."""
+    try:
+        con = connect(ranking_dir)
+        row = con.execute(
+            'SELECT MAX(fecha) FROM member_metrics').fetchone()
+        fecha = row[0] if row else None
+        if not fecha:
+            con.close()
+            return None, []
+        rows = con.execute(
+            'SELECT uid,nombre,rango,nivel,poder,matanzas,'
+            ' contrib_dia,contrib_sem,online,offline_ms,ts'
+            ' FROM member_metrics WHERE fecha=?', (fecha,)).fetchall()
+        con.close()
+    except Exception:
+        return None, []
+    out = []
+    for (uid, nombre, rango, nivel, poder, matanzas,
+         cdia, csem, online, off_ms, ts) in rows:
+        out.append(dict(
+            uid=uid, nombre=nombre or '?', rango=int(rango or 0),
+            nivel=int(nivel or 0), poder=int(poder or 0),
+            matanzas=int(matanzas or 0), contrib_dia=int(cdia or 0),
+            contrib_sem=int(csem or 0), online=bool(online),
+            offline_ms=int(off_ms or 0), ts=ts or ''))
+    return fecha, out
+
+
+def available_weeks(ranking_dir):
+    """Lista ordenada (mas reciente primero) de semanas ISO 'YYYY-Www'
+    con datos en vs_snapshots o member_metrics (siempre incluye la actual)."""
+    iso = dt.date.today().isocalendar()
+    weeks = {'%04d-W%02d' % (iso[0], iso[1])}
+    try:
+        con = connect(ranking_dir)
+        for sql in ('SELECT DISTINCT dia FROM vs_snapshots',
+                    'SELECT DISTINCT fecha FROM member_metrics'):
+            for (dstr,) in con.execute(sql).fetchall():
+                try:
+                    w = dt.date.fromisoformat(dstr).isocalendar()
+                    weeks.add('%04d-W%02d' % (w[0], w[1]))
+                except Exception:
+                    pass
+        con.close()
+    except Exception:
+        pass
+    return sorted(weeks, reverse=True)
+
+
+def member_metrics_for_week(ranking_dir, semana):
+    """-> (fecha, [dict(...)]) del ultimo snapshot dentro de la semana ISO
+    'YYYY-Www'. Si esa semana no tiene snapshot propio, devuelve (None, [])."""
+    try:
+        ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
+        fin = ini + dt.timedelta(days=7)
+        con = connect(ranking_dir)
+        row = con.execute(
+            'SELECT MAX(fecha) FROM member_metrics'
+            ' WHERE fecha>=? AND fecha<?',
+            (ini.isoformat(), fin.isoformat())).fetchone()
+        fecha = row[0] if row else None
+        if not fecha:
+            con.close()
+            return None, []
+        rows = con.execute(
+            'SELECT uid,nombre,rango,nivel,poder,matanzas,'
+            ' contrib_dia,contrib_sem,online,offline_ms,ts'
+            ' FROM member_metrics WHERE fecha=?', (fecha,)).fetchall()
+        con.close()
+    except Exception:
+        return None, []
+    out = []
+    for (uid, nombre, rango, nivel, poder, matanzas,
+         cdia, csem, online, off_ms, ts) in rows:
+        out.append(dict(
+            uid=uid, nombre=nombre or '?', rango=int(rango or 0),
+            nivel=int(nivel or 0), poder=int(poder or 0),
+            matanzas=int(matanzas or 0), contrib_dia=int(cdia or 0),
+            contrib_sem=int(csem or 0), online=bool(online),
+            offline_ms=int(off_ms or 0), ts=ts or ''))
+    return fecha, out
