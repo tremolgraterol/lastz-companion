@@ -71,10 +71,13 @@ bar to configure language, chatbot mode, and options.
 > - **Same privilege level**: run `Survival.exe` and `lastz-companion.exe`
 >   under the same user level (if the game runs as Administrator, Frida
 >   cannot attach from a non-elevated process).
-> - **Antivirus/SmartScreen**: the installer is not commercially code-signed
->   and Frida injection can trigger heuristic warnings on a fresh PC. Click
->   *More info → Run anyway* (and add the install folder to Defender
->   exclusions if blocked). All code is open and auditable — see the
+> - **Antivirus/SmartScreen**: official GitHub Release binaries
+>   (`lastz-companion.exe` and `lastz-companion-setup.exe`) are
+>   **Authenticode-signed and malware-scanned via SignPath**, though a
+>   brand-new release or Frida injection heuristics may still show a
+>   first-run SmartScreen/Defender notice. Click *More info → Run anyway*
+>   (and add the install folder to exclusions if blocked). All code is
+>   open and auditable — see the
 >   [wiki FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
 
 **From source (developers / one-click)**: double-click [`install.bat`](install.bat) — it

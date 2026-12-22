@@ -69,9 +69,11 @@ instancias previas automáticamente al actualizar y conserva intactos tu
 > - **Mismo nivel de permisos**: abre `Survival.exe` y `lastz-companion.exe`
 >   con el mismo nivel de usuario (si el juego corre como Administrador,
 >   Frida no podrá adjuntarse desde un proceso sin elevar).
-> - **Antivirus / SmartScreen**: el instalador no tiene firma digital
->   comercial y la inyección Frida puede activar avisos heurísticos la
->   primera vez. Haz clic en *Más información → Ejecutar de todas formas*
+> - **Antivirus / SmartScreen**: los binarios de los Releases oficiales
+>   (`lastz-companion.exe` y `lastz-companion-setup.exe`) están **firmados
+>   con Authenticode y escaneados contra malware vía SignPath**, aunque una
+>   versión recién publicada o la heurística de Frida pueden mostrar un aviso
+>   la primera vez. Haz clic en *Más información → Ejecutar de todas formas*
 >   (y agrega la carpeta a exclusiones de Defender si lo bloquea). Todo el
 >   código es abierto y auditable — detalles en el
 >   [FAQ de la wiki](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).

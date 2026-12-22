@@ -33,8 +33,10 @@ NOTES:
     (if the game runs as Administrator, Frida cannot attach from a normal user).
   - LM Studio is optional: automation, alerts, reports and quick KB replies
     work out of the box without it; install LM Studio only for free-form AI chat.
-  - If Windows SmartScreen warns: click "More info" -> "Run anyway" (or add
-    the folder to Windows Defender exclusions if blocked).
+  - Official GitHub Release binaries (lastz-companion.exe and
+    lastz-companion-setup.exe) are Authenticode-signed & malware-scanned
+    via SignPath. If Windows SmartScreen warns on a new release: click
+    "More info" -> "Run anyway" (or add the folder to Defender exclusions).
   - Logs: %TEMP%\lastz_watch.log (Logs tab in the panel).
   - UI language: use the top-bar 🌐 EN / ES / Auto selector (instant switch)
     or Settings -> "Interface language". 'auto' follows your Windows language.
