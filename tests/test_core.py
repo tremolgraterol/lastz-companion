@@ -519,6 +519,25 @@ class TestDomainModules(unittest.TestCase):
                 reports.detect_natural_report_cmd("who lost power this week?"),
                 '!loss')
 
+            # Variantes humanas reales (ej. EV - Lyn en r4r5: "Reporte!", "reporte", "@Tr3w0L reporte")
+            self.assertEqual(reports.normalize_report_cmd('Reporte!'), '!reporte')
+            self.assertEqual(reports.normalize_report_cmd('¡Reporte!'), '!reporte')
+            self.assertEqual(reports.normalize_report_cmd('/reporte'), '!reporte')
+            self.assertEqual(reports.normalize_report_cmd('Sin aporte!'), '!sinaporte')
+            self.assertEqual(reports.normalize_report_cmd('reporte', allow_bare=True), '!reporte')
+            self.assertIsNone(reports.normalize_report_cmd('reporte', allow_bare=False))
+            self.assertEqual(
+                reports.normalize_report_cmd(
+                    '<color=#f88722><link=abc><u>@Tr3w0L</u></link> </color>reporte',
+                    allow_bare=True),
+                '!reporte')
+            self.assertIsNone(reports.normalize_report_cmd('en este momento!', allow_bare=True))
+            self.assertIsNone(reports.normalize_report_cmd('buen día con todos!', allow_bare=True))
+            self.assertIsNone(
+                reports.normalize_report_cmd(
+                    '<color=#f88722><link=abc><u>@Tr3w0L</u></link> </color>no funciona 🙃',
+                    allow_bare=True))
+
             # Charla casual -> None (cero falsos positivos)
             for casual in (
                 "today's duel is crazy",

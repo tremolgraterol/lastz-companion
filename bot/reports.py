@@ -774,16 +774,68 @@ _NAT_ES_HINT = re.compile(
 )
 
 
-def is_report_cmd(text):
-    """True si el mensaje empieza con un disparador de reporte reconocido."""
-    parts = (text or '').strip().split()
-    return bool(parts and parts[0].lower() in CHAT_REPORT_CMDS)
+_RICH_TAG_RE = re.compile(r'<[^>]+>')
+_MENTION_PREFIX_RE = re.compile(r'^@\S+\s+')
+_MULTI_CMD_MAP = {
+    'sin aporte': '!sinaporte',
+    'no output': '!nooutput',
+    'power loss': '!loss',
+    'perdida de poder': '!bajas',
+}
+
+
+def normalize_report_cmd(text, allow_bare=False):
+    """Normaliza variantes humanas de comandos de reporte a su forma canonica
+    con prefijo '!' (ej. '!reporte', '/reporte', 'Reporte!', '¡Reporte!',
+    '@Tr3w0L reporte', o palabra suelta 'reporte' en sala r4r5).
+    Devuelve el comando canonico o None."""
+    s = _RICH_TAG_RE.sub('', text or '').strip()
+    s = _MENTION_PREFIX_RE.sub('', s).strip()
+    if not s:
+        return None
+    has_marker = (s[0] in ('!', '/', '¡') or s.endswith('!'))
+    cleaned = s.lstrip('!/¡¿').rstrip('!?.').strip()
+    if not cleaned:
+        return None
+    low_ascii = cleaned.lower().translate(_NAT_ASCII)
+    for phrase, canon in _MULTI_CMD_MAP.items():
+        if low_ascii == phrase:
+            return canon if (has_marker or allow_bare) else None
+    parts = cleaned.split()
+    head = parts[0].lower().translate(_NAT_ASCII)
+    rest = ' '.join(parts[1:]).strip()
+    cand = '!' + head
+    if cand not in CHAT_REPORT_CMDS:
+        return None
+    if has_marker:
+        return (cand + (' ' + rest if rest else '')).strip()
+    if allow_bare:
+        kind = CHAT_REPORT_CMDS[cand]
+        if not rest:
+            return cand
+        if kind == 'jugador' and len(parts) <= 4:
+            return cand + ' ' + rest
+        if kind in ('top', 'vs', 'vs_today') and len(parts) <= 3:
+            sub0 = parts[1].lower().translate(_NAT_ASCII)
+            if sub0.isdigit() or sub0 in (
+                    'hoy', 'today', 'daily', 'dia',
+                    'sem', 'semana', 'semanal', 'week', 'weekly'):
+                return cand + ' ' + rest
+        if kind == 'reporte' and re.match(r'^\d{4}-W\d{2}$', rest, re.I):
+            return cand + ' ' + rest
+    return None
+
+
+def is_report_cmd(text, allow_bare=False):
+    """True si el mensaje es un disparador de reporte reconocido."""
+    return normalize_report_cmd(text, allow_bare=allow_bare) is not None
 
 
 def is_public_report_cmd(text):
     """True para reportes de datos publicos del juego (duelo/VS), que no
     exponen metricas internas de gestion (inactivos, sin aporte, bajas)."""
-    parts = (text or '').strip().split()
+    canon = normalize_report_cmd(text, allow_bare=True) or (text or '').strip()
+    parts = canon.split()
     if not parts:
         return False
     kind = CHAT_REPORT_CMDS.get(parts[0].lower())

@@ -585,8 +585,10 @@ class LastZAgent(FridaTransport):
           - Reportes de gestion: solo `me` y oficiales R4/R5.
         Devuelve True si consumio el mensaje."""
         is_me = (sender == me)
-        explicit = _reports.is_report_cmd(text)
-        cmd_text = text
+        canon = _reports.normalize_report_cmd(
+            text, allow_bare=(room == 'r4r5' and not is_me))
+        explicit = bool(canon)
+        cmd_text = canon or text
         if not explicit:
             if is_me:
                 return False
