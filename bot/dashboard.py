@@ -827,7 +827,9 @@ class App(tk.Tk):
         self.lbl_bm = ttk.Label(bar, text='', foreground='#7f848e')
         self.lbl_bm.pack(side='right')
 
-        self.tv_bm = ttk.Treeview(sec, show='headings', height=10)
+        self.tv_bm = ttk.Treeview(
+            sec, columns=[c[0] for c in self.BAREMO_COLS],
+            show='headings', height=10)
         self.tv_bm.tag_configure('r4', foreground='#e5c07b')
         self.tv_bm.tag_configure('r3', foreground='#98c379')
         self.tv_bm.tag_configure('ex', foreground='#e06c75')
@@ -1222,13 +1224,13 @@ class App(tk.Tk):
         self.lbl_tech_head = tk.Label(
             rec_box, text='—', anchor='w', justify='left',
             font=('Segoe UI', 10, 'bold'), bg='#2c313a', fg='#e5c07b',
-            padx=10, pady=(6, 2))
-        self.lbl_tech_head.pack(fill='x')
+            padx=10, pady=4)
+        self.lbl_tech_head.pack(fill='x', pady=(2, 0))
         self.lbl_tech_rec = tk.Label(
             rec_box, text='', anchor='nw', justify='left',
             font=('Segoe UI', 9), bg='#2c313a', fg='#abb2bf',
-            padx=10, pady=(2, 8), wraplength=860)
-        self.lbl_tech_rec.pack(fill='x')
+            padx=10, pady=4, wraplength=860)
+        self.lbl_tech_rec.pack(fill='x', pady=(0, 4))
 
         self._tech_rows = []
         self._tech_sort = ('order', False)
