@@ -159,6 +159,14 @@ _KB_ALIAS = {
     'hitos': 'navidad', 'recompense': 'navidad', 'recompenses': 'navidad',
     'recompensa': 'navidad', 'recompensas': 'navidad', 'rewards': 'navidad',
     'sweep': 'navidad', 'barrido': 'navidad', 'balayage': 'navidad',
+    # reportes y comandos del bot (Score 0-100, Top, VS, R4/R5)
+    'top': 'reportes', 'score': 'reportes', 'scoring': 'reportes',
+    'puntaje': 'reportes', 'reporte': 'reportes', 'report': 'reportes',
+    'reportes': 'reportes', 'sinaporte': 'reportes', 'nooutput': 'reportes',
+    'inactivos': 'reportes', 'inactive': 'reportes', 'bajas': 'reportes',
+    'metodo': 'reportes', 'method': 'reportes', 'formula': 'reportes',
+    'comandos': 'reportes', 'cmds': 'reportes', 'desempeno': 'reportes',
+    'metricas': 'reportes', 'ranking': 'reportes',
 }
 
 

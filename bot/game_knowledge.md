@@ -255,3 +255,21 @@ cubierta o no es del juego, NO_RESPONDER.
 - Fuel: Katrina da 100/dia a 00:00 + 100 a 08:00 y 20:00 hora Apocalipsis; regen bajo 150.
 - Tech alianza: donar 20/dia, NUNCA con diamantes. Ayuda: priorizar peticiones naranjas.
 - Escudo antes de dormir en semana SVS; tropas fuera en rallies/minas, nada en ciudad.
+
+## Reportes y comandos del bot (Score, Top, VS, R4/R5)
+- **NO confundir `top` con Poder (CP)**: el comando `top` (`!top`) NO es ranking de Combate Power (CP) general; muestra el **Top de Score de desempeño general (0–100)** de cuentas principales (excluye granjas).
+- **Fórmula exacta del Score general (0–100)** (percentiles entre cuentas principales, sin granjas):
+  - **85% Producción real**: VS semanal (25 pts) + Contribución semanal de alianza (22 pts) + Matanzas / ΔKills del periodo (15 pts) + Progreso ΔPoder (10 pts) + Contribución diaria (8 pts) + VS acumulado 4 semanas (5 pts). Si alguien pierde poder peleando en guerra (con kills, VS o contribución), NO se le penaliza el ΔPoder.
+  - **15% Actividad efectiva**: presencia/horas conectadas × (Producción / 100). Conectarse muchas horas sin aportar suma **0 puntos** (se marca **Sin aporte**).
+- **Estados automáticos del reporte**: **Élite** (Score ≥ 75), **Eficiente** (Score ≥ 55 con ≤ 3h online), **Activo** (Score ≥ 50), **Medio** (< 50), **Sin aporte** (conectado pero producción muy baja), **Inactivo** (≥ 3 días offline), **Nuevo** (sin baseline aún), **Granja** (cuentas farm).
+- **Comandos de chat disponibles** (en R4/R5 funcionan con `!` o como palabra suelta, ej. `reporte`, `top`, `vs`, `metodo`):
+  - `reporte` / `report`: resumen semanal (miembros por estado, Top 5 Score y Top 5 VS).
+  - `top [N]`: Top N por **Score de desempeño (0–100)** mostrando Score, VS semanal y horas online.
+  - `vs [N]`: Top N por **puntos VS acumulados de la semana**.
+  - `duelo` / `duel` / `vs hoy` / `vs today`: marcador **VS de hoy** (Nuestra alianza vs Rival + top del día; público en chat de alianza).
+  - `sinaporte` / `nooutput`: conectados con muy baja producción.
+  - `bajas` / `loss`: pérdidas de poder del periodo distinguiendo **Guerra** vs **Abandono**.
+  - `inactivos` / `inactive`: jugadores con ≥ 3 días offline.
+  - `jugador <nombre>` / `player <name>`: ficha completa (rango, HQ, estado, Score, horas, Poder con Δ, Kills con Δ, Contrib, VS y días off).
+  - `metodo` / `formula` / `method`: devuelve la fórmula exacta del Score 0–100.
+  - `comandos` / `cmds`: lista rápida de comandos R4/R5.

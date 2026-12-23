@@ -335,6 +335,7 @@ tools/              utilidades sueltas
   - `!bajas` / `!loss` — pérdidas de poder, guerra/kills vs abandono (solo R4/R5)
   - `!inactivos` / `!inactive` — ≥2 días sin conectar (solo R4/R5)
   - `!jugador <nombre>` / `!player <nombre>` — ficha individual con métricas (solo R4/R5)
+  - `!metodo` / `!formula` / `!method` — fórmula exacta del Score 0–100 (solo R4/R5)
   - `!comandos` / `!cmds` — lista rápida de comandos (solo R4/R5)
 - Solo responde **preguntas** (o comandos `!` de oficiales), cooldown de 120s
   por sala en auto, respuestas ≤350 chars, tono de jugador, nunca se delata.

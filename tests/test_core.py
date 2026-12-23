@@ -444,13 +444,28 @@ class TestDomainModules(unittest.TestCase):
                         '!sinaporte', '!nooutput', '!bajas', '!loss',
                         '!inactivos', '!inactive',
                         '!jugador BossR5', '!player OficialR4',
-                        '!comandos', '!cmds'):
+                        '!comandos', '!cmds', '!metodo', '!method', '!formula'):
                 self.assertTrue(reports.is_report_cmd(cmd))
                 chunks = reports.format_chat_report(td, cmd)
                 self.assertTrue(chunks, f'sin salida para {cmd}')
                 for ch in chunks:
                     self.assertLessEqual(len(ch), 255, f'muy largo ({len(ch)}): {ch}')
                     self.assertFalse(ch.startswith('!'))
+
+            # Encabezado autoexplicativo de !top y formula exacta en !metodo
+            top_txt = ' '.join(reports.format_chat_report(td, '!top'))
+            self.assertIn('Score (0-100', top_txt)
+            met_es = ' '.join(reports.format_chat_report(td, '!metodo'))
+            self.assertIn('85%', met_es)
+            self.assertIn('15%', met_es)
+            self.assertEqual(reports.normalize_report_cmd('metodo', allow_bare=True), '!metodo')
+            self.assertEqual(reports.normalize_report_cmd('formula!', allow_bare=False), '!formula')
+            # RAG de KB: "top de que es? poder?" debe cargar primero la seccion de Reportes y comandos
+            import chatbot as _cb
+            import config as _cfg
+            kb_sel = _cb._kb_select(_cfg._load_game_knowledge(), 'top de que es? poder?')
+            self.assertIn('## Reportes y comandos del bot', kb_sel)
+            self.assertIn('85% Producción real', kb_sel)
 
             # Contenido esperado
             sa_txt = ' '.join(reports.format_chat_report(td, '!sinaporte'))

@@ -732,6 +732,7 @@ _ES_CMDS = {
     '!inactivos': 'inactivos',
     '!jugador': 'jugador', '!miembro': 'jugador',
     '!comandos': 'comandos',
+    '!metodo': 'metodo', '!formula': 'metodo', '!score': 'metodo',
     '!duelo': 'vs_today', '!vshoy': 'vs_today', '!hoy': 'vs_today',
 }
 _EN_CMDS = {
@@ -741,6 +742,7 @@ _EN_CMDS = {
     '!inactive': 'inactivos',
     '!player': 'jugador', '!member': 'jugador',
     '!cmds': 'comandos',
+    '!method': 'metodo', '!scoring': 'metodo',
     '!duel': 'vs_today', '!vstoday': 'vs_today', '!today': 'vs_today',
 }
 _NEUTRAL_CMDS = {
@@ -988,10 +990,21 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
 
     if kind == 'comandos':
         return [(
-            'Commands (R4/R5): !report | !duel | !vs | !top | !nooutput | !loss | !inactive | !player <name>'
+            'Commands (R4/R5): !report | !duel | !vs | !top | !nooutput | !loss | !inactive | !player <name> | !method'
             if en else
-            'Comandos (R4/R5): !reporte | !duelo | !vs | !top | !sinaporte | !bajas | !inactivos | !jugador <nombre>'
+            'Comandos (R4/R5): !reporte | !duelo | !vs | !top | !sinaporte | !bajas | !inactivos | !jugador <nombre> | !metodo'
         )]
+
+    if kind == 'metodo':
+        if en:
+            return [
+                'Score (0-100, main accounts): 85% Output [VS wk 25 + Contrib wk 22 + ΔKills 15 + ΔPower 10 + Contrib day 8 + VS 4w 5] + 15% Effective Activity [online time × Output%].',
+                'Being online with 0 output adds 0 pts (No output). War power loss with combat/VS is not penalized. Commands: !top=Score 0-100 | !vs=Weekly VS | !duel=Today VS.',
+            ]
+        return [
+            'Score (0-100, sin granjas): 85% Producción [VS sem 25 + Contrib sem 22 + ΔKills 15 + ΔPoder 10 + Contrib día 8 + VS 4sem 5] + 15% Actividad efectiva [horas × Prod%].',
+            'Conectarse sin aportar suma 0 (Sin aporte). Bajar poder peleando en guerra no penaliza. !top=Score 0-100 | !vs=VS semanal | !duelo=VS de hoy.',
+        ]
 
     # Sub-modos de !vs: "!vs today [N]" / "!vs hoy [N]" -> vs_today;
     # "!vs week [N]" / "!vs sem [N]" -> semanal fijando idioma
@@ -1112,7 +1125,11 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
             ordered = sorted(principals,
                              key=lambda r: (r.get('score', 0), r.get('vs_sem', 0)),
                              reverse=True)[:n]
-            hdr = 'Top %d (%s):' % (len(ordered), sem or '')
+            hdr = (
+                'Top %d Score (0-100 · VS+Contrib+Kills+ΔPwr+Act · %s):'
+                if en else
+                'Top %d Score (0-100 · VS+Contrib+Kills+ΔPod+Act · %s):'
+            ) % (len(ordered), sem or '')
             items = ['%d.%s %.1f(VS:%s|%s)'
                      % (i, r['nombre'], r.get('score', 0),
                         _short_num(r.get('vs_sem', 0)),

@@ -332,6 +332,7 @@ tools/              loose utilities
   - `!loss` / `!bajas` — power drops, war/kills vs drop (R4/R5 only)
   - `!inactive` / `!inactivos` — ≥2 days offline (R4/R5 only)
   - `!player <name>` / `!jugador <name>` — individual status & metrics (R4/R5 only)
+  - `!method` / `!metodo` / `!formula` — exact 0–100 Score formula (R4/R5 only)
   - `!cmds` / `!comandos` — quick command list (R4/R5 only)
 - Only answers **questions** (or officer `!` commands), 120s cooldown per room
   in auto, replies ≤350 chars, player tone, never outs itself.
