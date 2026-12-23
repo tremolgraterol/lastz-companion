@@ -56,7 +56,18 @@ EN = {
     '  📊 Estado  ': '  📊 Status  ',
     '  👥 Actividad  ': '  👥 Activity  ',
     '  📈 Informes  ': '  📈 Reports  ',
+    '  🔬 Tech  ': '  🔬 Tech  ',
     '  📜 Logs  ': '  📜 Logs  ',
+    'Rama': 'Branch', 'Progreso': 'Progress', 'Etapa': 'Stage',
+    'Badges': 'Badges', 'Guía / Prioridad': 'Guide / Priority',
+    'Asesor privado de tecnología (nunca se envía al chat)':
+    'Private tech advisor (never sent to chat)',
+    'Asesor privado de tecnología (esperando captura del watch)':
+    'Private tech advisor (waiting for watch capture)',
+    'Recomendación de hoy (según tus ramas reales y el manual)':
+    "Today's recommendation (based on your real branches & guide)",
+    '%s%d ramas leídas (%s) · solo privado, nunca al chat':
+    '%s%d branches read (%s) · private only, never sent to chat',
     '  ℹ️ Acerca de  ': '  ℹ️ About  ',
     # --- tarjetas estado ---
     '🎮 JUEGO': '🎮 GAME', '🛡️ ALIANZA': '🛡️ ALLIANCE',

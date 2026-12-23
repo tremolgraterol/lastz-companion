@@ -88,6 +88,22 @@ Ids: `2xx` = tab Lucha · `1xx`/`3xx` = otros tabs.
 | Ayudar aliado | sin cambio | — |
 | Abrir regalos | **sube** — única fuente conocida | — |
 
+### 3.1b `ScienceDataManager` / `ScienceManager` / `ScienceTemplateManager` — investigación personal
+
+Lectura 100% pasiva en memoria local (sin sniffear ni enviar mensajes al servidor):
+
+| Manager / Campo | Significado |
+|-----------------|-------------|
+| `ScienceDataManager.allScience` | `itemId → {itemId, level}` — todas las tecnologías personales desbloqueadas (~156 entradas) |
+| `ScienceTemplateManager.scienceTabTemplateDic` | `tabId → {id, name, unlock_level, order, ...}` — las 21 ramas del Laboratorio (`ulv` codifica `LabLv\|reqTab;reqPct`) |
+| `ScienceTemplateManager:GetScienceTabPro(tabId)` | Progreso exacto `0.0..1.0` de la rama |
+| `ScienceTemplateManager:GetTabState(tabId)` | `1` = desbloqueada, `0`/`3` = bloqueada |
+| `ScienceManager:GetSearchingScienceTemplate()` | Template de la investigación actualmente en curso (`nil` si el Lab está libre) |
+
+Ramas principales verificadas (`tabId` + `unlock_level`):
+- Sin badges: `1` Shelter Building (`ulv=1`), `6` New Home (`5`), `7` Elite Troops (`8`), `4` Rapid Growth (`10\|1;50`), `5` Vehicle Modification (`10\|1;50`).
+- Con badges (priorizar miércoles): `22` Alliance Recognition (`8`), `8` Hero Training (`14\|6;100`), `9` Military Strategies (`16\|7;100`), `10` Siege to Seize (`18\|9;15`), `11` Peace Shield (`18\|9;45`), `12` Fully Armed Alliance (`22\|8;100`), `13` Field Research (`22\|10;100`), `14` Army Building / T10 (`25\|11;100`), `21` Age of Steel (`30`), `23–25` Faction Combat (`25\|13;100`), `26` Unit Special Training (`30`), `27` Elite Army (`31\|14;100`), `28` HQ33 Tech (`33\|12;50`), `29` HQ35 Tech (`35\|27;80`).
+
 ### 3.2 `AllianceHelpDataManager` — ayudas
 
 **Estado**

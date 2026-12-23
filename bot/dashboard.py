@@ -87,6 +87,7 @@ from reports import (
     live_report,
     live_vs,
     live_vs_4w,
+    science_advice,
 )
 
 
@@ -248,6 +249,7 @@ class App(tk.Tk):
         self._tab_estado(nb)
         self._tab_actividad(nb)
         self._tab_informes(nb)
+        self._tab_tech(nb)
         self._tab_logs(nb)
         self._tab_about(nb)
 
@@ -1188,6 +1190,131 @@ class App(tk.Tk):
             pass
         self._load_activity()
         self._load_informe()
+
+    # ================= TAB TECH (asesor privado — nunca al chat) =================
+    TECH_COLS = [
+        ('nombre', _('Rama'), 165),
+        ('pro', _('Progreso'), 72),
+        ('stage', _('Etapa'), 54),
+        ('badges_lbl', _('Badges'), 92),
+        ('status_lbl', _('Estado'), 96),
+        ('note', _('Guía / Prioridad'), 320),
+    ]
+
+    def _tab_tech(self, nb):
+        f = ttk.Frame(nb)
+        nb.add(f, text=_('  🔬 Tech  '))
+        top = ttk.Frame(f)
+        top.pack(fill='x', padx=10, pady=(8, 4))
+        self.lbl_tech_meta = ttk.Label(
+            top, text=_('Asesor privado de tecnología (nunca se envía al chat)'),
+            foreground='#7f848e')
+        self.lbl_tech_meta.pack(side='left')
+        ttk.Button(top, text=_('Actualizar'),
+                   command=self._load_tech).pack(side='right')
+        ttk.Button(
+            top, text='StressWar Planner',
+            command=lambda: self._open_url('https://lastz.stresswar.com/research')
+        ).pack(side='right', padx=(0, 6))
+
+        rec_box = ttk.LabelFrame(f, text=_('Recomendación de hoy (según tus ramas reales y el manual)'))
+        rec_box.pack(fill='x', padx=10, pady=(2, 6))
+        self.lbl_tech_head = tk.Label(
+            rec_box, text='—', anchor='w', justify='left',
+            font=('Segoe UI', 10, 'bold'), bg='#2c313a', fg='#e5c07b',
+            padx=10, pady=(6, 2))
+        self.lbl_tech_head.pack(fill='x')
+        self.lbl_tech_rec = tk.Label(
+            rec_box, text='', anchor='nw', justify='left',
+            font=('Segoe UI', 9), bg='#2c313a', fg='#abb2bf',
+            padx=10, pady=(2, 8), wraplength=860)
+        self.lbl_tech_rec.pack(fill='x')
+
+        self._tech_rows = []
+        self._tech_sort = ('order', False)
+        tv = ttk.Treeview(f, columns=[c[0] for c in self.TECH_COLS],
+                          show='headings', height=13)
+        tv.tag_configure('done', foreground='#98c379')
+        tv.tag_configure('priority', foreground='#e5c07b')
+        tv.tag_configure('active', foreground='#61afef')
+        tv.tag_configure('hold', foreground='#d19a66')
+        tv.tag_configure('open', foreground='#abb2bf')
+        tv.tag_configure('locked', foreground='#5c6370')
+        for cid, label, w in self.TECH_COLS:
+            tv.heading(cid, text=label,
+                       command=lambda c=cid: self._sort_tech(c))
+            tv.column(cid, width=w,
+                      anchor='w' if cid in ('nombre', 'note') else 'center',
+                      stretch=(cid == 'note'))
+        tv.pack(fill='both', expand=True, padx=6, pady=(0, 6))
+        self.tv_tech = tv
+        self._load_tech()
+
+    def _open_url(self, url):
+        try:
+            import webbrowser
+            webbrowser.open(url)
+        except Exception:
+            pass
+
+    def _sort_tech(self, col):
+        if self._tech_sort[0] == col:
+            self._tech_sort = (col, not self._tech_sort[1])
+        else:
+            self._tech_sort = (col, col == 'pro')
+        self._render_tech()
+
+    def _load_tech(self):
+        import json as _j
+        tabs, hq, ts = {}, 0, 0
+        try:
+            st = _j.load(open(os.path.join(RANK, '.watch_state.json'),
+                              encoding='utf-8'))
+            tabs = st.get('tech_tabs') or {}
+            hq = int(st.get('tech_hq') or 0)
+            ts = float(st.get('tech_ts') or 0)
+        except Exception:
+            pass
+        ui_lang = 'en' if lang() == 'en' else 'es'
+        adv = science_advice(tabs, hq_level=hq, lang=ui_lang)
+        self.lbl_tech_head.config(
+            text=adv['headline'],
+            fg='#98c379' if adv['is_badge_day'] else '#e5c07b')
+        self.lbl_tech_rec.config(
+            text='\n'.join('• ' + r for r in adv['recommendations']))
+        if ts > 0:
+            tstr = dt.datetime.fromtimestamp(ts).strftime('%H:%M')
+            hq_s = ('HQ %d · ' % hq) if hq > 0 else ''
+            self.lbl_tech_meta.config(
+                text=_('%s%d ramas leídas (%s) · solo privado, nunca al chat')
+                % (hq_s, len(tabs), tstr))
+        else:
+            self.lbl_tech_meta.config(
+                text=_('Asesor privado de tecnología (esperando captura del watch)'))
+        self._tech_rows = adv['rows']
+        self._render_tech()
+
+    def _render_tech(self):
+        if not hasattr(self, 'tv_tech'):
+            return
+        rows = list(self._tech_rows)
+        col, desc = self._tech_sort
+        if col in ('nombre', 'stage', 'badges_lbl', 'status_lbl', 'note'):
+            rows.sort(key=lambda r: str(r.get(col, '')).lower(), reverse=desc)
+        else:
+            rows.sort(key=lambda r: (r.get(col, 0), r.get('order', 99)),
+                      reverse=desc)
+        self.tv_tech.delete(*self.tv_tech.get_children())
+        for r in rows:
+            vals = (
+                r['nombre'],
+                '%.1f%%' % r['pro'],
+                r['stage'],
+                r['badges_lbl'],
+                r['status_lbl'],
+                r['note'],
+            )
+            self.tv_tech.insert('', 'end', values=vals, tags=(r['status_key'],))
 
     # ================= TAB LOGS =================
     def _tab_logs(self, nb):

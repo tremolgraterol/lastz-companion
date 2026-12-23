@@ -967,3 +967,40 @@ for uid, v in pairs(m.allianceMembers or {}) do
 end
 return table.concat(out, '\n')
 """
+
+# Arbol personal de tecnologia (100% lectura pasiva en memoria — sin red).
+# Devuelve filas tab\tpro\tst\tulv\tord y opcionalmente CUR\tid\tlv + HQ\tlv.
+LUA_SCIENCE_DUMP = r"""
+local stm = DataCenter.ScienceTemplateManager
+local sm  = DataCenter.ScienceManager
+if not stm then return '' end
+local out = {}
+local p = LuaEntry and LuaEntry.Player
+local hq = 0
+pcall(function()
+  local am = DataCenter.AllianceMemberDataManager
+  if p and am and am.allianceMembers then
+    local me = am.allianceMembers[p.uid] or am.allianceMembers[tostring(p.uid)]
+    if me and tonumber(me.mainCityLv) then hq = tonumber(me.mainCityLv) end
+  end
+end)
+out[#out+1] = 'HQ\t' .. tostring(hq)
+local okc, cur = pcall(function() return sm and sm:GetSearchingScienceTemplate() end)
+if okc and type(cur) == 'table' then
+  out[#out+1] = string.format('CUR\t%s\t%s', tostring(cur.id or ''), tostring(cur.level or ''))
+end
+local tabs = {}
+for id, t in pairs(stm.scienceTabTemplateDic or {}) do
+  tabs[#tabs+1] = {tonumber(id) or 0, t}
+end
+table.sort(tabs, function(a, b) return (tonumber(a[2].order) or 99) < (tonumber(b[2].order) or 99) end)
+for _, item in ipairs(tabs) do
+  local id, t = item[1], item[2]
+  local okp, pro = pcall(function() return stm:GetScienceTabPro(id) end)
+  local oks, st  = pcall(function() return stm:GetTabState(id) end)
+  out[#out+1] = string.format('%d\t%.4f\t%d\t%s\t%d',
+    id, tonumber(pro) or 0, tonumber(st) or 0,
+    tostring(t.unlock_level or ''), tonumber(t.order) or 99)
+end
+return table.concat(out, '\n')
+"""

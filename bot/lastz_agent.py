@@ -104,6 +104,7 @@ from lua_scripts import (
     LUA_MEMBERS_DUMP,
     LUA_PRESENCE,
     LUA_RADAR_CLAIM,
+    LUA_SCIENCE_DUMP,
     LUA_STATUS,
     LUA_SU_FN,
     LUA_VS_DUMP,
@@ -465,8 +466,27 @@ class LastZAgent(FridaTransport):
                   % (outdir, n_pow, n_kil, n_dia, n_sem, len(mems)), flush=True)
         return len(mems)
 
+    def science_snapshot(self, state=None):
+        """Captura privada del arbol personal de tecnologia (solo lectura en
+        memoria, nunca se envia al chat). Guarda en .watch_state.json."""
+        raw = self.exec(LUA_SCIENCE_DUMP, timeout=20)
+        if not raw or raw.startswith('ERR'):
+            return None
+        parsed = _reports.parse_science_dump(raw)
+        if not parsed.get('tabs'):
+            return None
+        if state is not None:
+            state['tech_tabs'] = parsed['tabs']
+            if parsed.get('hq'):
+                state['tech_hq'] = parsed['hq']
+            state['tech_cur'] = parsed.get('cur')
+            state['tech_ts'] = time.time()
+            self._watch_state_save(state)
+        return parsed
+
     def _rank_snapshot(self, state):
-        """Cada ~30min exporta poder/matanzas/contribucion diaria+semanal."""
+        """Cada ~30min exporta poder/matanzas/contribucion diaria+semanal
+        y refresca el arbol personal privado de tecnologia."""
         if time.time() - float(state.get('rank_snap_ts', 0)) \
                 < float(CFG.get('rank_snap_secs', 1800)):
             return
@@ -476,6 +496,10 @@ class LastZAgent(FridaTransport):
             self._watch_state_save(state)
             print('[watch] rank snapshot: %d miembros (poder/matanzas/contrib)'
                   % n, flush=True)
+        sc = self.science_snapshot(state)
+        if sc:
+            print('[watch] tech snapshot: %d ramas (privado)'
+                  % len(sc['tabs']), flush=True)
 
     def _presence_snapshot(self):
         """-> {uid: (name, online_bool)}"""
@@ -634,6 +658,8 @@ class LastZAgent(FridaTransport):
         last_alert_ts = state.get('alert_ts', 0)
         if CFG.get('news_watch', True):
             self._news_check(state, chat)
+        if not state.get('tech_tabs'):
+            self.science_snapshot(state)
         history = {room: collections.deque(maxlen=12) for room in rooms}
         last_sent = {}
         last_rep = {}
@@ -1000,6 +1026,23 @@ def main():
         print(agent.exec(' '.join(args[1:]), timeout=30))
     elif cmd == 'rank':
         agent.rank_export(args[1] if len(args) > 1 else None)
+    elif cmd == 'tech':
+        st = agent._watch_state_load()
+        sc = agent.science_snapshot(st)
+        if not sc:
+            print('Sin datos de tecnologia disponibles.')
+        else:
+            adv = _reports.science_advice(
+                sc['tabs'], hq_level=sc.get('hq', 0),
+                weekday=agent._game_now().weekday(),
+                lang='es' if _bot_lang() == 'es' else 'en')
+            print('===', adv['headline'], '===')
+            for r in adv['recommendations']:
+                print(' -', r)
+            for row in adv['rows']:
+                if row['pro'] > 0 or row['status_key'] == 'priority':
+                    print('  %6.1f%% | %-24s | %-12s | %s'
+                          % (row['pro'], row['nombre'], row['status_lbl'], row['badges_lbl']))
     elif cmd == 'presencia':
         presencia_report()
     elif cmd == 'do':
