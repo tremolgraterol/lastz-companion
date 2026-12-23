@@ -4,6 +4,8 @@
   "llm_model": "qwen/qwen3.5-9b",
   "chat_mode": "auto",
   "vs_briefing": true,
+  "vs_reminder_hours": [0, 8, 16],
+  "vs_as_announce": true,
   "auto_cooldown_sec": 120,
   "chat_rooms": [
     "alliance",

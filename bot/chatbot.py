@@ -158,7 +158,7 @@ _KB_ALIAS = {
     'metros': 'navidad', 'meters': 'navidad', 'milestones': 'navidad',
     'hitos': 'navidad', 'recompense': 'navidad', 'recompenses': 'navidad',
     'recompensa': 'navidad', 'recompensas': 'navidad', 'rewards': 'navidad',
-    'sweep': 'navidad', 'barrido': 'navidad',
+    'sweep': 'navidad', 'barrido': 'navidad', 'balayage': 'navidad',
 }
 
 

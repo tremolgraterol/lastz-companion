@@ -52,6 +52,7 @@ from alliance_data import (
     _overlap_min,
     _sessions,
     presencia_report,
+    vs_due_slot,
 )
 from chatbot import (
     DO_SYSTEM,
@@ -725,20 +726,34 @@ class LastZAgent(FridaTransport):
                                           1 for _, o in snap.values() if o)),
                                       flush=True)
                         presence = snap
-                # --- briefing VS diario ---
+                # --- briefing VS diario (3 recordatorios/dia: 00:00, 08:00, 16:00 juego) ---
                 if chat == 'auto' and CFG.get('vs_briefing', True):
                     now = self._game_now()
                     lang = _bot_lang()
-                    if str(now.date()) != last_vs_date and now.hour >= 8:
+                    slots_h = CFG.get('vs_reminder_hours', [0, 8, 16])
+                    done_slots = list(state.get('vs_slots_done') or [])
+                    slot_key = vs_due_slot(now, slots_h, done_slots)
+                    if slot_key:
                         tip = VS_TIPS.get(lang, VS_TIPS['en']).get(
                             now.weekday())
                         if tip:
-                            r = self.chat_send(tip, 'alliance')
-                            if not r.startswith('ERR'):
+                            ok_send = False
+                            if CFG.get('vs_as_announce', True):
+                                ra = self.announce(tip)
+                                if not ra.startswith('ERR'):
+                                    ok_send = True
+                            rc = self.chat_send(tip, 'alliance')
+                            if not rc.startswith('ERR'):
+                                ok_send = True
+                            if ok_send:
+                                done_slots.append(slot_key)
+                                state['vs_slots_done'] = done_slots[-12:]
                                 last_vs_date = str(now.date())
                                 state['vs_date'] = last_vs_date
                                 self._watch_state_save(state)
-                                print('[vs->alliance] %s' % tip, flush=True)
+                                print('[vs->alliance+%s] %s'
+                                      % ('announce' if CFG.get('vs_as_announce', True) else 'chat', tip),
+                                      flush=True)
                     al = VS_ALERTS.get(lang, VS_ALERTS['en']).get(
                         now.weekday())
                     if (al and al[0] <= now.hour < al[1]

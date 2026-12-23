@@ -390,6 +390,17 @@ class TestDomainModules(unittest.TestCase):
         self.assertIn('ABC123', msg)
         self.assertIn('last-z.com/giftCenter', msg)
 
+        # alliance_data: 3 recordatorios diarios VS (00:00, 08:00, 16:00) sin duplicados ni rafagas
+        import datetime as dt
+        d0 = dt.datetime(2026, 12, 23, 3, 15)
+        self.assertEqual(alliance_data.vs_due_slot(d0, [0, 8, 16], []), '2026-12-23:0')
+        self.assertIsNone(alliance_data.vs_due_slot(d0, [0, 8, 16], ['2026-12-23:0']))
+        d8 = dt.datetime(2026, 12, 23, 10, 0)
+        self.assertEqual(alliance_data.vs_due_slot(d8, [0, 8, 16], []), '2026-12-23:8')
+        d16 = dt.datetime(2026, 12, 23, 18, 30)
+        self.assertEqual(alliance_data.vs_due_slot(d16, [0, 8, 16], ['2026-12-23:0', '2026-12-23:8']), '2026-12-23:16')
+        self.assertIsNone(alliance_data.vs_due_slot(d16, [0, 8, 16], ['2026-12-23:16']))
+
         # reports: re-export identico en dashboard
         import dashboard
         self.assertIs(dashboard.live_report, reports.live_report)

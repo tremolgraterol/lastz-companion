@@ -978,7 +978,10 @@ if not stm then return '' end
 local loc = _G.Localization
 local function tr(k)
   if loc and type(loc.GetString) == 'function' and k then
-    local ok, v = pcall(loc.GetString, tostring(k))
+    local ok, v = pcall(loc.GetString, tonumber(k) or tostring(k))
+    if not ok or type(v) ~= 'string' or v == '' then
+      ok, v = pcall(loc.GetString, tostring(k))
+    end
     if ok and type(v) == 'string' and v ~= '' then
       return v:gsub('[\r\n\t]+', ' ')
     end

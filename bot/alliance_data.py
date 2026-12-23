@@ -20,7 +20,7 @@ VS_TIPS = {
     'es': {
         0: "VS Día 1 (Vehículo): abre cofres de componentes y chips hoy, usa llaves doradas y reclama el radar que guardaste ayer.",
         1: "VS Día 2 (Edificios): completa construcciones y el HQ pendiente, usa speedups de construcción y los refresh de bounty para misiones naranjas.",
-        2: "VS Día 3 (Ciencia): HOY se gastan los badges y speedups de investigación. 4 trades naranja intercity = 1.2M puntos fáciles.",
+        2: "VS Día 3 (Ciencia): HOY se gastan las insignias (badges) y speedups de investigación. 4 trades naranja intercity = 1.2M puntos fáciles.",
         3: "VS Día 4 (Héroes): fragmentos, núcleos y libros de habilidad en tus 5 principales. Ojo: guarda el radar para mañana.",
         4: "VS Día 5 (Crecimiento): entrena tropas, usa speedups de cualquier tipo y reclama el radar guardado de ayer.",
         5: "VS Día 6 (Combate): a matar tropas enemigas, TvT y bounties naranjas. Hoy hay teleport gratis cross-server.",
@@ -99,6 +99,25 @@ VS_TIPS = {
         6: "Minggu persiapan: simpan radar untuk besok (Hari 1 Kendaraan), isi fuel dan biarkan peti komponen tertutup.",
     },
 }
+
+def vs_due_slot(now, slots_hours=(0, 8, 16), done_keys=()):
+    """Devuelve la clave 'YYYY-MM-DD:<hora>' del recordatorio VS activo ahora
+    si aun no se envio en esta ventana (3 recordatorios/dia por defecto:
+    00:00, 08:00 y 16:00 hora del juego). Solo dispara el slot vigente (nunca
+    acumula retrasados al abrir el juego tarde)."""
+    hrs = sorted({int(h) for h in (slots_hours or (0, 8, 16))
+                  if 0 <= int(h) <= 23})
+    if not hrs:
+        return None
+    active = [h for h in hrs if now.hour >= h]
+    if not active:
+        return None
+    slot_h = active[-1]
+    key = '%s:%d' % (now.date().isoformat(), slot_h)
+    if key in set(done_keys or ()):
+        return None
+    return key
+
 
 # alertas programadas: lang -> {dia_semana -> (hora_desde, hora_hasta, cada_n_horas, mensaje)}
 VS_ALERTS = {
