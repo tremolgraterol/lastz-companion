@@ -39,7 +39,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza. Los oficiales (R4/R5) pueden pedir reportes en vivo desde el chat con `!reporte`, `!top`, `!vs`, `!sinaporte`, `!bajas`, `!inactivos`, `!jugador <nombre>` y `!comandos` |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
 | **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR**. También se capturan automáticamente cada ~30 min en SQLite (`lastz.db`) para la pestaña **Informes** |
-| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`, ventana normal con pin opcional `📌`): **Estado** (juego, watch, alianza, jugador, online, VS hoy), **Actividad** (presencia en vivo), **Informes** (seguimiento general unificado: `Estado`, `Score 0–100` ponderado por actividad efectiva, `Horas`, `ΔPoder`, `ΔKills`, `Contrib.`, `VS sem`, `Off`, filtro `Sin aporte` / `Pérdida de poder` / `Inactivos`, **selector de semana ISO**, filtro de farms y **Exportar CSV**), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
+| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`, ventana normal con pin opcional `📌`): **Estado** (juego, watch, alianza, jugador, online, VS hoy), **Actividad** (presencia en vivo con búsqueda, filtros, orden y horas Hoy/Semana/Total), **Informes** (seguimiento general unificado: `Estado`, `Score 0–100` ponderado por actividad efectiva, `Horas`, `Poder (+Δ)`, `Matanzas (+Δ)`, `Contrib.`, `VS sem`, `Off`, filtro `Sin aporte` / `Pérdida de poder` / `Inactivos`, **selector de semana ISO**, filtro de farms y **Exportar CSV**), **Tech** (asesor privado de tecnología leyendo tus 21 ramas reales — nunca al chat), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
 | **`presencia`** | Observador de conexiones: quién se conecta y cuándo → mapa de zonas horarias de tu alianza, solapamiento contigo, actividad por día |
 
 <p align="center">
@@ -177,6 +177,7 @@ python -u lastz_agent.py watch [--auto|--nochat] [seg]
 python -u lastz_agent.py status            # donaciones / correos / pendientes
 python -u lastz_agent.py donate | helpall | mail | radar | gift | heal
 python -u lastz_agent.py rank              # exporta las 4 tablas a ranking/historial/
+python -u lastz_agent.py tech              # asesor privado de tecnologia (lee tus 21 ramas)
 python -u lastz_agent.py presencia         # informe del observador de conexiones
 python -u lastz_agent.py chat [r4r5] [n]   # leer chat
 python -u lastz_agent.py say [r4r5] <txt>  # escribir en chat

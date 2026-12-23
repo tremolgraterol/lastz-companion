@@ -18,8 +18,10 @@ WHAT IT DOES (by itself, while the game is open):
   - Visual panel (normal window with optional 📌 pin): status, activity,
     reports and live logs
   - Reports tab: unified general tracking (Status, activity-weighted
-    Score 0-100, Hours, ΔPower, ΔKills, Contrib, VS wk, Off), filters
+    Score 0-100, Hours, Power (+Δ), Kills (+Δ), Contrib, VS wk, Off), filters
     (No output, Power loss War vs Drop, Inactive) + ISO week + Export CSV
+  - Activity tab: sortable/searchable presence with Today / Week / Total hours
+  - Tech tab: private research advisor (reads your real 21 branches, never sent to chat)
   - Shows YOUR alliance and YOUR player (read from the game)
 
 PANEL BUTTONS:

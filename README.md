@@ -41,7 +41,7 @@ of its publisher; no game assets are used here.</sub>
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically. Officers (R4/R5) can trigger live chat reports with `!report`, `!top`, `!vs`, `!nooutput`, `!loss`, `!inactive`, `!player <name>` and `!cmds` |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
 | **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR**. Also captured automatically every ~30 min into SQLite (`lastz.db`) for the **Reports** tab |
-| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin): **Status** (game, watch, alliance, player, online, daily VS), **Activity** (live presence), **Reports** (unified general tracking: `Status`, activity-weighted `Score 0–100`, `Hours`, `ΔPower`, `ΔKills`, `Contrib.`, `VS wk`, `Off`, filter for `No output` / `Power loss` / `Inactive`, **ISO week selector**, farm filter & **Export CSV**), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
+| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin): **Status** (game, watch, alliance, player, online, daily VS), **Activity** (searchable/sortable live presence with Today/Week/Total hours & sessions), **Reports** (unified general tracking: `Status`, activity-weighted `Score 0–100`, `Hours`, `Power (+Δ)`, `Kills (+Δ)`, `Contrib.`, `VS wk`, `Off`, filter for `No output` / `Power loss` / `Inactive`, **ISO week selector**, farm filter & **Export CSV**), **Tech** (private research advisor reading your real 21 branches — never sent to chat), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
 | **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
 
 <p align="center">
@@ -178,6 +178,7 @@ python -u lastz_agent.py watch [--auto|--nochat] [sec]
 python -u lastz_agent.py status            # donations / mail / pending
 python -u lastz_agent.py donate | helpall | mail | radar | gift | heal
 python -u lastz_agent.py rank              # export the 4 tabs to ranking/historial/
+python -u lastz_agent.py tech              # private research advisor (reads your 21 branches)
 python -u lastz_agent.py presencia         # presence report
 python -u lastz_agent.py chat [r4r5] [n]   # read chat
 python -u lastz_agent.py say [r4r5] <txt>  # write to chat
