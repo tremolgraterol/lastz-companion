@@ -351,6 +351,11 @@ class TestChatbotFilters(unittest.TestCase):
                 "Je trouve le cout en badges mais pas les durées",
                 'Aloaloa')
             self.assertEqual(r_ar2, 'LLM_OK')
+            # Pregunta sobre paliers/recompensas del evento Navidad en frances
+            r_xmas = la.responder(
+                "Le maximum c'est 5000 metres. Mais on n'a aucune recompense ? Il n'y a pas de paliers?",
+                'Aloaloa')
+            self.assertEqual(r_xmas, 'LLM_OK')
             # Espanol claro del KB sigue respondiendo rapido
             r_es = la.responder("como funciona el radar?", 'User')
             self.assertIn('radar', r_es.lower())

@@ -229,7 +229,7 @@ cubierta o no es del juego, NO_RESPONDER.
 - Codigos de regalo: https://lastzguides.com/es/codes.html
 
 ## Evento Feliz Navidad (Merry Xmas)
-- **Campamento Navideño (Xmas Camp)**: completa las tareas diarias de 7 días para conseguir Pases del Campamento, Fichas de Regalo y un Marco de Avatar. Usa los pases en el minijuego de Papá Noel para correr la máxima distancia, recoger Galletas de Jengibre, mejorar habilidades de Papá Noel (activa hasta 2 de los 4 ayudantes animales) y recoger suministros por hora.
+- **Campamento Navideño (Xmas Camp)**: completa las tareas diarias de 7 días para conseguir Pases del Campamento, Fichas de Regalo y un Marco de Avatar. En la carrera de Papá Noel **sí hay escalones/paliers de recompensa por distancia** (5,000 m NO es el máximo: los paliers siguen subiendo hasta **14,000 m+** al mejorar energía, velocidad y sprint inicial con Puntos de Entrenamiento y activar 2 de los 4 ayudantes animales). Ejemplos de recompensas por carrera: 2,000 m = 170 pts + 5 cajas; **5,000 m = 270 pts + 10 cajas**; hasta **14,000 m = 390 pts + 40 cajas**. **Truco**: haz primero tu mejor carrera manual y luego usa **Barrido Rápido (Quick Sweep)** con el resto de pases para cobrar al instante las recompensas de tu récord; recoge además los suministros por hora y Galletas de Jengibre.
 - **Preparación de Regalos y Fiesta del Desfile (Gift Prep & Parade Party)**:
   1. Entregar Galletas de Jengibre sube el progreso del servidor y mejora la calidad de los regalos del desfile **del día siguiente** (el día 1 arranca en calidad morada).
   2. Los **Top 3** donadores diarios de galletas del servidor pasan a ser **Invitados del Desfile** al día siguiente y cada uno entrega 1 **regalo exclusivo**.

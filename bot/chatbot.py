@@ -146,6 +146,19 @@ _KB_ALIAS = {
     'harleyena': 'heroes', 'dodemeki': 'heroes', 'nyx': 'heroes', 'scarlett': 'heroes',
     'amelia': 'heroes', 'laura': 'heroes', 'chinatsu': 'heroes', 'vivian': 'heroes',
     'hq': 'hq', 't10': 'tropas', 't9': 'tropas', 't8': 'tropas',
+    # eventos de temporada (Navidad / Merry Xmas) + distancias/paliers/recompensas
+    'navidad': 'navidad', 'navideno': 'navidad', 'xmas': 'navidad',
+    'christmas': 'navidad', 'noel': 'navidad', 'santa': 'navidad',
+    'campamento': 'navidad', 'desfile': 'navidad', 'parade': 'navidad',
+    'galleta': 'navidad', 'galletas': 'navidad', 'cookie': 'navidad',
+    'cookies': 'navidad', 'jengibre': 'navidad', 'gingerbread': 'navidad',
+    'nieve': 'navidad', 'neige': 'navidad', 'snowball': 'navidad',
+    'trineo': 'navidad', 'sleigh': 'navidad', 'traineau': 'navidad',
+    'paliers': 'navidad', 'palier': 'navidad', 'metres': 'navidad',
+    'metros': 'navidad', 'meters': 'navidad', 'milestones': 'navidad',
+    'hitos': 'navidad', 'recompense': 'navidad', 'recompenses': 'navidad',
+    'recompensa': 'navidad', 'recompensas': 'navidad', 'rewards': 'navidad',
+    'sweep': 'navidad', 'barrido': 'navidad',
 }
 
 
