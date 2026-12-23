@@ -182,7 +182,7 @@ Complete captured wire (radar flow → event → "Go" → "Attack" → formation
 ```
 world.march.formation.new <formationUuid> <target> <targetUid>
     '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
-    789 -1 false -1 false 0
+    101 -1 false -1 false 0
 ```
 
 | Arg | Value | Note |
@@ -193,7 +193,7 @@ world.march.formation.new <formationUuid> <target> <targetUid>
 | 4 `path` | `'342327;318316'` | `world_main_pos`; `evento.pointId` |
 | 8 `autoBackHome` | `true` | returns alone |
 | 9 `formationParam` | `SFSObject` | see schema below |
-| 10 `targetServer` | `789` | world server |
+| 10 `targetServer` | `101` | world server |
 
 `formationParam` (dataHolder) — constructed with `SFSObject.New()`:
 

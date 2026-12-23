@@ -576,7 +576,7 @@ end
 -- __march_send: marcha a un punto del mundo con el formato REAL capturado
 -- por deep-dump del sniffer (dic-2026). Wire EXACTO del juego:
 --   world.march.formation.new <fid> <target> <targetUid>
---     '<src>;<dst>' 0 <nil> true <formationParam:SFSObject> 789 -1 false -1 false 0
+--     '<src>;<dst>' 0 <nil> true <formationParam:SFSObject> <serverId> -1 false -1 false 0
 -- formationParam REAL: {uuid=fuuid, power=N, heroInfos=[{heroUuid,index}] de
 -- ESTA formacion, formations={armyId=count} = SOLDADOS (no holders!).
 -- arg6 va NIL — el sniffer lo muestra ausente (salta de arg5 a arg7).
@@ -615,7 +615,7 @@ _G.__march_send = function(fid, dstPoint, target, targetUid)
     pcall(SFSNetwork.SendMessage, 'world.march.formation.new',
       fid, target, targetUid,
       tostring(LuaEntry.Player.world_main_pos)..';'..tostring(dstPoint),
-      0, nh, true, fp, 789, -1, false, -1, false, 0)
+      0, nh, true, fp, tonumber(LuaEntry.Player.serverId) or 0, -1, false, -1, false, 0)
     print('[MARCH] enviada fid='..tostring(fid)..' -> '..tostring(dstPoint))
   end)
   if not ok0 then print('[MARCH] error: '..tostring(err0)) end

@@ -187,7 +187,7 @@ hình thành đội hình → "Di chuyển"):
 ```
 world.march.formation.new <formationUuid> <target> <targetUid>
     '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
-    789 -1 false -1 false 0
+    101 -1 false -1 false 0
 ```
 
 | Arg | Giá trị | Ghi chú |
@@ -198,7 +198,7 @@ world.march.formation.new <formationUuid> <target> <targetUid>
 | 4 `path` | `'342327;318316'` | `world_main_pos`;`sự kiện.pointId` |
 | 8 `autoBackHome` | `true` | tự động trở về nhà |
 | 9 `formationParam` | `SFSObject` | xem sơ đồ bên dưới |
-| 10 `targetServer` | `789` | server của thế giới |
+| 10 `targetServer` | `101` | server của thế giới |
 
 `formationParam` (dataHolder) — được xây dựng bằng `SFSObject.New()`:
 

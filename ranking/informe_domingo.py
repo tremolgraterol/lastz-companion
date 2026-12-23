@@ -18,7 +18,7 @@ import bot
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 BASE = bot.BASE_DIR
-FARMS = {'almar789', 'sophiasfarm', 'pintusaggi', 'ingloriousf4rm', 'blackfarm'}
+FARMS = set()  # nombres normalizados de granjas sin sufijo Farm/-F (opcional)
 
 def es_farm(nombre):
     """Cuenta farm: en la lista, termina en ' F'/'-F'/'_F', o contiene 'farm'/'f4rm'."""
@@ -271,7 +271,7 @@ def main():
     # ---- correo ----
     cero = [r['miembro'] for r in out if r['sem'] == 0 and not r['exc']]
     top5 = ', '.join([r['miembro'] for r in out if r['farm'] != 'si'][:5])
-    correo = f"""ANALISIS OMEGA - {fecha}
+    correo = f"""ANALISIS ALIANZA - {fecha}
 
 TOP MERITO: {top5}
 
@@ -284,7 +284,7 @@ Recordatorio semanal:
 Sin contribucion esta semana ({len(cero)}): {', '.join(cero)}
 
 Quien aporta sube. Quien desaparece baja.
-- Tr3w0L"""
+- R4/R5"""
     open(os.path.join(hdir, 'correo.txt'), 'w', encoding='utf-8').write(correo)
     print(f'\nbaremo.csv y correo.txt en {hdir}')
 

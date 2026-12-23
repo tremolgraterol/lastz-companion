@@ -383,11 +383,7 @@ Pendiente conocido: arena (5 victorias), bounty, idle rewards.
 
 ## Autor
 
-<p align="center">
-  <img src="img/perfil.png" width="180" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — R4 de **OMEGA**, zona de batalla #789.
+Proyecto comunitario de código abierto (**MIT**).
 El bot nació para mantener la alianza activa y conectada.
 
 ## Licencia

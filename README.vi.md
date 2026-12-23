@@ -67,8 +67,4 @@ python -u dashboard.py                # bảng điều khiển
 
 ## Tác giả & Giấy phép
 
-<p align="center">
-  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — R4 của **OMEGA**, khu vực #789. Giấy phép: **MIT**.
+Dự án cộng đồng mã nguồn mở. Giấy phép: **MIT**.

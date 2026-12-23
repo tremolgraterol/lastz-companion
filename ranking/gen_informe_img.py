@@ -47,7 +47,7 @@ def card(h):
     y += 14
 
 
-line("OMEGA", F_T, GOLD, centered=True)
+line("ALLIANCE", F_T, GOLD, centered=True)
 line(f"INFORME SEMANAL - {fecha}", F_H, WHITE, centered=True)
 line("El rango se defiende cada domingo con datos", f("arial.ttf", 22), GRAY, centered=True)
 y += 14
@@ -88,7 +88,7 @@ line("Los cargos rotan: quien aporta sube, quien desaparece baja.", F_S, WHITE, 
 line("Proximo informe: domingo que viene.", F_S, GRAY, x=80)
 y += 40
 
-d.text((60, y + 10), "OMEGA Nv.13 - datos del ranking de alianza", font=f("arial.ttf", 18), fill=GRAY)
+d.text((60, y + 10), "ALLIANCE - datos del ranking de alianza", font=f("arial.ttf", 18), fill=GRAY)
 img = img.crop((0, 0, W, y + 60))
 out = os.path.join(hdir, 'informe.png')
 img.save(out)

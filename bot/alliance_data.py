@@ -268,7 +268,7 @@ def presencia_report():
                                              for f in range(4)))
 
     ses = _sessions(events, t_end)
-    me = 'Tr3w0L'
+    me = ''
     try:
         with open(os.path.join(_RANK_DIR, '.watch_state.json'),
                   encoding='utf-8') as f:

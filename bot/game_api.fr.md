@@ -194,7 +194,7 @@ formation → "Marcher") :
 ```
 world.march.formation.new <formationUuid> <target> <targetUid>
     '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
-    789 -1 false -1 false 0
+    101 -1 false -1 false 0
 ```
 
 | Arg | Valeur | Note |
@@ -205,7 +205,7 @@ world.march.formation.new <formationUuid> <target> <targetUid>
 | 4 `path` | `'342327;318316'` | `world_main_pos`;`événement.pointId` |
 | 8 `autoBackHome` | `true` | revient seule |
 | 9 `formationParam` | `SFSObject` | voir schéma ci-dessous |
-| 10 `targetServer` | `789` | serveur du monde |
+| 10 `targetServer` | `101` | serveur du monde |
 
 `formationParam` (dataHolder) — construit avec `SFSObject.New()` :
 

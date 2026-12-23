@@ -187,7 +187,7 @@ target=47）。
 ```
 world.march.formation.new <formationUuid> <target> <targetUid>
     '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
-    789 -1 false -1 false 0
+    101 -1 false -1 false 0
 ```
 
 | 引数 | 値 | 備考 |
@@ -198,7 +198,7 @@ world.march.formation.new <formationUuid> <target> <targetUid>
 | 4 `path` | `'342327;318316'` | `world_main_pos`; `イベント.pointId` |
 | 8 `autoBackHome` | `true` | 単独で帰還 |
 | 9 `formationParam` | `SFSObject` | 次のスキーマを参照のこと |
-| 10 `targetServer` | `789` | ワールドのサーバー |
+| 10 `targetServer` | `101` | ワールドのサーバー |
 
 `formationParam` (dataHolder) — `SFSObject.New()` で構築される:
 

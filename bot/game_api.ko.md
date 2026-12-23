@@ -186,7 +186,7 @@ for gid = 1, 18 do pcall(rmt.ReadAndRewardGroup, rm, gid) end
 ```
 world.march.formation.new <formationUuid> <target> <targetUid>
     '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
-    789 -1 false -1 false 0
+    101 -1 false -1 false 0
 ```
 
 | Arg | 값 | 메모 |
@@ -197,7 +197,7 @@ world.march.formation.new <formationUuid> <target> <targetUid>
 | 4 `path` | `'342327;318316'` | `world_main_pos`;`이벤트.pointId` |
 | 8 `autoBackHome` | `true` | 자동으로 집으로 돌아감 |
 | 9 `formationParam` | `SFSObject` | 아래 스키마 확인 |
-| 10 `targetServer` | `789` | 월드 서버 |
+| 10 `targetServer` | `101` | 월드 서버 |
 
 `formationParam` (dataHolder) — `SFSObject.New()` 로 생성:
 

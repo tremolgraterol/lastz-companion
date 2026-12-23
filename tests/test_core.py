@@ -333,28 +333,28 @@ class TestChatbotFilters(unittest.TestCase):
             # Preguntas en frances NO disparan el KB fijo en espanol (van al LLM en frances)
             r_inv = la.responder(
                 "Y a quelqu'un qui veux qu'on echange nos codes d'invitation?",
-                'Aloaloa')
+                'PlayerFR')
             self.assertEqual(r_inv, 'LLM_OK')
             r_fr = la.responder(
-                "Pour le canyon clash vous aligner 1 ou 2 equipes?", 'Aloaloa')
+                "Pour le canyon clash vous aligner 1 ou 2 equipes?", 'PlayerFR')
             self.assertEqual(r_fr, 'LLM_OK')
             r_bella = la.responder(
                 "C'est vrai que bella de blood rose apparait la semaine prochaine?",
-                'Aloaloa')
+                'PlayerFR')
             self.assertEqual(r_bella, 'LLM_OK')
             # Preguntas reales en frances SIN '?' (ej. enlace/duracion Alliance Recognition)
             r_ar1 = la.responder(
                 "Quelqu'un a le lien pour voir la durée des recherches pour reconnaissance alliance",
-                'Aloaloa')
+                'PlayerFR')
             self.assertEqual(r_ar1, 'LLM_OK')
             r_ar2 = la.responder(
                 "Je trouve le cout en badges mais pas les durées",
-                'Aloaloa')
+                'PlayerFR')
             self.assertEqual(r_ar2, 'LLM_OK')
             # Pregunta sobre paliers/recompensas del evento Navidad en frances
             r_xmas = la.responder(
                 "Le maximum c'est 5000 metres. Mais on n'a aucune recompense ? Il n'y a pas de paliers?",
-                'Aloaloa')
+                'PlayerFR')
             self.assertEqual(r_xmas, 'LLM_OK')
             # Espanol claro del KB sigue respondiendo rapido
             r_es = la.responder("como funciona el radar?", 'User')
@@ -534,7 +534,7 @@ class TestDomainModules(unittest.TestCase):
                 reports.detect_natural_report_cmd("who lost power this week?"),
                 '!loss')
 
-            # Variantes humanas reales (ej. EV - Lyn en r4r5: "Reporte!", "reporte", "@Tr3w0L reporte")
+            # Variantes humanas reales (ej. en r4r5: "Reporte!", "reporte", "@Officer reporte")
             self.assertEqual(reports.normalize_report_cmd('Reporte!'), '!reporte')
             self.assertEqual(reports.normalize_report_cmd('¡Reporte!'), '!reporte')
             self.assertEqual(reports.normalize_report_cmd('/reporte'), '!reporte')
@@ -543,14 +543,14 @@ class TestDomainModules(unittest.TestCase):
             self.assertIsNone(reports.normalize_report_cmd('reporte', allow_bare=False))
             self.assertEqual(
                 reports.normalize_report_cmd(
-                    '<color=#f88722><link=abc><u>@Tr3w0L</u></link> </color>reporte',
+                    '<color=#f88722><link=abc><u>@Officer</u></link> </color>reporte',
                     allow_bare=True),
                 '!reporte')
             self.assertIsNone(reports.normalize_report_cmd('en este momento!', allow_bare=True))
             self.assertIsNone(reports.normalize_report_cmd('buen día con todos!', allow_bare=True))
             self.assertIsNone(
                 reports.normalize_report_cmd(
-                    '<color=#f88722><link=abc><u>@Tr3w0L</u></link> </color>no funciona 🙃',
+                    '<color=#f88722><link=abc><u>@Officer</u></link> </color>no funciona 🙃',
                     allow_bare=True))
 
             # Charla casual -> None (cero falsos positivos)

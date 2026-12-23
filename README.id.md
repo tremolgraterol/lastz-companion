@@ -67,8 +67,4 @@ python -u dashboard.py                # panel visual
 
 ## Penulis & Lisensi
 
-<p align="center">
-  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — R4 dari **OMEGA**, zona #789. Lisensi: **MIT**.
+Proyek komunitas sumber terbuka. Lisensi: **MIT**.

@@ -36,7 +36,7 @@ def card(h, x0=40, x1=W - 40, pad_top=14):
     y += pad_top
 
 # ---------- header ----------
-line("OMEGA", F_TITLE, GOLD, centered=True)
+line("ALLIANCE", F_TITLE, GOLD, centered=True)
 line("REESTRUCTURA DE CARGOS", F_H, WHITE, centered=True)
 line("El rango se gana con datos, no se regala", F_B, GRAY, centered=True)
 y += 14
@@ -116,6 +116,6 @@ line("GuRu - TACTICZ - JSTIVENCC - mehdimoradi", F_BS, GRAY, x=80)
 line("Sin conexion ni donacion -> proxima revision: expulsion", F_BS, RED, x=80)
 y += 44
 
-d.text((60, H - 56), "OMEGA Nv.13 - datos extraidos del ranking de alianza", font=F_SMALL, fill=GRAY)
+d.text((60, H - 56), "ALLIANCE - datos extraidos del ranking de alianza", font=F_SMALL, fill=GRAY)
 img.save("baremo_cargos.png")
 print("ok -> baremo_cargos.png")

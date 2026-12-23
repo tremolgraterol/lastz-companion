@@ -67,8 +67,4 @@ python -u dashboard.py                # 可视化面板
 
 ## 作者与许可
 
-<p align="center">
-  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — **OMEGA** 联盟 R4（战区 #789）。开源协议：**MIT**。
+开源社区项目。开源协议：**MIT**。

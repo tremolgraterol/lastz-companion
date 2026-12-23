@@ -36,7 +36,8 @@ Il2Cpp.perform(function() {
 """
 
 import os
-src = open(r'C:\Users\Dange\il2cpp_tools\agent.js', encoding='utf-8').read()
+_AGENT_JS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'agent', 'agent.js')
+src = open(_AGENT_JS, encoding='utf-8').read()
 # usar solo la infraestructura del bundle — reemplazar el main perform? No: compilar probe aparte
 dev = frida.get_local_device()
 sess = None
@@ -45,7 +46,7 @@ for p in dev.enumerate_processes():
         sess = dev.attach(p.pid); break
 if not sess:
     sys.exit('juego no abierto')
-s = sess.create_script(open(r'C:\Users\Dange\il2cpp_tools\agent.js', encoding='utf-8').read())
+s = sess.create_script(open(_AGENT_JS, encoding='utf-8').read())
 s.on('message', lambda m, d: print(m))
 s.load()
 import time; time.sleep(3)

@@ -14,7 +14,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Informe OMEGA — __FECHA__</title>
+<title>Informe ALLIANCE — __FECHA__</title>
 <style>
   :root{--bg:#282c34;--panel:#2c313a;--field:#21252b;--fg:#abb2bf;--dim:#7f848e;
         --acc:#61afef;--ok:#98c379;--alert:#e06c75;--gold:#e5c07b;--chat:#56b6c2;--b:#c678dd;}
@@ -60,7 +60,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 </head>
 <body>
 <header>
-  <h1>OMEGA — Informe semanal</h1>
+  <h1>ALLIANCE — Informe semanal</h1>
   <p>__FECHA__ · datos del ranking de alianza · baremo + puntos por parametro</p>
 </header>
 <div class="bar">
@@ -87,7 +87,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   <b>R4</b>: score &ge; 70 y poder &ge; 80M · <b>R3</b>: score &ge; 45 · elegible = conexion &lt; 48h y contribuyo.<br>
   2 semanas bajo el nivel = pierde el cargo · cero contribucion semanal = expulsion con reemplazo.
 </div></details>
-<footer>OMEGA Nv.13 — generado por lastz-companion</footer>
+<footer>ALLIANCE — generado por lastz-companion</footer>
 <script>
 const ROWS = __DATA__;
 const COLS = [

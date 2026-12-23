@@ -26,7 +26,6 @@ FIX = {
     'piirili': 'Piiriii', 'pilirili': 'Piiriii',
     'gusink': 'gus ink', 'alambaka': 'Alam baka',
     'tomonnata': 'tom lionhata', 'tomlionhata': 'tom lion hata',
-    'ev-lyn': 'EV - Lyn', 'mrjinho': 'mr jin ho',
     'szomj4s': 'szomj4s', 'gangstarvij': 'Gangstar Viji',
     'gangstarviji': 'Gangstar Viji', 'sxsxcherryf': 'SXSX Cherry F',
     'arunnl': 'Arun nl', "arunn!": 'Arun nl', 'motr': 'mOTT',

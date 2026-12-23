@@ -58,7 +58,7 @@ for nm, evs in ev.items():
     if ot:
         tot += (t_end - ot).total_seconds() / 60
     mins[nm] = tot
-obs_min = mins.get('Tr3w0L', 1) or 1   # ventana de observacion
+obs_min = max(mins.values(), default=1) or 1   # ventana de observacion
 
 
 def hrs_off(m):
@@ -130,7 +130,7 @@ def card(h):
     y += 14
 
 
-line("OMEGA", F_T, GOLD, centered=True)
+line("ALLIANCE", F_T, GOLD, centered=True)
 line("ACTIVIDAD DEL EQUIPO", F_H, WHITE, centered=True)
 line("Ventana observada: %.0fh — datos de %d miembros"
      % (obs_min / 60, len(players)), f("arial.ttf", 22), GRAY, centered=True)
@@ -203,7 +203,7 @@ if inactivos:
     y += 24
 
 d.text((60, y + 10),
-       "H observada = horas online vistas por el bot - OMEGA Nv.13",
+       "H observada = horas online vistas por el bot - ALLIANCE",
        font=f("arial.ttf", 18), fill=GRAY)
 img = img.crop((0, 0, W, y + 60))
 out = os.path.join(HERE, 'actividad.png')

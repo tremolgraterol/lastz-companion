@@ -12,9 +12,9 @@ Uso:  python consolidado.py [fecha_antes] [fecha_despues]
 Columnas de decision (port de las formulas del Google Sheet de fusion):
   baremo       score T: delta_semanal + contrib_dia + actividad + kills + nivel/poder
   tipo_cuenta  U: Principal | Granja (farm/f4rm/termina en F)
-  sccore_s2    score V: misma idea con otros umbrales (decision 0nix/OMG)
+  sccore_s2    score V: misma idea con otros umbrales (decision Sub/Main)
   filtro_s2    W: Separar-Granja | Queda-Nuevo | VRTF-Inactivo | Evaluar
-  destino_s2   X: entre los Evaluar, los ~25 mejores por sccore -> 0nix, resto -> OMG
+  destino_s2   X: entre los Evaluar, los ~25 mejores por sccore -> Sub, resto -> Main
 """
 import csv, os, sys, glob, re
 import datetime as dt
@@ -165,7 +165,7 @@ def _baremo(r):
 
 
 def _sccore_s2(r):
-    """Col V — score para decision 0nix/OMG."""
+    """Col V — score para decision Sub/Main."""
     return (_tier(r['delta_semanal'], [(20000, 30), (14000, 23), (8000, 15), (2000, 7)])
             + _tier(r['contrib_d_ahora'], [(10000, 15), (6000, 10), (2000, 5)])
             + _act_s2(r['ultima_conexion'])
@@ -252,11 +252,11 @@ def main():
         r['baremo'] = _baremo(r)
         r['sccore_s2'] = _sccore_s2(r)
         r['filtro_s2'] = _filtro_s2(r)
-    # destino: entre los Evaluar, top 25 por sccore -> 0nix, resto -> OMG
+    # destino: entre los Evaluar, top 25 por sccore -> Sub, resto -> Main
     evaluables = [r for r in filas if r['filtro_s2'] == 'Evaluar']
     evaluables.sort(key=lambda r: (-r['sccore_s2'], -r['poder_ahora']))
     for i, r in enumerate(evaluables):
-        r['destino_s2'] = '0nix - Medio activo' if i < 25 else 'Queda - 0mG (Activo S2)'
+        r['destino_s2'] = 'Sub - Medio activo' if i < 25 else 'Queda - Main (Activo S2)'
     for r in filas:
         r.setdefault('destino_s2', r['filtro_s2'])
     filas.sort(key=lambda r: -r['poder_ahora'])

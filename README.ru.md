@@ -67,8 +67,4 @@ python -u dashboard.py                # визуальная панель
 
 ## Автор и лицензия
 
-<p align="center">
-  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — R4 альянса **OMEGA**, зона #789. Лицензия: **MIT**.
+Открытый проект сообщества. Лицензия: **MIT**.

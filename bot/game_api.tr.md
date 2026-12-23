@@ -181,7 +181,7 @@ Tam yakalanan hattan (radar akışı → olay → "Git" → "Saldıra" → forma
 ```
 world.march.formation.new <formationUuid> <target> <targetUid>
     '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
-    789 -1 false -1 false 0
+    101 -1 false -1 false 0
 ```
 
 | Arg | Değer | Not |
@@ -192,7 +192,7 @@ world.march.formation.new <formationUuid> <target> <targetUid>
 | 4 `path` | `'342327;318316'` | `world_main_pos`; `olay.pointId` |
 | 8 `autoBackHome` | `true` | kendiliğinden döner |
 | 9 `formationParam` | `SFSObject` | aşağıdaki şemaya bakın |
-| 10 `targetServer` | `789` | dünya sunucusu |
+| 10 `targetServer` | `101` | dünya sunucusu |
 
 `formationParam` (dataHolder) — `SFSObject.New()` ile oluşturulur:
 

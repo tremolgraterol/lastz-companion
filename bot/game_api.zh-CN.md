@@ -182,7 +182,7 @@ for gid = 1, 18 do pcall(rmt.ReadAndRewardGroup, rm, gid) end
 ```
 world.march.formation.new <formationUuid> <target> <targetUid>
     '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
-    789 -1 false -1 false 0
+    101 -1 false -1 false 0
 ```
 
 | Arg | 值 | 备注 |
@@ -193,7 +193,7 @@ world.march.formation.new <formationUuid> <target> <targetUid>
 | 4 `path` | `'342327;318316'` | `world_main_pos`;`事件.pointId` |
 | 8 `autoBackHome` | `true` | 自动返回家园 |
 | 9 `formationParam` | `SFSObject` | 查看下方结构体 |
-| 10 `targetServer` | `789` | 世界服务器 ID |
+| 10 `targetServer` | `101` | 世界服务器 ID |
 
 `formationParam` (dataHolder) — 使用 `SFSObject.New()` 构建：
 

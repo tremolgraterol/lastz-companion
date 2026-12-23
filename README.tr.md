@@ -67,8 +67,4 @@ python -u dashboard.py                # görsel panel
 
 ## Geliştirici ve Lisans
 
-<p align="center">
-  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — **OMEGA** R4, bölge #789. Lisans: **MIT**.
+Açık kaynaklı topluluk projesi. Lisans: **MIT**.

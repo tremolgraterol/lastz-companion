@@ -630,7 +630,7 @@ class LastZAgent(FridaTransport):
         me_raw = (self.exec(
             "return tostring(LuaEntry and LuaEntry.Player "
             "and LuaEntry.Player.name or '')") or '').strip()
-        me = me_raw if (me_raw and not me_raw.startswith('ERR')) else 'Tr3w0L'
+        me = me_raw if (me_raw and not me_raw.startswith('ERR')) else ''
         presence = self._presence_snapshot()
         for uid, (name, on) in presence.items():
             if on:

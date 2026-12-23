@@ -180,7 +180,7 @@ for gid = 1, 18 do pcall(rmt.ReadAndRewardGroup, rm, gid) end
 ```
 world.march.formation.new <formationUuid> <target> <targetUid>
     '<srcPoint>;<dstPoint>' 0 -1 true <formationParam:SFSObject>
-    789 -1 false -1 false 0
+    101 -1 false -1 false 0
 ```
 
 | Арг | Значение | Примечание |
@@ -191,7 +191,7 @@ world.march.formation.new <formationUuid> <target> <targetUid>
 | 4 `path` | `'342327;318316'` | `world_main_pos`;`evento.pointId` |
 | 8 `autoBackHome` | `true` | возвращается самолично |
 | 9 `formationParam` | `SFSObject` | см. схему ниже |
-| 10 `targetServer` | `789` | сервер мира |
+| 10 `targetServer` | `101` | сервер мира |
 
 `formationParam` (dataHolder) — строится через `SFSObject.New()`:
 

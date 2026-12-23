@@ -379,11 +379,7 @@ Known gaps: arena (5 wins), bounty, idle rewards.
 
 ## Author
 
-<p align="center">
-  <img src="img/perfil.png" width="180" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — R4 of **OMEGA**, battle zone #789.
+Open-source community project (**MIT**).
 The bot was born to keep the alliance active and connected.
 
 ## License

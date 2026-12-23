@@ -789,7 +789,7 @@ _MULTI_CMD_MAP = {
 def normalize_report_cmd(text, allow_bare=False):
     """Normaliza variantes humanas de comandos de reporte a su forma canonica
     con prefijo '!' (ej. '!reporte', '/reporte', 'Reporte!', '¡Reporte!',
-    '@Tr3w0L reporte', o palabra suelta 'reporte' en sala r4r5).
+    '@Officer reporte', o palabra suelta 'reporte' en sala r4r5).
     Devuelve el comando canonico o None."""
     s = _RICH_TAG_RE.sub('', text or '').strip()
     s = _MENTION_PREFIX_RE.sub('', s).strip()

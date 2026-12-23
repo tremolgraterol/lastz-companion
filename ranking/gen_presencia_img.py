@@ -1,6 +1,6 @@
 """Imagen de presencia del equipo: mapa de calor dia x hora + top solape.
 
-Uso: python -u gen_presencia_img.py [--yo Tr3w0L]
+Uso: python -u gen_presencia_img.py [--yo Player]
 Lee presencia_log.csv (ts,uid,nombre,evento) -> presencia.png
 OJO: solo se observa presencia mientras el juego propio esta abierto —
 los datos reflejan 'cuando coinciden contigo', no el online absoluto.
@@ -9,7 +9,7 @@ import csv, sys, os, datetime
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-YO = sys.argv[sys.argv.index('--yo') + 1] if '--yo' in sys.argv else 'Tr3w0L'
+YO = sys.argv[sys.argv.index('--yo') + 1] if '--yo' in sys.argv else ''
 rows = list(csv.DictReader(open(
     os.path.join(HERE, 'presencia_log.csv'), encoding='utf-8-sig')))
 
@@ -105,7 +105,7 @@ def card(h):
     y += 14
 
 
-line("OMEGA", F_T, GOLD, centered=True)
+line("ALLIANCE", F_T, GOLD, centered=True)
 line("PRESENCIA DEL EQUIPO", F_H, WHITE, centered=True)
 line("Minutos conectados observados por dia y hora", f("arial.ttf", 22),
      GRAY, centered=True)
@@ -154,7 +154,7 @@ for i, (nm, mn) in enumerate(top, 1):
 y += 24
 
 d.text((60, y + 10),
-       "%% = del tiempo observado (ventana: %.0fh) - OMEGA Nv.13"
+       "%% = del tiempo observado (ventana: %.0fh) - ALLIANCE"
        % (my_min / 60),
        font=f("arial.ttf", 18), fill=GRAY)
 img = img.crop((0, 0, W, y + 60))

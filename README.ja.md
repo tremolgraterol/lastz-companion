@@ -67,8 +67,4 @@ python -u dashboard.py                # ダッシュボード起動
 
 ## 作者・ライセンス
 
-<p align="center">
-  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — **OMEGA** R4（戦区 #789）。ライセンス：**MIT**。
+オープンソースコミュニティプロジェクト。ライセンス：**MIT**。

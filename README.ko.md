@@ -67,8 +67,4 @@ python -u dashboard.py                # 시각 패널
 
 ## 제작자 & 라이선스
 
-<p align="center">
-  <img src="img/perfil.png" width="160" alt="Tr3w0L — OMEGA">
-</p>
-
-**[0mG]Tr3w0L** — **OMEGA** R4 (전구 #789). 라이선스: **MIT**.
+오픈소스 커뮤니티 프로젝트. 라이선스: **MIT**.
