@@ -1169,72 +1169,72 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
 
 # ================= ASESOR PRIVADO DE TECNOLOGIA (NUNCA AL CHAT) =================
 
-# Catalogo verificado de ramas personales (ScienceTemplateManager.scienceTabTemplateDic)
+# Catalogo verificado via Localization.GetString en Last Z (21 ramas reales).
 # tab_id -> metadatos de prioridad segun manuales (lastzguides + StressWar Planner).
 SCIENCE_TABS = {
-    1:  dict(en='Shelter Building',     es='Construcción de refugio', stage='early', badges=False, order=1,
-             note_es='Base inicial sin badges (completar 100%).',
-             note_en='Early foundation, no badges (complete 100%).'),
-    6:  dict(en='New Home',             es='Nuevo hogar',             stage='early', badges=False, order=2,
-             note_es='Sin badges — 100% desbloquea Hero Training.',
-             note_en='No badges — 100% unlocks Hero Training.'),
-    7:  dict(en='Elite Troops',         es='Tropas élite',            stage='early', badges=False, order=3,
-             note_es='Sin badges — 100% obligatorio para desbloquear Military Strategies.',
+    1:  dict(en='New Home',              es='Nuevo Hogar',                  stage='early', badges=False, order=1,
+             note_es='Base inicial sin insignias (solo recursos; completar 100%).',
+             note_en='Early foundation, no badges (resources only; complete 100%).'),
+    6:  dict(en='Shelter Building',      es='Construcción de Refugio',      stage='early', badges=False, order=2,
+             note_es='Sin insignias — 100% desbloquea Gestión de la Sede General.',
+             note_en='No badges — 100% unlocks HQ Management.'),
+    7:  dict(en='Elite Troops',          es='Tropas de Élite',              stage='early', badges=False, order=3,
+             note_es='Sin insignias — 100% obligatorio para desbloquear Estrategias Militares.',
              note_en='No badges — 100% required to unlock Military Strategies.'),
-    22: dict(en='Alliance Recognition', es='Reconocimiento alianza',  stage='mid',   badges=True,  order=4,
-             note_es='Prioridad #1 en badges (miércoles): cofres 4–9 y +300% pts VS.',
-             note_en='#1 badge priority (Wednesday): chests 4–9 & +300% VS pts.'),
-    8:  dict(en='Hero Training',        es='Entrenamiento héroes',    stage='mid',   badges=True,  order=5,
-             note_es='Subir solo hasta Cockpit (~50%) — NO gastar badges en maxearla aún.',
+    22: dict(en='Hero Training',         es='Entrenamiento de héroes',      stage='mid',   badges=True,  order=4,
+             note_es='Subir solo hasta Cabina/Cockpit (~50%) — NO gastar insignias en maxearla aún.',
              note_en='Push to Cockpit (~50%) only — do NOT waste badges maxing yet.'),
-    9:  dict(en='Military Strategies',  es='Estrategias militares',   stage='mid',   badges=True,  order=6,
-             note_es='Subir a 45% (Troop HP de tu facción) para desbloquear Peace Shield.',
-             note_en='Push to 45% (faction Troop HP) to unlock Peace Shield.'),
-    10: dict(en='Siege to Seize',       es='Asedio y conquista',      stage='late',  badges=True,  order=7,
-             note_es='Costosa (~270K badges) — solo tras Peace Shield / Urgent Rescue.',
-             note_en='Expensive (~270K badges) — only after Peace Shield / Urgent Rescue.'),
-    11: dict(en='Peace Shield',         es='Escudo de paz',           stage='mid',   badges=True,  order=8,
-             note_es='Priorizar Urgent Rescue (-20% bajas); 100% desbloquea Army Building/T10.',
-             note_en='Prioritize Urgent Rescue (-20% deaths); 100% unlocks Army Building/T10.'),
-    12: dict(en='Fully Armed Alliance', es='Alianza armada (FAA)',    stage='late',  badges=True,  order=9,
-             note_es='Late-game PvP alianza (req Lab 22 + 100% Hero Training).',
-             note_en='Late-game alliance PvP (req Lab 22 + 100% Hero Training).'),
-    13: dict(en='Field Research',       es='Investigación de campo',  stage='late',  badges=True,  order=10,
-             note_es='Late PvP (+600K badges, Charge Shield al final).',
-             note_en='Late PvP (600K+ badges, Charge Shield at the end).'),
-    14: dict(en='Army Building (T10)',  es='Edificio ejército (T10)', stage='late',  badges=True,  order=11,
-             note_es='Camino a tropas T10 (req Lab 25 + 100% Peace Shield).',
+    8:  dict(en='HQ Management',         es='Gestión de la Sede General',   stage='mid',   badges=False, order=5,
+             note_es='Sin insignias (solo recursos) — ideal días sin VS ciencia; 100% desbloquea Construcción rápida.',
+             note_en='No badges (resources only) — great on non-Wednesday days; 100% unlocks Rapid Growth.'),
+    9:  dict(en='Military Strategies',   es='Estrategias Militares',        stage='mid',   badges=True,  order=6,
+             note_es='Subir a 45% (HP de tropas de tu facción) para desbloquear Escudo de Paz.',
+             note_en='Push to 45% (your faction Troop HP) to unlock Peace Shield.'),
+    10: dict(en='Siege to Seize',        es='Asedio para Tomar',            stage='late',  badges=True,  order=7,
+             note_es='Costosa (~270K insignias) — dejar para después de Escudo de Paz.',
+             note_en='Expensive (~270K badges) — save for after Peace Shield.'),
+    11: dict(en='Peace Shield',          es='Escudo de Paz',                stage='mid',   badges=True,  order=8,
+             note_es='Priorizar Rescate Urgente (-20% bajas); 100% desbloquea Desarrollo Militar.',
+             note_en='Prioritize Urgent Rescue (-20% deaths); 100% unlocks Army Building.'),
+    12: dict(en='Rapid Growth',          es='Construcción rápida',          stage='mid',   badges=False, order=9,
+             note_es='Sin insignias (req Lab 22 + 100% Gestión Sede) — acelera construcción.',
+             note_en='No badges (req Lab 22 + 100% HQ Management) — boosts building speed.'),
+    13: dict(en='Field Research',        es='Campo',                        stage='late',  badges=True,  order=10,
+             note_es='PvP avanzado (+600K insignias; req Lab 22 + 100% Asedio para Tomar).',
+             note_en='Late PvP (600K+ badges; req Lab 22 + 100% Siege to Seize).'),
+    14: dict(en='Army Building',         es='Desarrollo Militar',           stage='late',  badges=True,  order=11,
+             note_es='Camino a tropas T10 (req Lab 25 + 100% Escudo de Paz).',
              note_en='Path to T10 troops (req Lab 25 + 100% Peace Shield).'),
-    4:  dict(en='Rapid Growth',         es='Crecimiento rápido',      stage='mid',   badges=False, order=12,
-             note_es='Sin badges — ideal lun/mar/jue/vie/sáb/dom para no parar el Lab.',
-             note_en='No badges — ideal Mon/Tue/Thu/Fri/Sat/Sun to keep Lab busy.'),
-    5:  dict(en='Vehicle Modification', es='Modificación vehículo',   stage='mid',   badges=False, order=13,
-             note_es='Sin badges — sube vehículo y da puntos el Lunes (VS Día 1).',
-             note_en='No badges — boosts vehicle and scores on Monday (VS Day 1).'),
-    21: dict(en='Age of Steel',         es='Era del acero',           stage='late',  badges=True,  order=14,
+    4:  dict(en='Alliance Recognition',  es='Reconocimiento de la alianza', stage='mid',   badges=True,  order=12,
+             note_es='Prioridad #1 en insignias (miércoles): cofres 4–9 y +300% puntos VS.',
+             note_en='#1 badge priority (Wednesday): chests 4–9 & +300% VS pts.'),
+    5:  dict(en='Fully Armed Alliance',  es='Alianza Totalmente Armada',    stage='late',  badges=True,  order=13,
+             note_es='Combate de alianza — subir después de Reconocimiento y Escudo de Paz.',
+             note_en='Alliance combat — level after Alliance Recognition & Peace Shield.'),
+    21: dict(en='Unit Special Training', es='Entrenamiento de Soldados',    stage='late',  badges=True,  order=14,
+             note_es='Camino T10 (~1.5M insignias, req Lab 30).',
+             note_en='T10 path (~1.5M badges, req Lab 30).'),
+    28: dict(en='Army Expansion',        es='Expansión del ejército',       stage='late',  badges=True,  order=18,
+             note_es='Endgame HQ 33+ (req Lab 33 + 50% Construcción rápida).',
+             note_en='Endgame HQ 33+ (req Lab 33 + 50% Rapid Growth).'),
+    23: dict(en='Rider Training',        es='Entrenamiento de Motoristas',  stage='late',  badges=True,  order=19,
+             note_es='Solo si tu facción principal usa Motoristas (Guard of Order).',
+             note_en='Only if your main faction uses Riders (Guard of Order).'),
+    24: dict(en='Assaulter Training',    es='Entrenamiento de Asaltantes',  stage='late',  badges=True,  order=20,
+             note_es='Solo si tu facción principal usa Asaltantes (Blood Rose).',
+             note_en='Only if your main faction uses Assaulters (Blood Rose).'),
+    25: dict(en='Shooter Training',      es='Entrenamiento de Tiradores',   stage='late',  badges=True,  order=21,
+             note_es='Solo si tu facción principal usa Tiradores (Wings of Dawn).',
+             note_en='Only if your main faction uses Shooters (Wings of Dawn).'),
+    26: dict(en='Age of Steel',          es='Era de Acero',                 stage='late',  badges=True,  order=22,
              note_es='Desbloquea en HQ/Lab 30 (no consume acero).',
              note_en='Unlocks at HQ/Lab 30 (does not consume steel).'),
-    23: dict(en='Faction Combat I',     es='Combate facción I',       stage='late',  badges=True,  order=19,
-             note_es='Solo subir la rama de tu facción principal (tras Field Research 100%).',
-             note_en='Only level your main faction tree (after Field Research 100%).'),
-    24: dict(en='Faction Combat II',    es='Combate facción II',      stage='late',  badges=True,  order=20,
-             note_es='Solo subir la rama de tu facción principal (tras Field Research 100%).',
-             note_en='Only level your main faction tree (after Field Research 100%).'),
-    25: dict(en='Faction Combat III',   es='Combate facción III',     stage='late',  badges=True,  order=21,
-             note_es='Solo subir la rama de tu facción principal (tras Field Research 100%).',
-             note_en='Only level your main faction tree (after Field Research 100%).'),
-    26: dict(en='Unit Special Training', es='Entrenamiento especial (UST)', stage='late', badges=True, order=22,
-             note_es='Camino T10 (~1.5M badges, req Lab 30).',
-             note_en='T10 path (~1.5M badges, req Lab 30).'),
-    27: dict(en='Elite Army (T10+)',    es='Ejército élite (T10+)',   stage='late',  badges=True,  order=23,
-             note_es='Endgame HQ31+ (req Lab 31 + 100% Army Building).',
-             note_en='Endgame HQ31+ (req Lab 31 + 100% Army Building).'),
-    28: dict(en='HQ33 Advanced Tech',   es='Tech avanzada HQ33',      stage='late',  badges=True,  order=18,
-             note_es='Endgame HQ33+ (req Lab 33 + 50% FAA).',
-             note_en='Endgame HQ33+ (req Lab 33 + 50% FAA).'),
-    29: dict(en='HQ35 Endgame Tech',    es='Tech endgame HQ35',       stage='late',  badges=True,  order=24,
-             note_es='Endgame HQ35 (req Lab 35 + 80% Elite Army).',
-             note_en='Endgame HQ35 (req Lab 35 + 80% Elite Army).'),
+    27: dict(en='Master Tactician',      es='Maestro Táctico',              stage='late',  badges=True,  order=23,
+             note_es='Endgame HQ 31+ (req Lab 31 + 100% Desarrollo Militar).',
+             note_en='Endgame HQ 31+ (req Lab 31 + 100% Army Building).'),
+    29: dict(en="Leader's Will",         es='Voluntad del líder',           stage='late',  badges=True,  order=24,
+             note_es='Endgame HQ 35 (req Lab 35 + 80% Maestro Táctico).',
+             note_en='Endgame HQ 35 (req Lab 35 + 80% Master Tactician).'),
 }
 
 
@@ -1268,11 +1268,13 @@ def parse_science_dump(raw):
                 order = int(p[4])
             except Exception:
                 order = 99
+            gname = p[5].strip() if len(p) >= 6 else ''
             tabs[str(tid)] = dict(
                 pro=round(pro * 100.0, 1),
                 st=st,
                 ulv=p[3],
                 order=order,
+                name=gname,
             )
     return dict(hq=hq, cur=cur, tabs=tabs)
 
@@ -1282,9 +1284,9 @@ def science_advice(tabs, hq_level=0, weekday=None, lang='es'):
     lastzguides + StressWar Planner y el progreso real de cada rama).
 
     Args:
-      tabs: dict {str(tab_id) o int(tab_id): {'pro': 0..100, 'st': int, 'ulv': str}}
+      tabs: dict {str(tab_id) o int(tab_id): {'pro': 0..100, 'st': int, 'ulv': str, 'name': str}}
       hq_level: nivel HQ actual (0 si desconocido)
-      weekday: 0=Lun..6=Dom (default: hoy); 2=Miercoles (Dia de Badges VS)
+      weekday: 0=Lun..6=Dom (default: hoy); 2=Miercoles (Dia de Insignias/Badges VS)
       lang: 'es' o 'en'
 
     Returns:
@@ -1308,6 +1310,7 @@ def science_advice(tabs, hq_level=0, weekday=None, lang='es'):
             st=int(v.get('st', 0) or 0),
             ulv=str(v.get('ulv') or ''),
             order=int(v.get('order', SCIENCE_TABS.get(tid, {}).get('order', 99)) or 99),
+            name=str(v.get('name') or '').strip(),
         )
 
     def _pct(tid):
@@ -1316,89 +1319,96 @@ def science_advice(tabs, hq_level=0, weekday=None, lang='es'):
     def _unlocked(tid):
         return norm.get(tid, {}).get('st', 0) == 1
 
+    def _tname(tid):
+        live_nm = norm.get(tid, {}).get('name')
+        meta = SCIENCE_TABS.get(tid, {})
+        if en:
+            return meta.get('en') or live_nm or ('Branch #%d' % tid)
+        return live_nm or meta.get('es') or ('Rama #%d' % tid)
+
     # Calcular prioridades concretas segun manuales y estado real
     recs = []
     priority_ids = set()
     hold_ids = set()
 
-    # 1) Ramas SIN badges incompletas (para cualquier dia que no sea miercoles,
-    #    o prerequisitos obligatorios Early como Elite Troops 100%)
+    # 1) Ramas SIN insignias incompletas (solo recursos — ideales dias que NO son miercoles)
     non_badge_open = []
-    for tid in (1, 6, 7, 4, 5):
+    for tid in (1, 6, 7, 8, 12):
         if _unlocked(tid) and _pct(tid) < 100.0:
             non_badge_open.append(tid)
 
-    # 2) Ramas CON badges prioritarias (en orden estricto de los manuales)
+    # 2) Ramas CON insignias prioritarias (en orden estricto de los manuales)
     badge_targets = []
-    if _unlocked(22) and _pct(22) < 100.0:
+    if _unlocked(4) and _pct(4) < 100.0:
+        badge_targets.append((
+            4,
+            ('%s (%.1f%%): #1 ROI — push Event Expert / Super Rewards for chests 4–9 & +300%% VS pts.'
+             if en else
+             '%s (%.1f%%): prioridad #1 — sube para cofres 4–9 y +300%% puntos en el VS.')
+            % (_tname(4), _pct(4))
+        ))
+    if _unlocked(22) and _pct(22) < 50.0:
         badge_targets.append((
             22,
-            ('Alliance Recognition (%.1f%%): #1 ROI — push Event Expert / Super Rewards for chests 4–9 & +300%% VS pts.'
+            ('%s (%.1f%%): push up to Cockpit (~50%%) and stop there.'
              if en else
-             'Reconocimiento de alianza (%.1f%%): prioridad #1 — sube Event Expert / Super Rewards para cofres 4–9 y +300%% pts VS.')
-            % _pct(22)
+             '%s (%.1f%%): sube hasta Cabina/Cockpit (~50%%) y frena ahí.')
+            % (_tname(22), _pct(22))
         ))
-    if _unlocked(8) and _pct(8) < 50.0:
-        badge_targets.append((
-            8,
-            ('Hero Training (%.1f%%): push up to Cockpit (~50%%) and stop there.'
-             if en else
-             'Entrenamiento de héroes (%.1f%%): sube solo hasta Cockpit (~50%%) y frena ahí.')
-            % _pct(8)
-        ))
-    elif _unlocked(8) and 50.0 <= _pct(8) < 100.0:
-        hold_ids.add(8)
+    elif _unlocked(22) and 50.0 <= _pct(22) < 100.0:
+        hold_ids.add(22)
 
     if _unlocked(9) and _pct(9) < 45.0:
         badge_targets.append((
             9,
-            ('Military Strategies (%.1f%% → 45%%): focus your main faction Troop HP to unlock Peace Shield.'
+            ('%s (%.1f%% → 45%%): focus your main faction Troop HP to unlock Peace Shield.'
              if en else
-             'Estrategias militares (%.1f%% → 45%%): sube Troop HP de tu facción para desbloquear Escudo de paz.')
-            % _pct(9)
+             '%s (%.1f%% → 45%%): sube HP de tropas de tu facción para desbloquear Escudo de Paz.')
+            % (_tname(9), _pct(9))
         ))
     if _unlocked(11) and _pct(11) < 100.0:
         badge_targets.append((
             11,
-            ('Peace Shield (%.1f%%): prioritize Urgent Rescue (-20%% combat losses), then 100%% for Army Building/T10.'
+            ('%s (%.1f%%): prioritize Urgent Rescue (-20%% combat losses), then 100%% for Army Building.'
              if en else
-             'Escudo de paz (%.1f%%): prioriza Urgent Rescue (-20%% bajas), luego 100%% para Edificio ejército/T10.')
-            % _pct(11)
+             '%s (%.1f%%): prioriza Rescate Urgente (-20%% bajas), luego 100%% para Desarrollo Militar.')
+            % (_tname(11), _pct(11))
         ))
     if _unlocked(14) and _pct(14) < 100.0:
         badge_targets.append((
             14,
-            ('Army Building (%.1f%%): direct path to T10 troops.'
+            ('%s (%.1f%%): direct path toward T10 troops.'
              if en else
-             'Edificio ejército (%.1f%%): camino directo a tropas T10.')
-            % _pct(14)
+             '%s (%.1f%%): camino directo hacia tropas T10.')
+            % (_tname(14), _pct(14))
         ))
+    # Ramas costosas en insignias que conviene pausar antes de Reconocimiento/Escudo de Paz
     if _unlocked(10) and _pct(10) < 100.0 and (_pct(11) < 100.0 or _pct(9) < 45.0):
-        # Siege to Seize es trampa de badges antes de Peace Shield
         hold_ids.add(10)
     elif _unlocked(10) and _pct(10) < 100.0:
         badge_targets.append((
             10,
-            ('Siege to Seize (%.1f%%): push to 100%% only if going for late-game Field Research PvP.'
+            ('%s (%.1f%%): push to 100%% only if going for late-game Field Research PvP.'
              if en else
-             'Asedio y conquista (%.1f%%): sube a 100%% solo si vas por Investigación de campo PvP.')
-            % _pct(10)
+             '%s (%.1f%%): sube a 100%% solo si vas por Campo (PvP avanzado).')
+            % (_tname(10), _pct(10))
         ))
+    if _unlocked(5) and _pct(5) < 100.0 and (_pct(4) < 80.0 or _pct(11) < 50.0):
+        hold_ids.add(5)
 
     if is_badge_day:
         headline = (
             'WEDNESDAY (VS Science Day) — Best day to spend Badges + Research Speedups'
             if en else
-            'MIÉRCOLES (VS Día 3 Ciencia) — Hoy SÍ se gastan Badges y aceleradores de ciencia'
+            'MIÉRCOLES (VS Día 3 Ciencia) — Hoy SÍ conviene gastar Insignias de investigación y aceleradores'
         )
-        # Early mandatory gate first if Elite Troops not 100%
         if 7 in non_badge_open:
             priority_ids.add(7)
             recs.append(
-                ('Finish Elite Troops (%.1f%% → 100%%, no badges) to unlock Military Strategies.'
+                ('Finish %s (%.1f%% → 100%%, no badges) to unlock Military Strategies.'
                  if en else
-                 'Completa Tropas élite (%.1f%% → 100%%, sin badges) para desbloquear Estrategias militares.')
-                % _pct(7)
+                 'Completa %s (%.1f%% → 100%%, solo recursos) para desbloquear Estrategias Militares.')
+                % (_tname(7), _pct(7))
             )
         for tid, msg in badge_targets[:3]:
             priority_ids.add(tid)
@@ -1411,40 +1421,39 @@ def science_advice(tabs, hq_level=0, weekday=None, lang='es'):
         )
         dnm = day_names[wd % 7]
         headline = (
-            '%s — SAVE Badges for Wednesday; keep Lab busy with badge-free trees today' % dnm
+            '%s — SAVE Research Badges for Wednesday (VS Science); use resource-only trees today' % dnm
             if en else
-            '%s — GUARDA tus Badges para el miércoles; hoy sube ramas SIN badges' % dnm
+            '%s — GUARDA tus Insignias de investigación para el miércoles (VS Ciencia); hoy usa ramas solo de recursos' % dnm
         )
         if non_badge_open:
             for tid in non_badge_open[:2]:
                 priority_ids.add(tid)
                 meta = SCIENCE_TABS[tid]
-                nm = meta['en'] if en else meta['es']
                 recs.append(
-                    ('Today (no badges): %s (%.1f%%) — %s'
+                    ('Today (resources only): %s (%.1f%%) — %s'
                      if en else
-                     'Hoy (sin badges): %s (%.1f%%) — %s')
-                    % (nm, _pct(tid), meta['note_en'] if en else meta['note_es'])
+                     'Hoy (solo recursos, sin insignias): %s (%.1f%%) — %s')
+                    % (_tname(tid), _pct(tid), meta['note_en'] if en else meta['note_es'])
                 )
         if badge_targets:
-            tid0, msg0 = badge_targets[0]
+            _, msg0 = badge_targets[0]
             recs.append(
-                ('Save badges for Wednesday → %s' if en else 'Guarda badges para el miércoles → %s')
+                ('Save badges for Wednesday → %s' if en else 'Guarda insignias para el miércoles → %s')
                 % msg0
             )
-            if len(badge_targets) > 1 and len(recs) < 3:
+            if len(badge_targets) > 1 and len(recs) < 4:
                 _, msg1 = badge_targets[1]
                 recs.append(
-                    ('Next Wednesday target → %s' if en else 'Siguiente objetivo miércoles → %s')
+                    ('Next Wednesday priority → %s' if en else 'Siguiente prioridad de miércoles → %s')
                     % msg1
                 )
 
-    if 8 in hold_ids and len(recs) < 4:
+    if 22 in hold_ids and len(recs) < 4:
         recs.append(
-            ('Note: Hero Training is already at %.1f%% (past Cockpit) — avoid maxing it before Alliance Recognition & Peace Shield.'
+            ('Note: %s is at %.1f%% (past Cockpit) — avoid maxing it before Alliance Recognition & Peace Shield.'
              if en else
-             'Nota: Entrenamiento de héroes ya va en %.1f%% (pasó Cockpit) — no gastes badges en maxearla antes de Reconocimiento y Escudo de paz.')
-            % _pct(8)
+             'Nota: %s ya va en %.1f%% (pasó Cabina) — no gastes insignias en maxearla antes de Reconocimiento y Escudo de Paz.')
+            % (_tname(22), _pct(22))
         )
 
     if not recs:
@@ -1483,18 +1492,22 @@ def science_advice(tabs, hq_level=0, weekday=None, lang='es'):
             slbl = 'Available' if en else 'Disponible'
 
         stage_lbl = {
-            'early': 'Early',
-            'mid': 'Mid',
-            'late': 'Late',
+            'early': 'Inicial' if not en else 'Early',
+            'mid': 'Medio' if not en else 'Mid',
+            'late': 'Avanzado' if not en else 'Late',
         }.get(meta['stage'], meta['stage'])
 
         rows.append(dict(
             tab_id=tid,
-            nombre=meta['en'] if en else meta['es'],
+            nombre=_tname(tid),
             pro=pro,
             stage=stage_lbl,
             badges=bool(meta['badges']),
-            badges_lbl=('Badges (Wed)' if en else 'Badges (Mié)') if meta['badges'] else ('No badges' if en else 'Sin badges'),
+            badges_lbl=(
+                ('Badges (Wed)' if en else 'Insignias (Mié)')
+                if meta['badges']
+                else ('Resources only' if en else 'Solo recursos')
+            ),
             status_key=skey,
             status_lbl=slbl,
             ulv=info['ulv'],

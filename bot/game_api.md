@@ -100,9 +100,9 @@ Lectura 100% pasiva en memoria local (sin sniffear ni enviar mensajes al servido
 | `ScienceTemplateManager:GetTabState(tabId)` | `1` = desbloqueada, `0`/`3` = bloqueada |
 | `ScienceManager:GetSearchingScienceTemplate()` | Template de la investigación actualmente en curso (`nil` si el Lab está libre) |
 
-Ramas principales verificadas (`tabId` + `unlock_level`):
-- Sin badges: `1` Shelter Building (`ulv=1`), `6` New Home (`5`), `7` Elite Troops (`8`), `4` Rapid Growth (`10\|1;50`), `5` Vehicle Modification (`10\|1;50`).
-- Con badges (priorizar miércoles): `22` Alliance Recognition (`8`), `8` Hero Training (`14\|6;100`), `9` Military Strategies (`16\|7;100`), `10` Siege to Seize (`18\|9;15`), `11` Peace Shield (`18\|9;45`), `12` Fully Armed Alliance (`22\|8;100`), `13` Field Research (`22\|10;100`), `14` Army Building / T10 (`25\|11;100`), `21` Age of Steel (`30`), `23–25` Faction Combat (`25\|13;100`), `26` Unit Special Training (`30`), `27` Elite Army (`31\|14;100`), `28` HQ33 Tech (`33\|12;50`), `29` HQ35 Tech (`35\|27;80`).
+Ramas principales verificadas vía `Localization.GetString(t.name)` (`tabId` + `unlock_level`):
+- Solo recursos (sin insignias): `1` Nuevo Hogar / New Home (`ulv=1`), `6` Construcción de Refugio / Shelter Building (`5`), `7` Tropas de Élite / Elite Troops (`8`), `8` Gestión de la Sede General / HQ Management (`14\|6;100`), `12` Construcción rápida / Rapid Growth (`22\|8;100`).
+- Con insignias / badges (priorizar miércoles): `4` Reconocimiento de la alianza / Alliance Recognition (`10\|1;50`), `5` Alianza Totalmente Armada / Fully Armed Alliance (`10\|1;50`), `22` Entrenamiento de héroes / Hero Training (`8`), `9` Estrategias Militares / Military Strategies (`16\|7;100`), `10` Asedio para Tomar / Siege to Seize (`18\|9;15`), `11` Escudo de Paz / Peace Shield (`18\|9;45`), `13` Campo / Field Research (`22\|10;100`), `14` Desarrollo Militar / Army Building (`25\|11;100`), `21` Entrenamiento de Soldados / UST (`30`), `23–25` Motoristas/Asaltantes/Tiradores (`25\|13;100`), `26` Era de Acero (`30`), `27` Maestro Táctico (`31\|14;100`), `28` Expansión del ejército (`33\|12;50`), `29` Voluntad del líder (`35\|27;80`).
 
 ### 3.2 `AllianceHelpDataManager` — ayudas
 

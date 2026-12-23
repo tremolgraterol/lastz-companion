@@ -59,7 +59,7 @@ EN = {
     '  🔬 Tech  ': '  🔬 Tech  ',
     '  📜 Logs  ': '  📜 Logs  ',
     'Rama': 'Branch', 'Progreso': 'Progress', 'Etapa': 'Stage',
-    'Badges': 'Badges', 'Guía / Prioridad': 'Guide / Priority',
+    'Costo': 'Cost', 'Badges': 'Badges', 'Guía / Prioridad': 'Guide / Priority',
     'Asesor privado de tecnología (nunca se envía al chat)':
     'Private tech advisor (never sent to chat)',
     'Asesor privado de tecnología (esperando captura del watch)':

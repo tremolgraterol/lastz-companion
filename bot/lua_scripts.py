@@ -969,11 +969,22 @@ return table.concat(out, '\n')
 """
 
 # Arbol personal de tecnologia (100% lectura pasiva en memoria — sin red).
-# Devuelve filas tab\tpro\tst\tulv\tord y opcionalmente CUR\tid\tlv + HQ\tlv.
+# Devuelve filas tab\tpro\tst\tulv\tord\tname (nombre real via Localization.GetString)
+# y opcionalmente CUR\tid\tlv + HQ\tlv.
 LUA_SCIENCE_DUMP = r"""
 local stm = DataCenter.ScienceTemplateManager
 local sm  = DataCenter.ScienceManager
 if not stm then return '' end
+local loc = _G.Localization
+local function tr(k)
+  if loc and type(loc.GetString) == 'function' and k then
+    local ok, v = pcall(loc.GetString, tostring(k))
+    if ok and type(v) == 'string' and v ~= '' then
+      return v:gsub('[\r\n\t]+', ' ')
+    end
+  end
+  return ''
+end
 local out = {}
 local p = LuaEntry and LuaEntry.Player
 local hq = 0
@@ -998,9 +1009,10 @@ for _, item in ipairs(tabs) do
   local id, t = item[1], item[2]
   local okp, pro = pcall(function() return stm:GetScienceTabPro(id) end)
   local oks, st  = pcall(function() return stm:GetTabState(id) end)
-  out[#out+1] = string.format('%d\t%.4f\t%d\t%s\t%d',
+  out[#out+1] = string.format('%d\t%.4f\t%d\t%s\t%d\t%s',
     id, tonumber(pro) or 0, tonumber(st) or 0,
-    tostring(t.unlock_level or ''), tonumber(t.order) or 99)
+    tostring(t.unlock_level or ''), tonumber(t.order) or 99,
+    tr(t.name))
 end
 return table.concat(out, '\n')
 """

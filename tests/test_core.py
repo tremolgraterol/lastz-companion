@@ -522,39 +522,42 @@ class TestDomainModules(unittest.TestCase):
         import reports
         raw = '\n'.join([
             'HQ\t26',
-            '1\t1.0000\t1\t1\t1',
-            '6\t1.0000\t1\t5\t2',
-            '7\t1.0000\t1\t8\t3',
-            '22\t0.3881\t1\t8\t4',
-            '8\t0.7333\t1\t14|6;100\t5',
-            '9\t0.2349\t1\t16|7;100\t6',
-            '10\t0.1944\t1\t18|9;15\t7',
-            '11\t0.0000\t0\t18|9;45\t8',
-            '4\t0.5574\t1\t10|1;50\t12',
-            '5\t0.2000\t1\t10|1;50\t13',
+            '1\t1.0000\t1\t1\t1\tNuevo Hogar',
+            '6\t1.0000\t1\t5\t2\tConstrucción de Refugio',
+            '7\t1.0000\t1\t8\t3\tTropas de Élite',
+            '22\t0.3881\t1\t8\t4\tEntrenamiento de héroes',
+            '8\t0.7333\t1\t14|6;100\t5\tGestión de la Sede General',
+            '9\t0.2349\t1\t16|7;100\t6\tEstrategias Militares',
+            '10\t0.1944\t1\t18|9;15\t7\tAsedio para Tomar',
+            '11\t0.0000\t0\t18|9;45\t8\tEscudo de Paz',
+            '4\t0.5574\t1\t10|1;50\t12\tReconocimiento de la alianza',
+            '5\t0.2000\t1\t10|1;50\t13\tAlianza Totalmente Armada',
         ])
         parsed = reports.parse_science_dump(raw)
         self.assertEqual(parsed['hq'], 26)
-        self.assertAlmostEqual(parsed['tabs']['22']['pro'], 38.8)
+        self.assertAlmostEqual(parsed['tabs']['4']['pro'], 55.7)
+        self.assertEqual(parsed['tabs']['4']['name'], 'Reconocimiento de la alianza')
 
-        # Martes (no badges): recomienda Rapid Growth / Vehicle Mod hoy y guardar badges para miercoles
+        # Martes (solo recursos): recomienda Gestión de la Sede General hoy y guardar insignias para miércoles
         adv_tue = reports.science_advice(parsed['tabs'], hq_level=26, weekday=1, lang='es')
         self.assertFalse(adv_tue['is_badge_day'])
         txt_tue = ' '.join(adv_tue['recommendations'])
-        self.assertIn('Crecimiento rápido', txt_tue)
-        self.assertIn('Reconocimiento de alianza', txt_tue)
+        self.assertIn('Gestión de la Sede General', txt_tue)
+        self.assertIn('Reconocimiento de la alianza', txt_tue)
         by_tue = {r['tab_id']: r for r in adv_tue['rows']}
+        self.assertEqual(by_tue[8]['status_key'], 'priority')
         self.assertEqual(by_tue[11]['status_key'], 'locked')
-        self.assertEqual(by_tue[8]['status_key'], 'hold')  # paso Cockpit
+        self.assertEqual(by_tue[10]['status_key'], 'hold')
+        self.assertEqual(by_tue[5]['status_key'], 'hold')
 
-        # Miercoles (badges): prioriza Alliance Recognition y Military Strategies -> 45%
+        # Miércoles (insignias): prioriza Reconocimiento de la alianza (tab 4), Entrenamiento héroes (<50%) y Estrategias Militares (->45%)
         adv_wed = reports.science_advice(parsed['tabs'], hq_level=26, weekday=2, lang='en')
         self.assertTrue(adv_wed['is_badge_day'])
         by_wed = {r['tab_id']: r for r in adv_wed['rows']}
+        self.assertEqual(by_wed[4]['status_key'], 'priority')
         self.assertEqual(by_wed[22]['status_key'], 'priority')
         self.assertEqual(by_wed[9]['status_key'], 'priority')
-        self.assertEqual(by_wed[8]['status_key'], 'hold')
-        self.assertEqual(by_wed[10]['status_key'], 'hold')  # Siege to Seize tras Peace Shield
+        self.assertEqual(by_wed[10]['status_key'], 'hold')
 
 
 if __name__ == '__main__':

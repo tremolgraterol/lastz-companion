@@ -1195,12 +1195,12 @@ class App(tk.Tk):
 
     # ================= TAB TECH (asesor privado — nunca al chat) =================
     TECH_COLS = [
-        ('nombre', _('Rama'), 165),
-        ('pro', _('Progreso'), 72),
-        ('stage', _('Etapa'), 54),
-        ('badges_lbl', _('Badges'), 92),
-        ('status_lbl', _('Estado'), 96),
-        ('note', _('Guía / Prioridad'), 320),
+        ('nombre', _('Rama'), 185),
+        ('pro', _('Progreso'), 68),
+        ('stage', _('Etapa'), 64),
+        ('badges_lbl', _('Costo'), 102),
+        ('status_lbl', _('Estado'), 92),
+        ('note', _('Guía / Prioridad'), 300),
     ]
 
     def _tab_tech(self, nb):
