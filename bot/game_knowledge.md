@@ -230,7 +230,13 @@ cubierta o no es del juego, NO_RESPONDER.
 
 ## Evento Feliz Navidad (Merry Xmas)
 - **Campamento Navideño (Xmas Camp)**: completa las tareas diarias de 7 días para conseguir Pases del Campamento, Fichas de Regalo y un Marco de Avatar. Usa los pases en el minijuego de Papá Noel para correr la máxima distancia, recoger Galletas de Jengibre, mejorar habilidades de Papá Noel (activa hasta 2 de los 4 ayudantes animales) y recoger suministros por hora.
-- **Preparación de Regalos y Fiesta del Desfile (Gift Prep & Parade Party)**: envía tus Galletas de Jengibre al trineo de Papá Noel para subir la calidad de las cajas del servidor hasta nivel Naranja (los Top 3 donadores del día pasan a ser Invitados del Desfile al día siguiente con paquetes extra). Sigue el trineo en el mapa mundial en los 3 horarios diarios (hora Apocalipsis): **01:00–02:00, 10:00–11:00 y 19:00–20:00** para reclamar hasta **10 regalos diarios**.
+- **Preparación de Regalos y Fiesta del Desfile (Gift Prep & Parade Party)**:
+  1. Entregar Galletas de Jengibre sube el progreso del servidor y mejora la calidad de los regalos del desfile **del día siguiente** (el día 1 arranca en calidad morada).
+  2. Los **Top 3** donadores diarios de galletas del servidor pasan a ser **Invitados del Desfile** al día siguiente y cada uno entrega 1 **regalo exclusivo**.
+  3. Papá Noel sale en **3 horarios diarios** (hora Apocalipsis: **01:00–02:00, 10:00–11:00 y 19:00–20:00**) y reparte **10 cajas por horario**. Si un Invitado no lanza su regalo exclusivo en los 2 primeros horarios, se lanza automáticamente en el 3º.
+  4. **Límites**: 1 apertura por caja por persona (1 gran premio por caja). Máximo **10 regalos de Papá Noel al día**, pero **los regalos exclusivos de los 3 Invitados NO cuentan contra ese límite de 10** (son extra).
+  5. **Vigencia**: los regalos de Papá Noel caducan en **1 hora**; los de los Invitados duran **24 horas** (el último día desaparecen al cerrar el evento).
+  6. **OJO último día**: al cerrar el evento Papá Noel se marcha — entregar galletas el último día NO mejora ningún regalo del día siguiente.
 - **Batalla de Bolas de Nieve (Snowball Fight)**: recibes 5 bolas gratis/día (y 2 escudos/día) para convertir bases en muñecos de nieve (5 min). Da **Notas Navideñas** (moneda de tienda) y el jugador objetivo TAMBIÉN recibe un regalo especial — ideal intercambiar bolas entre aliados.
 - **Máquina de Regalos de la Suerte (Lucky Gift Machine)**: tablero de 9 casillas usando Fichas de Regalo; al llenar las 9 casillas recibes puntos/recompensas y oportunidad de *Grand Slam*.
 - **Prioridad en la Tienda Navideña (Notas Navideñas)**: 1) Decoraciones permanentes con bono de combate/base (rara vez regresan); 2) Materiales escasos (cajas de héroe, Power Cores, Insignias/Badges, aleación); evitar gastar notas en recursos básicos.
