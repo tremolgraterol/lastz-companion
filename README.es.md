@@ -318,9 +318,10 @@ tools/              utilidades sueltas
 - **Consciente del contexto**: los últimos 12 mensajes por sala alimentan al
   modelo — responde coherente con la conversación y no repite lo que otro
   aliado ya contestó.
-- **Briefing diario del VS**: en modo `--auto`, un mensaje al día (desde las
-  8h) dice a la alianza qué puntúa hoy el Duel — texto fijo (`VS_TIPS` en
-  `bot/alliance_data.py`), sin LLM.
+- **Recordatorios diarios del VS**: en modo `--auto`, publica hasta **3
+  recordatorios al día** (`00:00`, `08:00`, `16:00` hora del juego, sin
+  duplicados) en el Tablón de Anuncios y el chat de alianza indicando qué
+  puntúa hoy el Duel — texto fijo (`VS_TIPS` en `bot/alliance_data.py`), sin LLM.
 - **Reportes bajo demanda por chat (`!` explícitos + preguntas naturales)**:
   pide reportes compactos directo en el chat de alianza o R4/R5 — sin subir
   imágenes y sin LLM. Tu propia cuenta puede invocarlos con `!` sin riesgo de
@@ -333,7 +334,7 @@ tools/              utilidades sueltas
   - `!top [N]` — top de jugadores por Score ponderado (solo R4/R5)
   - `!sinaporte` / `!nooutput` — conectados con aporte mínimo o nulo (solo R4/R5)
   - `!bajas` / `!loss` — pérdidas de poder, guerra/kills vs abandono (solo R4/R5)
-  - `!inactivos` / `!inactive` — ≥2 días sin conectar (solo R4/R5)
+  - `!inactivos` / `!inactive` — ≥3 días sin conectar (o ≥2d con 0h y <10% prod; solo R4/R5)
   - `!jugador <nombre>` / `!player <nombre>` — ficha individual con métricas (solo R4/R5)
   - `!metodo` / `!formula` / `!method` — fórmula exacta del Score 0–100 (solo R4/R5)
   - `!comandos` / `!cmds` — lista rápida de comandos (solo R4/R5)
@@ -349,6 +350,21 @@ tools/              utilidades sueltas
   el panel) edita `config.json` — activar/desactivar el LLM, modelo, ruta de
   lms.exe, modo de chat, briefing VS, cooldown, salas — con botón para descargar
   el modelo y probar el LLM.
+
+## Metodología del Score (0–100)
+
+> Especificación completa con justificación variable por variable: **[Wiki — Ranking y baremo](https://github.com/tremolgraterol/lastz-companion/wiki/Ranking-y-baremo)** ([English](https://github.com/tremolgraterol/lastz-companion/wiki/Scoring-and-Reports))
+
+- **Preámbulo:** Evaluar una alianza solo por Poder bruto (CP) o por horas conectado (*AFK*) produce decisiones injustas. Este modelo responde con datos objetivos a: *«te conectas, ¿pero qué hiciste?»*.
+- **Objetivos:** Equidad entre cuentas F2P/medianas y ballenas mediante percentiles (excluyendo granjas de la curva), transparencia total para R4/R5 y miembros, premiar el aporte real sobre la presencia vacía y proteger a combatientes y recién llegados.
+- **Alcances y límites:** Opera sobre datos reales en vivo por `uid` (VS, contribución, `ΔPoder`/`ΔKills` del periodo y presencia) en SQLite (`ranking/lastz.db`). Es estrictamente una **herramienta de diagnóstico y apoyo para R4/R5** — nunca expulsa automáticamente, porque liderazgo, diplomacia y avisos de ausencia requieren criterio humano.
+- **Fórmula (`bot/reports.py`):**
+  ```text
+  Score (0–100) = (Producción × 0.85) + (Actividad efectiva × 0.15)
+  ```
+  - **Producción (85%):** Percentiles entre cuentas principales — VS semanal (**25**), Contribución semanal (**22**), Combate `ΔKills` (**15**), Progreso `ΔPoder` (**10**), Contribución diaria (**8**), VS 4 semanas (**5**). Valores `≤ 0` reciben `0`. **Protección de guerra:** bajar poder combatiendo o con aporte activo cuenta como neutral (`50%`), nunca penaliza; en días pacíficos sin kills, ese peso se redistribuye automáticamente.
+  - **Actividad efectiva (15%):** `Presencia base × (Producción / 100)` — conectarse con 0 producción suma **0 pts**.
+  - **Estados automáticos (orden de prioridad):** `Granja` → `Nuevo` (sin corte base aún) → `Inactivo` (`≥3d` off, o `≥2d` con 0h y `<10%` prod) → `Sin aporte` (conectado, `<25%` prod y bajo VS/contrib) → `Élite` (`≥75`) → `Eficiente` (`≥55` y `≤3h`) → `Activo` (`≥50`) → `Medio` (`<50`).
 
 ## Contribuir
 

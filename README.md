@@ -315,9 +315,10 @@ tools/              loose utilities
 - **Context-aware**: the last 12 messages per room are fed to the model, so
   replies follow the live conversation and it won't repeat what another
   member already answered.
-- **VS daily briefing**: in `--auto` mode, one message per day (from 8am)
-  tells the alliance what today's Duel day scores — fixed text (`VS_TIPS` in
-  `bot/alliance_data.py`), no LLM.
+- **VS daily reminders**: in `--auto` mode, up to **3 reminders per day**
+  (`00:00`, `08:00`, `16:00` game time, deduplicated per slot) post today's
+  Duel strategy to the Alliance Announcement board and alliance chat — fixed
+  text (`VS_TIPS` in `bot/alliance_data.py`), no LLM.
 - **On-demand chat reports (explicit `!` + natural questions)**: trigger
   compact alliance reports right in the alliance or R4/R5 chat — no screenshots
   needed, no LLM required. Explicit `!` commands work from your own account too
@@ -330,7 +331,7 @@ tools/              loose utilities
   - `!top [N]` — top players by activity-weighted Score (R4/R5 only)
   - `!nooutput` / `!sinaporte` — logged in with little or no measurable output (R4/R5 only)
   - `!loss` / `!bajas` — power drops, war/kills vs drop (R4/R5 only)
-  - `!inactive` / `!inactivos` — ≥2 days offline (R4/R5 only)
+  - `!inactive` / `!inactivos` — ≥3 days offline (or ≥2d with 0h & <10% output; R4/R5 only)
   - `!player <name>` / `!jugador <name>` — individual status & metrics (R4/R5 only)
   - `!method` / `!metodo` / `!formula` — exact 0–100 Score formula (R4/R5 only)
   - `!cmds` / `!comandos` — quick command list (R4/R5 only)
@@ -345,6 +346,21 @@ tools/              loose utilities
 - **Settings UI**: `bot/config_gui.bat` (or **Settings** in the dashboard) edits
   `config.json` — enable/disable the LLM, model, lms.exe path, chat mode, VS
   briefing, cooldown, rooms — plus a button to download the model and test the LLM.
+
+## Scoring Methodology (0–100)
+
+> Full specification with variable-by-variable justification: **[Wiki — Scoring and Reports](https://github.com/tremolgraterol/lastz-companion/wiki/Scoring-and-Reports)** ([Español](https://github.com/tremolgraterol/lastz-companion/wiki/Ranking-y-baremo))
+
+- **Preamble:** Raw Combat Power (CP) and AFK online hours do not measure real alliance contribution. The tracking model answers one transparent question: *"You logged in—what did you actually produce?"*
+- **Objectives:** Fair percentile scoring across F2P and whales (farms excluded from the curve), full formula transparency for R4/R5 and members, rewarding output over idle time, and protecting war fighters and newcomers.
+- **Scope & limits:** Uses live `uid`-keyed game data (VS, contribution, period `ΔPower`/`ΔKills`, presence) in SQLite (`ranking/lastz.db`). It is strictly a **decision-support diagnostic** for R4/R5 officers—never an automatic kicker, since leadership, diplomacy, and excused absences require human judgment.
+- **Formula (`bot/reports.py`):**
+  ```text
+  Score (0–100) = (Output × 0.85) + (Effective Activity × 0.15)
+  ```
+  - **Output (85%):** Percentiles among main accounts — Weekly VS (**25**), Weekly Contrib (**22**), Period `ΔKills` (**15**), Period `ΔPower` (**10**), Daily Contrib (**8**), 4-Week VS (**5**). Values `≤ 0` get `0`. **War Protection:** power drops with combat/VS/contrib count as neutral (`50%`), never punished; on peaceful days with 0 kills, combat weight redistributes automatically.
+  - **Effective Activity (15%):** `Raw Presence × (Output / 100)` — being online with 0 output adds **0 pts**.
+  - **Automatic Status (priority order):** `Farm` → `New` (no baseline yet) → `Inactive` (`≥3d` off, or `≥2d` with 0h & `<10%` output) → `No output` (connected, `<25%` output & low VS/contrib) → `Elite` (`≥75`) → `Efficient` (`≥55` & `≤3h`) → `Active` (`≥50`) → `Mid` (`<50`).
 
 ## Contributing
 
