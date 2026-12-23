@@ -38,11 +38,14 @@ cubierta o no es del juego, NO_RESPONDER.
 - Edificios a EVITAR: Farmhouse, Residence, Wind Turbine, Smelting Plant, Warehouse, Training Ground (ROI pesimo).
 - Lab inmediatamente tras cada HQ. Segunda cola de construccion e investigador #2 = compras mas valiosas.
 
-## Investigacion (badges)
-- Orden: Hero Training hasta Cockpit (21,930 badges, NO completar rama) > Military Strategies (Troop HP de tu faccion) > Peace Shield (req Lab 18 + 45% MilStrat) > Urgent Rescue (-20% muertes, 23,553 badges) > luego UST/T10 (1.5M badges) o Siege to Seize->Field Research->Recharge Shield.
+## Investigacion (badges y prioridades)
+- Prioridad por etapa:
+  - Early (HQ 1-18): Alliance Recognition (primeros nodos y cofres 4-6) > Elite Troops 100% > Hero Training hasta Cockpit (21,930 badges, PARAR ahi y NO completar el resto de la rama).
+  - Mid (HQ 18-26): Alliance Recognition al maximo posible (Event Expert -> Super Rewards -> cofres 4-9; mejor ROI del juego porque duplica recompensas diarias y +300% pts VS) > Military Strategies hasta 45% (priorizar Troop HP de tu faccion) > Peace Shield (req Lab 18 + 45% MilStrat) > Urgent Rescue (-20% bajas en combate, 23,553 badges).
+  - Late (HQ 27-30+): Peace Shield 100% (desbloquea Army Building / T10 en Lab 25) > elegir segun rol: UST/T10 (1.5M badges) para poder de combate, o Siege to Seize -> Field Research -> Recharge Shield para PvP/SVS; Age of Steel al entrar en fase HQ31+ (no consume acero).
+- Regla semanal: ramas con badges SOLO el miercoles (Duel dia 3 + ventana Age of Science). Resto de dias: subir nodos SIN badges (velocidad de investigacion, construccion, economia, entrenamiento) para nunca dejar el Lab parado.
 - Desbloqueos: MilStrat = Lab16 + 100% Elite Troops; Peace Shield = Lab18 + 45% MilStrat; Field Research = Lab22 + 100% Siege to Seize; Army Building = Lab25 + 100% Peace Shield.
-- Badges SOLO el miercoles (Duel dia 3). Research gratis de badges: cualquier dia.
-- Alliance Recognition (Reconnaissance Alliance) PRIMERO: dobla recompensas diarias, desbloquea cofres 4-9, +300% puntos. 19 nodos / 183 niveles: Event Expert 18,480 badges (~37d 15h base), Super Rewards 4,100 badges (~10d 1h base), Event King 142,700 badges, arbol completo 360,350 badges (~627d 16h tiempo base sin bonos).
+- Alliance Recognition (Reconnaissance Alliance) detalle: 19 nodos / 183 niveles — Event Expert 18,480 badges (~37d 15h base), Super Rewards 4,100 badges (~10d 1h base), Event King 142,700 badges, arbol completo 360,350 badges (~627d 16h tiempo base sin bonos).
 - Duraciones y planificador de investigacion: lastzguides.com muestra costos en badges, NO tiempos por velocidad. Para ver **duraciones exactas (con tu % de Research Speed), badges y recursos nodo por nodo** usa **StressWar Planner**: https://lastz.stresswar.com/research/alliance-recognition (y todas las ramas en https://lastz.stresswar.com/research). Alternativas: https://lastz.gg y https://ztools.co.uk. El tiempo real baja mucho segun Lab, Amelia, Scientist, Secretaria de Investigacion del Capital y ayudas.
 - Abreviaturas: UST, PS, STS, FAA, T10.
 
