@@ -54,9 +54,9 @@ Section "lastz-companion" SecApp
 
   CreateDirectory "$SMPROGRAMS\lastz-companion"
   CreateShortcut "$SMPROGRAMS\lastz-companion\lastz-companion.lnk" \
-    "$INSTDIR\INICIAR.bat" "" "$INSTDIR\lastz-companion.ico" 0
+    "$INSTDIR\lastz-companion.exe" "" "$INSTDIR\lastz-companion.ico" 0
   CreateShortcut "$DESKTOP\lastz-companion.lnk" \
-    "$INSTDIR\INICIAR.bat" "" "$INSTDIR\lastz-companion.ico" 0
+    "$INSTDIR\lastz-companion.exe" "" "$INSTDIR\lastz-companion.ico" 0
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
 SectionEnd
 
