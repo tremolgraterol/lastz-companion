@@ -9,12 +9,16 @@ local mdm = DataCenter.MailDataManager
 local sci = DataCenter.AllianceScienceDataManager
 local pend = 0
 local n = 0
-for uid,m in pairs(mdm.mailList or {}) do
+for uid,m in pairs((mdm and mdm.mailList) or {}) do
   n = n + 1
   if m.rewardStatus == 0 then pend = pend + 1 end
 end
-return string.format('donaciones_restantes=%s/%s | mails=%d pend_reward=%d | recommend=%s',
-  tostring(sci.useNum), tostring(sci.maxNum), n, pend, tostring(sci.recommendId))
+local okR, rCnt = pcall(function() return sci:GetResDonateRestCount() end)
+local rest = (okR and tonumber(rCnt)) or tonumber(sci.useNum) or 0
+local t = (sci.alScienceList or {})[sci.recommendId] or {}
+return string.format('donaciones_restantes=%d/%s (cache=%s) | pro=%s/%s | mails=%d pend=%d | recommend=%s',
+  rest, tostring(sci.maxNum), tostring(sci.useNum),
+  tostring(t.currentPro), tostring(t.needPro), n, pend, tostring(sci.recommendId))
 """
 
 # Ayuda de alianza: dispara OnHelpAll (handler real del boton "ayudar a todos")
@@ -46,25 +50,38 @@ return 'boton='..r1..' por_id='..#ids..' sent='..tostring(ok2)..' helpNum='..tos
 LUA_DONATE_ONE = r"""
 local sci = DataCenter.AllianceScienceDataManager
 local gold_cap = GOLD_CAP_PLACEHOLDER
-local t = (sci.alScienceList or {})[sci.recommendId] or {}
+local tid = sci.recommendId
+local okC, canD = pcall(function() return tid and sci:CanDonateScience(tid) end)
+if not (okC and canD) then
+  for id, _ in pairs(sci.alScienceList or {}) do
+    local ok2, c2 = pcall(function() return sci:CanDonateScience(id) end)
+    if ok2 and c2 then tid = id break end
+  end
+end
+local t = (tid and (sci.alScienceList or {})[tid]) or {}
 local pct = tonumber(t.needPro) and tonumber(t.needPro) > 0
   and math.floor(tonumber(t.currentPro or 0) / tonumber(t.needPro) * 100) or 0
-if sci.useNum > 0 then
-  SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)
-  return string.format('donada tech=%s (%d%%) restantes=%s',
-    tostring(sci.recommendId), pct, tostring(sci.useNum))
+local okR, rCnt = pcall(function() return sci:GetResDonateRestCount() end)
+local rest = (okR and tonumber(rCnt)) or tonumber(sci.useNum) or 0
+if rest > 0 and tid then
+  if (tonumber(sci.useNum) or 0) <= 0 then
+    pcall(SFSNetwork.SendMessage, MsgDefines.AlScienceNumFresh, tonumber(tid))
+  end
+  SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, tid)
+  return string.format('donada tech=%s (%d%%) restantes=%d',
+    tostring(tid), pct, rest)
 end
 -- gratis agotadas: con oro hasta el tope diario
 -- useGoldNum cuenta DONACIONES (999999999->...); diamantes = count*goldNum
 local coste = tonumber(t.goldNum) or 4
 local usadas = tonumber(sci.maxGoldNum) - tonumber(sci.useGoldNum)
 local gastado = usadas * coste
-if gold_cap <= 0 or gastado + coste > gold_cap then
+if not tid or gold_cap <= 0 or gastado + coste > gold_cap then
   return string.format('agotado (oro hoy=%d/%d)', gastado, gold_cap)
 end
-SFSNetwork.SendMessage('al.science.donate.gold', sci.recommendId)
+SFSNetwork.SendMessage('al.science.donate.gold', tid)
 return string.format('donada-oro tech=%s (%d%%) oro=%d/%d',
-  tostring(sci.recommendId), pct, gastado + coste, gold_cap)
+  tostring(tid), pct, gastado + coste, gold_cap)
 """
 
 # Ciclo de claims CONSOLIDADO — un solo exec devuelve 'k=v;k=v'.
@@ -140,35 +157,62 @@ if p then
   end)
 end
 -- 2. donacion tech (gratis -> oro con tope)
+-- OJO: sci.useNum queda congelado en 0 al vaciarse y NO se auto-incrementa
+-- sin abrir el panel; GetResDonateRestCount() calcula los usos reales con
+-- tiempo de servidor + timePoint/refreshTimeBlock, y AlScienceNumFresh(tid)
+-- sincroniza sci.useNum/timePoint desde el server.
 local sci = DataCenter.AllianceScienceDataManager
 local gold_cap = GOLD_CAP_PLACEHOLDER
-local t = (sci.alScienceList or {})[sci.recommendId] or {}
+local tid = sci.recommendId
+local okC, canD = pcall(function() return tid and sci:CanDonateScience(tid) end)
+if not (okC and canD) then
+  for id, _ in pairs(sci.alScienceList or {}) do
+    local ok2, c2 = pcall(function() return sci:CanDonateScience(id) end)
+    if ok2 and c2 then tid = id break end
+  end
+end
+local t = (tid and (sci.alScienceList or {})[tid]) or {}
 local pct = tonumber(t.needPro) and tonumber(t.needPro) > 0
   and math.floor(tonumber(t.currentPro or 0) / tonumber(t.needPro) * 100) or 0
-if (tonumber(sci.useNum) or 0) > 0 then
-  -- vacia TODOS los usos disponibles (1 send por uso — verificado 10->9)
-  local nd = 0
-  for i = 1, tonumber(sci.useNum) do
-    pcall(SFSNetwork.SendMessage, MsgDefines.AlScienceDonate, sci.recommendId)
-    nd = nd + 1
+local okR, rCnt = pcall(function() return sci:GetResDonateRestCount() end)
+local rest = (okR and tonumber(rCnt)) or tonumber(sci.useNum) or 0
+local tpNow = tonumber(sci.timePoint) or 0
+if rest > 0 and tid then
+  local nowS = os.time()
+  local sameStuck = (_G.__don_tp == tpNow and _G.__don_rest == rest
+                     and (nowS - (_G.__don_ts or 0)) < 300)
+  if not sameStuck then
+    _G.__don_tp = tpNow
+    _G.__don_rest = rest
+    _G.__don_ts = nowS
+    if (tonumber(sci.useNum) or 0) <= 0 then
+      pcall(SFSNetwork.SendMessage, MsgDefines.AlScienceNumFresh, tonumber(tid))
+    end
+    -- vacia TODOS los usos disponibles (1 send por uso — verificado)
+    local nd = 0
+    for i = 1, rest do
+      pcall(SFSNetwork.SendMessage, MsgDefines.AlScienceDonate, tid)
+      nd = nd + 1
+    end
+    emit('donate', string.format('donada x%d tech=%s (%d%%) rest=%d',
+      nd, tostring(tid), pct, rest))
   end
-  emit('donate', string.format('donada x%d tech=%s (%d%%) rest=%s',
-    nd, tostring(sci.recommendId), pct, tostring(sci.useNum)))
 else
-  -- sin usos: countdown a la proxima recarga (timePoint=ultima + 18m)
-  local tp = tonumber(sci.timePoint) or 0
+  -- sin usos: countdown a la proxima recarga (timePoint + block - serverTime)
   local bl = tonumber(sci.refreshTimeBlock) or 0
-  emit('dnext', math.floor((tp + bl - os.time() * 1000) / 1000))
+  local okT, srvNow = pcall(function() return UITimeManager.GetInstance():GetServerTime() end)
+  local nowMs = (okT and tonumber(srvNow)) or (os.time() * 1000)
+  emit('dnext', math.floor((tpNow + bl - nowMs) / 1000))
   local coste = tonumber(t.goldNum) or 4
   local usadas = tonumber(sci.maxGoldNum) - tonumber(sci.useGoldNum)
   local gastado = usadas * coste
-  if gold_cap > 0 and gastado + coste <= gold_cap then
-    SFSNetwork.SendMessage('al.science.donate.gold', sci.recommendId)
+  if tid and gold_cap > 0 and gastado + coste <= gold_cap then
+    SFSNetwork.SendMessage('al.science.donate.gold', tid)
     emit('donate', string.format('donada-oro tech=%s (%d%%) oro=%d/%d',
-      tostring(sci.recommendId), pct, gastado + coste, gold_cap))
+      tostring(tid), pct, gastado + coste, gold_cap))
   end
 end
-emit('tech', sci.recommendId)
+emit('tech', tid or sci.recommendId)
 -- 3. radar: reclama terminados + ayudas (type=19)
 -- RADAR_SAVE: en dias de guardado (jue->vie, dom->lun del VS) los FINISHED
 -- no se reclaman — los puntos del claim cuentan en el tema del dia VS.

@@ -68,7 +68,9 @@ local ok, err = pcall(SFSNetwork.SendMessage, MsgDefines.<NOMBRE>, <params...>)
 
 | Campo | Significado |
 |-------|-------------|
-| `useNum` | Donaciones restantes hoy |
+| `useNum` | ⚠️ Caché de donaciones restantes (queda en `0` sin abrir el panel; NO confiar solo en este campo) |
+| `GetResDonateRestCount()` | ✅ Donaciones gratuitas reales disponibles ahora (calculadas con `UITimeManager:GetServerTime()`, `timePoint` y `refreshTimeBlock`) |
+| `CanDonateScience(id)` | ✅ Comprueba si la tech `id` admite donaciones ahora |
 | `maxNum` | Cap diario (=20) |
 | `recommendId` | Id de la tech marcada ★ por R4/R5 — apunta a `alScienceList[id].star==1` |
 | `refreshTimeBlock` | 1080000 ms (~18 min) — intervalo de recarga de cada carga |
@@ -78,7 +80,9 @@ local ok, err = pcall(SFSNetwork.SendMessage, MsgDefines.<NOMBRE>, <params...>)
 Ids: `2xx` = tab Lucha · `1xx`/`3xx` = otros tabs.
 `2060100` = **Kit de reparación** (Lucha — recomendada dic-2026).
 
-**Acción** ✅ `SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, sci.recommendId)`
+**Acciones** ✅
+- `SFSNetwork.SendMessage(MsgDefines.AlScienceNumFresh, scienceId)` (`al.science.refreshNum`, requiere `scienceId`) — sincroniza `useNum` y `timePoint` desde el server.
+- `SFSNetwork.SendMessage(MsgDefines.AlScienceDonate, scienceId)` — dona 1 carga gratuita.
 
 **Efecto económico** — medido en vivo:
 

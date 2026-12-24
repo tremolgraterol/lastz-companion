@@ -377,6 +377,9 @@ class TestDomainModules(unittest.TestCase):
         # config + lua_scripts
         self.assertIn('llm_enabled', config.CFG)
         self.assertTrue(lua_scripts.LUA_WATCH_CLAIMS)
+        self.assertIn('GetResDonateRestCount', lua_scripts.LUA_WATCH_CLAIMS)
+        self.assertIn('AlScienceNumFresh', lua_scripts.LUA_WATCH_CLAIMS)
+        self.assertIn('CanDonateScience', lua_scripts.LUA_WATCH_CLAIMS)
         self.assertTrue(lua_scripts.LUA_MEMBERS_DUMP)
 
         # chatbot funciona directo sin pasar por lastz_agent
