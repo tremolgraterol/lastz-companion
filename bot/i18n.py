@@ -72,7 +72,24 @@ EN = {
     # --- tarjetas estado ---
     '🎮 JUEGO': '🎮 GAME', '🛡️ ALIANZA': '🛡️ ALLIANCE',
     '👤 JUGADOR': '👤 PLAYER', '👥 MIEMBROS ONLINE': '👥 MEMBERS ONLINE',
+    '👥 ONLINE': '👥 ONLINE', '🤖 WATCH': '🤖 WATCH',
+    '📋 ACTIVIDAD': '📋 ACTIVITY',
     '⚔ VS HOY': '⚔ VS TODAY', '📋 ÚLTIMA ACTIVIDAD': '📋 LAST ACTIVITY',
+    '🏆 MIS KPIs EN LA ALIANZA (posición interna)':
+    '🏆 MY ALLIANCE KPIs (alliance rank)',
+    '⚔ VS HOY (alianza)': '⚔ VS TODAY (alliance)',
+    '🏆 VS SEMANA (alianza)': '🏆 VS WEEK (alliance)',
+    '⭐ SCORE GENERAL (alianza)': '⭐ OVERALL SCORE (alliance)',
+    '💪 PODER (alianza)': '💪 POWER (alliance)',
+    '💀 MATANZAS (alianza)': '💀 KILLS (alliance)',
+    '🤝 CONTRIBUCIÓN (alianza)': '🤝 CONTRIBUTION (alliance)',
+    'esperando snapshot…': 'waiting for snapshot…',
+    'Nos %s vs %s': 'Us %s vs %s',
+    'hoy +%s': 'today +%s',
+    'Watch activo cada ~45s: ayudas · hospital · correo · regalos · radar · chat · alertas · VS  |  Detalle en vivo → Logs':
+    'Watch runs every ~45s: helps · hospital · mail · gifts · radar · chat · alerts · VS  |  Live details → Logs',
+    '−Poder': '−Power', 'Granjas': 'Farms', 'Activos': 'Active', 'Medios': 'Mid',
+    'Eficientes': 'Efficient',
     'Qué hace el bot ahora': 'What the bot does now',
     'El watch trabaja solo cada ~45s:\n\n'
     '• Ayuda a todos los aliados (puntos de alianza)\n'

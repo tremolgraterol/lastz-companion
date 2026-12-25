@@ -723,6 +723,126 @@ def live_report(ranking_dir, semana=None):
     return fecha, rows
 
 
+def report_kpi_counts(rows):
+    """Conteos por estado y perdida de poder para la barra KPI de Informes."""
+    rows = rows or []
+    cnt = collections.Counter(r.get('estado_key') for r in rows)
+    loss = sum(
+        1 for r in rows
+        if r.get('has_baseline') and not r.get('nuevo')
+        and int(r.get('delta_poder') or 0) < 0
+    )
+    return dict(
+        total=len(rows),
+        principals=sum(1 for r in rows if not r.get('farm')),
+        elite=cnt.get('elite', 0),
+        eficiente=cnt.get('eficiente', 0),
+        activo=cnt.get('activo', 0),
+        medio=cnt.get('medio', 0),
+        nuevo=cnt.get('nuevo', 0),
+        sin_aporte=cnt.get('sin_aporte', 0),
+        inactivo=cnt.get('inactivo', 0),
+        farm=cnt.get('farm', 0),
+        perdida_poder=loss,
+    )
+
+
+def _alliance_rank(rows, key_fn, target_norm):
+    """Posicion 1-based dentro de la alianza (solo alianza, nunca global)."""
+    if not rows or not target_norm:
+        return 0, len(rows)
+    ordered = sorted(rows, key=key_fn, reverse=True)
+    for i, r in enumerate(ordered, 1):
+        if _norm_key(r.get('nombre') or '') == target_norm:
+            return i, len(ordered)
+    return 0, len(ordered)
+
+
+def player_kpis(ranking_dir, player_name, semana=None):
+    """KPIs personales con posicion exacta DENTRO DE LA ALIANZA:
+    VS hoy, VS semana, Score general, Poder (+delta), Matanzas (+delta) y
+    Contribucion semanal/diaria."""
+    tkey = _norm_key(player_name)
+    fecha, rows = live_report(ranking_dir, semana)
+    me_row = None
+    if tkey:
+        for r in rows:
+            if _norm_key(r.get('nombre') or '') == tkey:
+                me_row = r
+                break
+
+    # VS de hoy (posicion dentro de 'mia' = mi alianza)
+    vt = live_vs_today(ranking_dir)
+    vs_today = 0
+    vs_today_rank = 0
+    vs_today_n = 0
+    vs_today_team = 0
+    vs_today_rival = 0
+    vs_today_tema = ''
+    if vt and vt.get('mia'):
+        mia = sorted(vt['mia'], key=lambda x: (-int(x[2] or 0), int(x[0] or 0)))
+        vs_today_n = len(mia)
+        vs_today_team = int(vt.get('mia_total') or 0)
+        vs_today_rival = int(vt.get('rival_total') or 0)
+        vs_today_tema = (vt.get('tema') or '').strip()
+        if tkey:
+            for idx, (_p, nm, sc) in enumerate(mia, 1):
+                if _norm_key(nm) == tkey:
+                    vs_today = int(sc or 0)
+                    vs_today_rank = idx
+                    break
+
+    if not me_row:
+        return dict(
+            found=False, fecha=fecha or '',
+            vs_today=vs_today, vs_today_rank=vs_today_rank, vs_today_n=vs_today_n,
+            vs_today_team=vs_today_team, vs_today_rival=vs_today_rival,
+            vs_today_tema=vs_today_tema,
+        )
+
+    principals = [r for r in rows if not r.get('farm')] or rows
+    score_pool = rows if me_row.get('farm') else principals
+
+    vs_sem_rk, vs_sem_n = _alliance_rank(
+        rows, lambda r: (int(r.get('vs_sem') or 0), float(r.get('score') or 0)), tkey)
+    sc_rk, sc_n = _alliance_rank(
+        score_pool, lambda r: (float(r.get('score') or 0), int(r.get('vs_sem') or 0)), tkey)
+    pw_rk, pw_n = _alliance_rank(
+        rows, lambda r: (int(r.get('poder') or 0), int(r.get('matanzas') or 0)), tkey)
+    kl_rk, kl_n = _alliance_rank(
+        rows, lambda r: (int(r.get('matanzas') or 0), int(r.get('poder') or 0)), tkey)
+    ct_rk, ct_n = _alliance_rank(
+        rows, lambda r: (int(r.get('contrib_sem') or 0), int(r.get('contrib_dia') or 0)), tkey)
+
+    has_d = bool(me_row.get('has_baseline') and not me_row.get('nuevo'))
+    return dict(
+        found=True,
+        fecha=fecha or '',
+        nombre=me_row.get('nombre') or player_name,
+        rango=int(me_row.get('rango') or 0),
+        nivel=int(me_row.get('nivel') or 0),
+        estado_key=me_row.get('estado_key') or '',
+        estado_lbl=me_row.get('estado_lbl') or '',
+        horas_sem=float(me_row.get('horas_sem') or 0.0),
+        vs_today=vs_today, vs_today_rank=vs_today_rank, vs_today_n=vs_today_n,
+        vs_today_team=vs_today_team, vs_today_rival=vs_today_rival,
+        vs_today_tema=vs_today_tema,
+        vs_sem=int(me_row.get('vs_sem') or 0),
+        vs_sem_rank=vs_sem_rk, vs_sem_n=vs_sem_n,
+        score=float(me_row.get('score') or 0.0),
+        score_rank=sc_rk, score_n=sc_n,
+        poder=int(me_row.get('poder') or 0),
+        delta_poder=int(me_row.get('delta_poder') or 0) if has_d else 0,
+        poder_rank=pw_rk, poder_n=pw_n,
+        matanzas=int(me_row.get('matanzas') or 0),
+        delta_kills=int(me_row.get('delta_kills') or 0) if has_d else 0,
+        kills_rank=kl_rk, kills_n=kl_n,
+        contrib_sem=int(me_row.get('contrib_sem') or 0),
+        contrib_dia=int(me_row.get('contrib_dia') or 0),
+        contrib_rank=ct_rk, contrib_n=ct_n,
+    )
+
+
 # ================= DISPARADORES DE REPORTES EN CHAT (R4/R5) =================
 
 _ES_CMDS = {

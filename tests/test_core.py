@@ -274,6 +274,30 @@ class TestDashboardData(unittest.TestCase):
         self.assertGreaterEqual(by['ShortCarry']['score'], 60.0)
         self.assertEqual(by['ShortCarry']['estado_key'], 'eficiente')
 
+        # KPI counts para barra de Informes
+        import reports
+        kcnt = reports.report_kpi_counts(rows)
+        self.assertEqual(kcnt['total'], 6)
+        self.assertEqual(kcnt['farm'], 1)
+        self.assertEqual(kcnt['nuevo'], 1)
+        self.assertEqual(kcnt['inactivo'], 1)
+        self.assertEqual(kcnt['sin_aporte'], 1)
+        self.assertEqual(kcnt['eficiente'], 1)
+        self.assertEqual(kcnt['perdida_poder'], 2)  # BurnedFighter + Quitter
+
+        # KPIs personales con posicion DENTRO DE LA ALIANZA (nunca global)
+        pk = reports.player_kpis(self.dir, 'ShortCarry', semana='2026-W52')
+        self.assertTrue(pk['found'])
+        self.assertEqual(pk['poder_n'], 6)
+        self.assertEqual(pk['poder_rank'], 2)   # NewWhale(170M) > ShortCarry(104M)
+        self.assertEqual(pk['kills_rank'], 3)   # NewWhale(1.5M) > BurnedFighter(215K) > ShortCarry(101K)
+        self.assertEqual(pk['contrib_rank'], 2) # BurnedFighter(100K) > ShortCarry(85K)
+        self.assertEqual(pk['vs_sem_rank'], 2)  # BurnedFighter(18M) > ShortCarry(12M)
+        self.assertEqual(pk['vs_today_rank'], 2)
+        self.assertEqual(pk['vs_today_n'], 5)   # 5 filas en 'mia' del duelo
+        self.assertEqual(pk['score_n'], 5)      # 5 cuentas principales (sin farm)
+        self.assertEqual(pk['score_rank'], 2)   # BurnedFighter > ShortCarry
+
 
 class TestChatbotFilters(unittest.TestCase):
     @classmethod
