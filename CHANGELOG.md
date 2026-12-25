@@ -1,0 +1,97 @@
+# Changelog
+
+All notable changes to **lastz-companion** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+- Added repository governance and community health files (`SECURITY.md`, `LICENSE`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, Issue/PR templates, `.github/FUNDING.yml`).
+- Added live GitHub Release and Downloads badges across all 12 READMEs.
+- Anonymized public screenshots (`img/dashboard-status.png`, `img/info.jpeg`) and removed personal/server identifiers across docs, code defaults, and Wiki.
+- Documented the complete 0–100 Score methodology (preamble, objectives, scope, formula, design rationale, and status rules) in the READMEs and Wiki (`Scoring-and-Reports` / `Ranking-y-baremo`).
+
+## [1.0.24] - 2026-12-24
+### Fixed
+- `db.vs_today()` now selects the most recent saved game-day snapshot (`ORDER BY dia DESC, ts DESC`) so UTC/game-time day rollovers show immediately even when local PC time is still on the previous calendar date.
+- Replaced ambiguous `"Us"` label on the Duel bar with the live alliance `[TAG]` (`[TAG] X vs Rival Y`).
+- Adjusted default window height (`960x760`) and vertical padding so the bottom action bar is always visible without resizing.
+
+## [1.0.23] - 2026-12-24
+### Changed
+- Redesigned the **Status** tab into compact alliance KPI cards with `#rank / N` badges and proportional progress bars (no vertical stretching on maximized windows).
+- Added a two-column lower dashboard: live **Today's VS Duel** tug-of-war bar + Alliance Top 5 on the left, and clickable **Alliance Health** tiles + live recent watch events on the right.
+### Fixed
+- Fixed daily VS reset handling so live new-day scores are never overwritten by yesterday's higher snapshot.
+
+## [1.0.22] - 2026-12-24
+### Added
+- Personal alliance KPI grid on the **Status** tab showing internal alliance ranks (`#pos / N`) for VS Today, VS Week, Overall Score, Power, Kills, and Contribution (`reports.player_kpis`).
+- Clickable KPI status summary bar above the **Reports** table (`All`, `Elite`, `Efficient`, `Active`, `Mid`, `New`, `No output`, `Inactive`, `-Power`, `Farms`).
+
+## [1.0.21] - 2026-12-24
+### Fixed
+- Fixed stalled alliance tech donations when the Alliance Tech panel stays closed: switched from stale cached `sci.useNum` to live `GetResDonateRestCount()`, synchronized via `AlScienceNumFresh(scienceId)`, added `CanDonateScience` fallback, and guarded `LUA_STATUS` when `MailDataManager` is nil.
+
+## [1.0.20] - 2026-12-23
+### Added
+- Direct `!metodo` / `!formula` / `!method` chat command returning the exact 0–100 Score formula without LLM involvement.
+- Documented all bot report commands and Score calculation rules inside `bot/game_knowledge.md` + `bot/chatbot.py` topic aliases so the LLM never hallucinates report definitions.
+### Changed
+- Clarified the `!top` chat header (`Top N Score (0-100 · VS+Contrib+Kills+ΔPower+Act)`).
+
+## [1.0.19] - 2026-12-23
+### Fixed
+- Added `reports.normalize_report_cmd()` to handle human command variations (`Reporte!`, `¡Reporte!`, `/reporte`, rich-text `@mention` tags, multi-word aliases, and bare commands in `r4r5`).
+
+## [1.0.18] - 2026-12-23
+### Added
+- 3 daily Alliance Duel (VS) strategy reminders (`00:00`, `08:00`, `16:00` game time) posted to the Alliance Announcement board and alliance chat, deduplicated per slot.
+### Fixed
+- Fixed `Localization.GetString(tonumber(k))` lookup in `LUA_SCIENCE_DUMP` and added French Christmas alias (`balayage`) in `bot/chatbot.py`.
+
+## [1.0.17] - 2026-12-23
+### Added
+- Christmas event documentation (Xmas Camp distance milestones & Quick Sweep, Gift Prep & Parade Party rules, Snowball Fight, Lucky Gift Machine) in `bot/game_knowledge.md` with multilingual aliases.
+### Changed
+- Pointed NSIS Desktop and Start Menu shortcuts directly to `lastz-companion.exe` (eliminating `.bat` console flash and enabling Windows taskbar pinning).
+
+## [1.0.16] - 2026-12-22
+### Changed
+- Resolved all 21 real in-game research branch names via `Localization.GetString` and switched Spanish Tech Advisor labels to `"Insignias (Mié)"` / `"Solo recursos"`.
+
+## [1.0.15] - 2026-12-22
+### Fixed
+- Fixed Tkinter `_tkinter.TclError: bad screen distance "6 2"` on `tk.Label` in the Tech tab and missing `columns=` in the baremo Treeview.
+
+## [1.0.14] - 2026-12-22
+### Added
+- Private **Tech Advisor** (`🔬 Tech`) tab reading all 21 personal research branches passively from `DataCenter.ScienceDataManager` / `ScienceTemplateManager` with day-aware badge/resource recommendations (100% private, never sent to chat).
+
+## [1.0.13] - 2026-12-22
+### Added
+- Sortable headers, search box, `Online / Offline` filter, `Hide farms`, and accumulated `Today | Week | Total | Sess. | Last seen` columns in the **Activity** tab.
+### Fixed
+- Fixed ghost-online presence sessions across watch restarts via `base`-wave reconciliation and deduplicated CSV-to-SQLite presence imports.
+
+## [1.0.12] - 2026-12-22
+### Fixed
+- Restored real total Power and Kills (+ weekly deltas) in **Reports** and `!player` using live `LuaEntry.Player.power`.
+- Added personal-progress question filter (`_PERSONAL_Q`), anti-fabrication prompt rules, and `_lang_mismatch` guard in `bot/chatbot.py`.
+
+## [1.0.11] - 2026-12-22
+### Added
+- Modular domain architecture (`config.py`, `lua_scripts.py`, `transport.py`, `chatbot.py`, `alliance_data.py`, `reports.py`, `db.py`) allowing Frida-free unit tests in CI.
+- Daily Duel ranking (`!duel` / `!vs today`) and hybrid natural-language report detection.
+
+## [1.0.10] - 2026-12-22
+### Fixed
+- Capped `chat_new()` payload at 25 messages / 5,500 chars to avoid the 8 KB `Debug.Log` drop and reattach loops.
+- Improved French question detection without `?`, added StressWar planner references, and switched dashboard to normal window mode with optional `📌` pin.
+
+## [1.0.9] - 2026-12-22
+### Added
+- Unified general tracking report (0–100 activity-weighted Score, `Before vs Now` deltas, War vs Drop power loss, automatic statuses) and hardened NSIS installer.
+
+## [1.0.0] - [1.0.8] - 2026-12-21
+### Added
+- Initial public releases: PyInstaller `--onedir` single-app desktop dashboard (`lastz-companion.exe`), NSIS installer with SignPath Authenticode code signing, SQLite storage (`ranking/lastz.db`), 12-language documentation, local LM Studio chatbot, event-driven help/hospital queues, daily claims, and incoming attack Windows toast alerts.
