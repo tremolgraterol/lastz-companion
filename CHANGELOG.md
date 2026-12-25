@@ -4,6 +4,12 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.28] - 2026-12-25
+### Added
+- **Dedicated `Alliance / Alianza` column in Reports:** always visible right after `Player / Jugador`, showing the active alliance `[TAG]` for current members and the live destination (`[TAG]`, `No alliance`, `Banned`, or `—`) for former members.
+- Click the **`Alliance / Alianza`** header to sort/group players by alliance, and type any alliance tag, alliance name, or renamed player nick directly into **Search** to filter across active & former members.
+- **CSV Export** now includes the `alianza` column and exports former members (`ex_miembros_<week>.csv`) when the `Former / Ex-miembros` filter is active.
+
 ## [1.0.27] - 2026-12-25
 ### Added
 - **Former-member current location tracking** (`db.save_former_location`, `db.former_locations`, `LUA_USER_LOOKUP_SEND/READ`, `LastZAgent.lookup_user` / `_former_loc_tick`, CLI `exloc`): gently queries live player profiles by UID (`get.new.user.info`, at most 1 stale UID per watch cycle, refreshed every 12h) to track which alliance former members moved to (and detect renames or no-alliance/banned status).

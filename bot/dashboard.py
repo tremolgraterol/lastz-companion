@@ -675,12 +675,32 @@ class App(tk.Tk):
 
     def _ally_tag_label(self):
         ally = getattr(self, '_ally', None) or ''
+        if not ally:
+            try:
+                import json as _j
+                with open(os.path.join(RANK, '.watch_state.json'),
+                          encoding='utf-8') as _f:
+                    ally = str(_j.load(_f).get('ally') or '')
+            except Exception:
+                ally = ''
         parts = [p.strip() for p in ally.split('|')]
         if len(parts) > 1 and parts[1] and parts[1] != '?':
             return '[%s]' % parts[1]
         if parts and parts[0] and parts[0] != '?':
             return parts[0][:10]
         return _('Alianza')
+
+    def _row_alliance(self, r):
+        if r.get('estado_key') == 'ex':
+            if int(r.get('cur_ban') or 0) > 0:
+                return _('Baneado')
+            abbr = (r.get('cur_ally_abbr') or '').strip()
+            if abbr:
+                return '[%s]' % abbr
+            if r.get('loc_ts'):
+                return _('Sin alianza')
+            return '—'
+        return self._ally_tag_label()
 
     def _short_k_val(self, v):
         v = int(v or 0)
@@ -1087,16 +1107,17 @@ class App(tk.Tk):
 
     # ================= TAB INFORMES (seguimiento general + filtro) =================
     INF_COLS = [('pos', '#', 32),
-                ('nombre', _('Jugador'), 130),
-                ('rango', _('Rango'), 44),
+                ('nombre', _('Jugador'), 128),
+                ('alianza', _('Alianza'), 76),
+                ('rango', _('Rango'), 42),
                 ('nivel', 'HQ', 34),
                 ('estado_lbl', _('Estado'), 82),
-                ('score', _('Score'), 48),
-                ('min_sem', _('Horas'), 48),
-                ('poder', _('Poder'), 112),
-                ('matanzas', _('Matanzas'), 102),
-                ('contrib_sem', _('Contrib.'), 72),
-                ('vs_sem', _('VS sem'), 78),
+                ('score', _('Score'), 46),
+                ('min_sem', _('Horas'), 46),
+                ('poder', _('Poder'), 108),
+                ('matanzas', _('Matanzas'), 98),
+                ('contrib_sem', _('Contrib.'), 70),
+                ('vs_sem', _('VS sem'), 76),
                 ('dias_off', _('Off'), 36)]
 
     INF_FILTERS = [
@@ -1421,7 +1442,7 @@ class App(tk.Tk):
         if self._vs_sort[0] == col:
             self._vs_sort = (col, not self._vs_sort[1])
         else:
-            self._vs_sort = (col, col not in ('nombre', 'estado_lbl'))
+            self._vs_sort = (col, col not in ('nombre', 'alianza', 'estado_lbl'))
         self._render_vs()
 
     def _fmt_poder(self, v):
@@ -1497,24 +1518,43 @@ class App(tk.Tk):
                     highlightthickness=2 if active else 1,
                 )
 
+        def _match_q(r):
+            if not q:
+                return True
+            if q in (r.get('nombre') or '').lower():
+                return True
+            if q in self._row_alliance(r).lower():
+                return True
+            if q in (r.get('cur_ally_name') or '').lower():
+                return True
+            if q in (r.get('cur_name') or '').lower():
+                return True
+            return False
+
         if fk == 'ex':
             rows = [r for r in getattr(self, '_ex_rows', [])
-                    if (not q or q in r['nombre'].lower())
+                    if _match_q(r)
                     and not (hide_farm and r['farm'])]
         else:
             rows = [r for r in self._vs_rows
-                    if (not q or q in r['nombre'].lower())
+                    if _match_q(r)
                     and not (hide_farm and r['farm'])
                     and _match_flt(r)]
-            # Si el usuario busca un nombre que ya salio de la alianza, incluirlo del historico
+            # Si el usuario busca un nombre o alianza que ya salio, incluirlo del historico
             if q and fk == 'todos':
                 ex_m = [r for r in getattr(self, '_ex_rows', [])
-                        if q in r['nombre'].lower()
+                        if _match_q(r)
                         and not (hide_farm and r['farm'])]
                 rows.extend(ex_m)
         col, desc = self._vs_sort
         if col == 'nombre':
             rows.sort(key=lambda r: r['nombre'].lower(), reverse=desc)
+        elif col == 'alianza':
+            def _al_key(r):
+                al = self._row_alliance(r)
+                empty = (al == '—')
+                return (1 if empty else 0, al.lower(), -r.get('poder', 0))
+            rows.sort(key=_al_key, reverse=desc)
         elif col == 'estado_lbl':
             rows.sort(key=lambda r: (_ESTADO_ORDER.get(r.get('estado_key'), 9),
                                      -r.get('score', 0)), reverse=desc)
@@ -1524,6 +1564,7 @@ class App(tk.Tk):
         self.tv_inf.delete(*self.tv_inf.get_children())
         self._inf_row_by_iid = {}
         for i, r in enumerate(rows, 1):
+            al_txt = self._row_alliance(r)
             rg = ('R%d' % r['rango']) if r['rango'] > 0 else '—'
             nv = str(r['nivel']) if r['nivel'] > 0 else '—'
             if fk == 'perdida_poder':
@@ -1543,7 +1584,7 @@ class App(tk.Tk):
                    if r.get('estado_key') == 'ex'
                    else ('ON' if r['online']
                          else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d')))
-            vals = (i, r['nombre'], rg, nv, est_txt, sc_txt,
+            vals = (i, r['nombre'], al_txt, rg, nv, est_txt, sc_txt,
                     self._fmt_horas(r.get('min_sem', 0)),
                     self._fmt_poder_cell(r),
                     self._fmt_kills_cell(r),
@@ -1865,15 +1906,22 @@ class App(tk.Tk):
 
     def _export_report_csv(self):
         sem = self.var_week.get() if hasattr(self, 'var_week') else 'reporte'
+        fk = self._inf_filter_key()
         os.makedirs(RANK, exist_ok=True)
-        out = os.path.join(RANK, 'reporte_%s.csv' % sem)
-        rows = sorted(self._vs_rows,
-                      key=lambda r: (r.get('score', 0), r.get('poder', 0)),
-                      reverse=True)
+        if fk == 'ex':
+            out = os.path.join(RANK, 'ex_miembros_%s.csv' % sem)
+            rows = sorted(getattr(self, '_ex_rows', []),
+                          key=lambda r: (r.get('poder', 0), r.get('nombre', '')),
+                          reverse=True)
+        else:
+            out = os.path.join(RANK, 'reporte_%s.csv' % sem)
+            rows = sorted(self._vs_rows,
+                          key=lambda r: (r.get('score', 0), r.get('poder', 0)),
+                          reverse=True)
         try:
             with open(out, 'w', newline='', encoding='utf-8-sig') as f:
                 w = csv.writer(f)
-                w.writerow(['pos', 'nombre', 'rango', 'hq', 'estado',
+                w.writerow(['pos', 'nombre', 'alianza', 'rango', 'hq', 'estado',
                             'motivo_poder', 'score', 'score_hq', 'score_hq_raw',
                             'produccion', 'horas_sem', 'sesiones',
                             'poder_antes', 'poder_ahora', 'delta_poder',
@@ -1882,7 +1930,7 @@ class App(tk.Tk):
                             'vs_sem', 'vs_4sem', 'dias_off', 'tipo'])
                 for i, r in enumerate(rows, 1):
                     w.writerow([
-                        i, r['nombre'],
+                        i, r['nombre'], self._row_alliance(r),
                         ('R%d' % r['rango']) if r['rango'] > 0 else '',
                         r['nivel'], r.get('estado_lbl', ''),
                         r.get('motivo_poder', ''),
@@ -2195,12 +2243,31 @@ class App(tk.Tk):
                 self._online = int(m2.group(1))
             ma = re.search(r'\[watch\] ally: (.+)', l)
             if ma:
-                self._ally = ma.group(1).strip()
+                new_ally = ma.group(1).strip()
+                if new_ally != getattr(self, '_ally', None):
+                    self._ally = new_ally
+                    self._ally_dirty = True
+            if '[watch] ex-miembro:' in l:
+                self._ex_dirty = True
             mm = re.search(r'\[watch\] me: (.+)', l)
             if mm:
                 self._me = mm.group(1).strip()
             if any(k in l for k in self.INTEREST):
                 self._lines.append(l)
+
+        if getattr(self, '_ex_dirty', False):
+            self._ex_dirty = False
+            try:
+                self._ex_rows = former_members_report(RANK)
+                self._render_vs()
+            except Exception:
+                pass
+        elif getattr(self, '_ally_dirty', False):
+            self._ally_dirty = False
+            try:
+                self._render_vs()
+            except Exception:
+                pass
 
         self.chips['vs'].config(
             text=_('VS hoy: ') + (format(self._vs, ',') if self._vs is not None else '—'))

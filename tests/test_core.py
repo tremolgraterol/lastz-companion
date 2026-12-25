@@ -710,14 +710,14 @@ class TestDomainModules(unittest.TestCase):
                 i18n._LANG = 'es'
                 f_es = reports.former_members_report(td)
                 by_nm = {r['nombre']: r for r in f_es}
-                self.assertEqual(by_nm['MovedPlayer']['estado_lbl'], 'Ex · [ALLY]')
+                self.assertEqual(by_nm['MovedPlayer']['estado_lbl'], 'Ex (12-22)')
                 self.assertEqual(by_nm['MovedPlayer']['cur_ally_abbr'], 'ALLY')
                 self.assertEqual(by_nm['OldLegacy']['estado_lbl'], 'Ex (12-22)')
 
                 i18n._LANG = 'en'
                 f_en = reports.former_members_report(td)
                 by_en = {r['nombre']: r for r in f_en}
-                self.assertEqual(by_en['MovedPlayer']['estado_lbl'], 'Former · [ALLY]')
+                self.assertEqual(by_en['MovedPlayer']['estado_lbl'], 'Former (12-22)')
 
                 # Ficha de jugador incluye ubicacion actual + rename
                 det = reports.player_detail(td, by_nm['MovedPlayer'], lang='es')

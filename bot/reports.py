@@ -773,10 +773,6 @@ def former_members_report(ranking_dir):
         cur_ban = int(loc.get('ban_type') or 0)
         if cur_ban > 0:
             est_lbl = '%s · %s' % (_('Ex'), _('Baneado'))
-        elif cur_abbr:
-            est_lbl = '%s · [%s]' % (_('Ex'), cur_abbr)
-        elif loc.get('ts'):
-            est_lbl = '%s · %s' % (_('Ex'), _('Sin alianza'))
         elif tag_dt:
             est_lbl = '%s (%s)' % (_('Ex'), tag_dt)
         else:
