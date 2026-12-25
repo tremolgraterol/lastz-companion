@@ -621,3 +621,85 @@ def former_members(ranking_dir):
     out = list(best.values())
     out.sort(key=lambda r: (r['fecha'], r['poder']), reverse=True)
     return out
+
+
+def member_timeline(ranking_dir, uid='', nombre=''):
+    """Devuelve el historial completo guardado en SQLite para un jugador
+    (activo o ex-miembro): dict(metrics=[...], vs=[...], last_pres='')."""
+    nk = ''.join((nombre or '').lower().split())
+    u = str(uid or '')
+    real_uid = u if (u and not u.startswith('csv:')) else ''
+    if not real_uid and not nk:
+        return dict(metrics=[], vs=[], last_pres='')
+    try:
+        con = connect(ranking_dir)
+    except Exception:
+        return dict(metrics=[], vs=[], last_pres='')
+    try:
+        # 1) member_metrics: por uid real o nombre exacto (case-insensitive)
+        all_m = con.execute(
+            'SELECT fecha, uid, nombre, rango, nivel, poder, matanzas,'
+            ' contrib_dia, contrib_sem, online, offline_ms, ts'
+            ' FROM member_metrics ORDER BY fecha DESC, ts DESC').fetchall()
+        m_by_fecha = {}
+        found_uid = real_uid
+        for (fecha, muid, mnm, rango, nivel, poder, matanzas,
+             cdia, csem, online, off_ms, ts) in all_m:
+            mu = str(muid or '')
+            mnk = ''.join((mnm or '').lower().split())
+            match = ((found_uid and mu == found_uid)
+                     or (nk and mnk == nk))
+            if not match:
+                continue
+            if not found_uid and mu and not mu.startswith('csv:'):
+                found_uid = mu
+            if fecha not in m_by_fecha:
+                m_by_fecha[fecha] = dict(
+                    fecha=fecha, uid=mu, nombre=mnm or nombre,
+                    rango=int(rango or 0), nivel=int(nivel or 0),
+                    poder=int(poder or 0), matanzas=int(matanzas or 0),
+                    contrib_dia=int(cdia or 0), contrib_sem=int(csem or 0),
+                    online=bool(online), offline_ms=int(off_ms or 0),
+                    ts=ts or '')
+        metrics = sorted(m_by_fecha.values(),
+                         key=lambda r: r['fecha'], reverse=True)
+
+        # 2) vs_snapshots ('mia'): ultimo snapshot por (dia, tema)
+        all_v = con.execute(
+            'SELECT dia, tema, ts, pos, nombre, score FROM vs_snapshots'
+            ' WHERE alianza=? ORDER BY dia DESC, ts DESC',
+            ('mia',)).fetchall()
+        v_by_dt = {}
+        for dia, tema, ts, pos, vnm, sc in all_v:
+            if nk and ''.join((vnm or '').lower().split()) != nk:
+                continue
+            k = (dia, tema)
+            if k not in v_by_dt:
+                v_by_dt[k] = dict(
+                    dia=dia, tema=tema or '', pos=int(pos or 0),
+                    score=int(sc or 0), ts=ts or '')
+        vs_hist = sorted(v_by_dt.values(),
+                         key=lambda r: r['dia'], reverse=True)
+
+        # 3) ultimo evento en presence_events
+        last_pres = ''
+        if found_uid:
+            pr = con.execute(
+                'SELECT ts, evento FROM presence_events WHERE uid=?'
+                ' ORDER BY ts DESC LIMIT 1', (found_uid,)).fetchone()
+            if pr:
+                last_pres = '%s (%s)' % (pr[0][:16].replace('T', ' '), pr[1])
+        elif nombre:
+            pr = con.execute(
+                'SELECT ts, evento FROM presence_events WHERE lower(nombre)=lower(?)'
+                ' ORDER BY ts DESC LIMIT 1', (nombre,)).fetchone()
+            if pr:
+                last_pres = '%s (%s)' % (pr[0][:16].replace('T', ' '), pr[1])
+    except Exception:
+        return dict(metrics=[], vs=[], last_pres='')
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+    return dict(uid=found_uid, metrics=metrics, vs=vs_hist, last_pres=last_pres)

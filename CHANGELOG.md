@@ -4,6 +4,12 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.26] - 2026-12-25
+### Added
+- **Interactive Player Detail Card** (`reports.player_detail`, `db.member_timeline`): double-click or press `Enter` on any player (active or former) in **Reports** or **Activity** to open a detailed popup with 6 KPIs, daily metrics timeline, and VS Duel history.
+- **One-click Copy & Context Menu:** right-click any player row (or press `Ctrl+C`) to copy exact player name (including Unicode/CJK symbols), copy the 1-line summary card, or copy full history; also added buttons inside the Player Card with instant clipboard feedback.
+- Added a clickable **`Former / Ex-miembros`** KPI pill to the **Reports** KPI bar for 1-click access to historical former members.
+
 ## [1.0.25] - 2026-12-25
 ### Added
 - **Former-member historical lookup (`db.former_members`, `reports.former_members_report`):** players who left or transferred out of the alliance remain queryable with their last recorded snapshot (rank, HQ, Power, Kills, Contribution, last-week VS, and last seen date) without polluting active alliance metrics.

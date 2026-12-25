@@ -88,6 +88,7 @@ from reports import (
     live_report,
     live_vs,
     live_vs_4w,
+    player_detail,
     player_kpis,
     report_kpi_counts,
     science_advice,
@@ -960,6 +961,10 @@ class App(tk.Tk):
                     cid, text=label,
                     command=lambda c=cid: self._sort_activity(c))
         self.tv_act.pack(fill='both', expand=True, padx=6, pady=(0, 4))
+        self.tv_act.bind('<Double-1>', self._on_act_dblclick)
+        self.tv_act.bind('<Return>', self._on_act_dblclick)
+        self.tv_act.bind('<Button-3>', self._on_act_rclick)
+        self.tv_act.bind('<Control-c>', self._on_act_ctrl_c)
         # imagenes del proyecto DEBAJO — solo si existen (admin local)
         if any(os.path.exists(p) for p, _ in (
                 (os.path.join(RANK, 'presencia.png'), ''),
@@ -1120,6 +1125,7 @@ class App(tk.Tk):
         ('inactivo', 'inactivo', _('Inactivo'), '#be5046'),
         ('perdida_poder', 'perdida_poder', _('−Poder'), '#e06c75'),
         ('farm', 'farm', _('Granjas'), '#7f848e'),
+        ('ex', 'ex', _('Ex-miembros'), '#9aa2b1'),
     ]
 
     def _tab_informes(self, nb):
@@ -1208,6 +1214,17 @@ class App(tk.Tk):
         self.tv_inf.configure(yscrollcommand=sb_inf.set)
         sb_inf.pack(side='right', fill='y')
         self.tv_inf.pack(side='left', fill='both', expand=True)
+
+        self._inf_row_by_iid = {}
+        self.tv_inf.bind('<Double-1>', self._on_inf_dblclick)
+        self.tv_inf.bind('<Return>', self._on_inf_dblclick)
+        self.tv_inf.bind('<Button-3>', self._on_inf_rclick)
+        self.tv_inf.bind('<Control-c>', self._on_inf_ctrl_c)
+        self.lbl_inf_hint = ttk.Label(
+            f,
+            text=_('Doble clic o clic derecho en un jugador para abrir ficha / copiar'),
+            foreground='#7f848e', font=('Segoe UI', 8))
+        self.lbl_inf_hint.pack(fill='x', padx=10, pady=(0, 3))
 
         self._vs_rows = []
         self._ex_rows = []
@@ -1470,6 +1487,7 @@ class App(tk.Tk):
         # Actualizar conteos y resalte de la barra KPI de Informes
         if hasattr(self, '_inf_kpi_widgets'):
             kcnt = report_kpi_counts(self._vs_rows)
+            kcnt['ex'] = len(getattr(self, '_ex_rows', []))
             for k_fk, ck, _ttl, _col in self.INF_KPI_DEFS:
                 box, lv, lt, _c = self._inf_kpi_widgets[k_fk]
                 lv.config(text=str(kcnt.get(ck, 0)))
@@ -1504,6 +1522,7 @@ class App(tk.Tk):
             rows.sort(key=lambda r: (r.get(col, 0), r.get('poder', 0)),
                       reverse=desc)
         self.tv_inf.delete(*self.tv_inf.get_children())
+        self._inf_row_by_iid = {}
         for i, r in enumerate(rows, 1):
             rg = ('R%d' % r['rango']) if r['rango'] > 0 else '—'
             nv = str(r['nivel']) if r['nivel'] > 0 else '—'
@@ -1531,8 +1550,9 @@ class App(tk.Tk):
                     self._fmt_num(r['contrib_sem']),
                     self._fmt_num(r['vs_sem']),
                     off)
-            self.tv_inf.insert('', 'end', values=vals,
-                               tags=(tag,) if tag else ())
+            iid = self.tv_inf.insert('', 'end', values=vals,
+                                     tags=(tag,) if tag else ())
+            self._inf_row_by_iid[iid] = r
         if hasattr(self, 'lbl_inf'):
             has_metrics = any(r['poder'] > 0 or r['matanzas'] > 0
                               or r['contrib_sem'] > 0 for r in self._vs_rows)
@@ -1594,6 +1614,248 @@ class App(tk.Tk):
                 self._vs_sort = ('score' if has_metrics else 'vs_sem', True)
         self._render_vs()
         self._update_status_kpis()
+
+    # ---------- Ficha de jugador + copiar nombre/datos ----------
+    def _copy_to_clipboard(self, text, feedback_lbl=None):
+        if not text:
+            return
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+            self.update_idletasks()
+            if feedback_lbl is not None:
+                feedback_lbl.config(text=_('✓ Copiado al portapapeles'),
+                                    fg='#98c379')
+            elif hasattr(self, 'lbl_inf_hint'):
+                self.lbl_inf_hint.config(
+                    text=_('✓ Copiado al portapapeles') + ': ' + text[:60],
+                    foreground='#98c379')
+                self.after(2800, lambda: self.lbl_inf_hint.config(
+                    text=_('Doble clic o clic derecho en un jugador para abrir ficha / copiar'),
+                    foreground='#7f848e'))
+        except Exception:
+            pass
+
+    def _find_player_row_by_name(self, nombre):
+        nk = _norm_key(nombre)
+        for pool in (getattr(self, '_vs_rows', []), getattr(self, '_ex_rows', [])):
+            for r in pool:
+                if _norm_key(r.get('nombre') or '') == nk:
+                    return r
+        return dict(nombre=nombre, rango=0, nivel=0, poder=0, matanzas=0,
+                    contrib_sem=0, contrib_dia=0, vs_sem=0, horas_sem=0.0,
+                    score=0.0, estado_key='', estado_lbl='—',
+                    has_baseline=False, nuevo=False)
+
+    def _selected_inf_row(self):
+        sel = self.tv_inf.selection()
+        if not sel:
+            return None
+        return getattr(self, '_inf_row_by_iid', {}).get(sel[0])
+
+    def _selected_act_row(self):
+        sel = self.tv_act.selection()
+        if not sel:
+            return None
+        vals = self.tv_act.item(sel[0], 'values')
+        if not vals or len(vals) < 2:
+            return None
+        return self._find_player_row_by_name(str(vals[1]))
+
+    def _on_inf_dblclick(self, _e=None):
+        r = self._selected_inf_row()
+        if r:
+            self._open_player_card(r)
+
+    def _on_inf_ctrl_c(self, _e=None):
+        r = self._selected_inf_row()
+        if r:
+            self._copy_to_clipboard(r.get('nombre', ''))
+            return 'break'
+
+    def _on_inf_rclick(self, event):
+        iid = self.tv_inf.identify_row(event.y)
+        if not iid:
+            return
+        self.tv_inf.selection_set(iid)
+        r = getattr(self, '_inf_row_by_iid', {}).get(iid)
+        if r:
+            self._show_player_menu(event, r)
+
+    def _on_act_dblclick(self, _e=None):
+        r = self._selected_act_row()
+        if r:
+            self._open_player_card(r)
+
+    def _on_act_ctrl_c(self, _e=None):
+        r = self._selected_act_row()
+        if r:
+            self._copy_to_clipboard(r.get('nombre', ''))
+            return 'break'
+
+    def _on_act_rclick(self, event):
+        iid = self.tv_act.identify_row(event.y)
+        if not iid:
+            return
+        self.tv_act.selection_set(iid)
+        r = self._selected_act_row()
+        if r:
+            self._show_player_menu(event, r)
+
+    def _show_player_menu(self, event, row):
+        det = player_detail(RANK, row, lang=lang())
+        menu = tk.Menu(self, tearoff=0, bg='#2c313a', fg='#abb2bf',
+                       activebackground='#3e4451', activeforeground='#ffffff')
+        menu.add_command(
+            label=_('🔎 Abrir ficha del jugador'),
+            command=lambda: self._open_player_card(row))
+        menu.add_separator()
+        menu.add_command(
+            label=_('📋 Copiar nombre'),
+            command=lambda: self._copy_to_clipboard(det['nombre']))
+        menu.add_command(
+            label=_('📄 Copiar ficha'),
+            command=lambda: self._copy_to_clipboard(det['summary']))
+        menu.add_command(
+            label=_('📊 Copiar historial'),
+            command=lambda: self._copy_to_clipboard(det['full_text']))
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _open_player_card(self, row):
+        det = player_detail(RANK, row, lang=lang())
+        win = tk.Toplevel(self)
+        win.title('%s — %s' % (_('Ficha del jugador'), det['nombre']))
+        win.configure(bg='#282c34')
+        win.geometry('720x520')
+        win.minsize(600, 420)
+        win.transient(self)
+        win.lift()
+        win.focus_force()
+        win.bind('<Escape>', lambda _e: win.destroy())
+        ico = os.path.join(BASE_DIR, 'lastz-companion.ico')
+        if os.path.exists(ico):
+            try:
+                win.iconbitmap(ico)
+            except Exception:
+                pass
+
+        # Cabecera del jugador
+        hdr = tk.Frame(win, bg='#21252b', highlightthickness=1,
+                       highlightbackground='#3b4048')
+        hdr.pack(fill='x', padx=10, pady=(10, 6))
+        top_row = tk.Frame(hdr, bg='#21252b')
+        top_row.pack(fill='x', padx=10, pady=(8, 2))
+        tk.Label(top_row, text=det['nombre'], font=('Segoe UI', 16, 'bold'),
+                 bg='#21252b', fg='#ffffff', anchor='w').pack(side='left')
+        est_colors = {
+            'elite': '#e5c07b', 'eficiente': '#61afef', 'activo': '#98c379',
+            'medio': '#d19a66', 'sin_aporte': '#e06c75', 'inactivo': '#be5046',
+            'nuevo': '#c678dd', 'farm': '#7f848e', 'ex': '#9aa2b1',
+        }
+        ecol = est_colors.get(row.get('estado_key', ''), '#61afef')
+        tk.Label(top_row, text=det['estado'], font=('Segoe UI', 10, 'bold'),
+                 bg='#2c313a', fg=ecol, padx=8, pady=2).pack(side='right')
+        meta_parts = [det['rango'], det['hq']]
+        if det['uid']:
+            meta_parts.append('UID: %s' % det['uid'])
+        if det['last_pres']:
+            meta_parts.append('%s %s' % (_('Última presencia:'), det['last_pres']))
+        tk.Label(hdr, text='  ·  '.join(meta_parts), font=('Segoe UI', 9),
+                 bg='#21252b', fg='#9aa2b1', anchor='w').pack(
+            fill='x', padx=10, pady=(0, 8))
+
+        # 6 tarjetas KPI del jugador
+        kpi_fr = ttk.Frame(win)
+        kpi_fr.pack(fill='x', padx=10, pady=(0, 6))
+        tiles = [
+            (_('Score'), det['score'], ecol),
+            (_('Horas'), det['horas'], '#61afef'),
+            (_('Poder'), det['poder'], '#c678dd'),
+            (_('Matanzas'), det['kills'], '#e06c75'),
+            (_('Contrib.'), det['contrib'], '#61afef'),
+            (_('VS sem'), det['vs_sem'], '#e5c07b'),
+        ]
+        for i, (t_lbl, t_val, t_col) in enumerate(tiles):
+            kpi_fr.columnconfigure(i, weight=1, uniform='pk')
+            b = tk.Frame(kpi_fr, bg='#2c313a', highlightthickness=1,
+                         highlightbackground='#3b4048')
+            b.grid(row=0, column=i, sticky='nsew', padx=2)
+            tk.Label(b, text=t_lbl, font=('Segoe UI', 8), bg='#2c313a',
+                     fg='#9aa2b1', padx=4, pady=2).pack(fill='x')
+            tk.Label(b, text=t_val, font=('Segoe UI', 10, 'bold'), bg='#2c313a',
+                     fg=t_col, padx=4, pady=3).pack(fill='x')
+
+        # Dos tablas de historial lado a lado
+        hist = ttk.Frame(win)
+        hist.pack(fill='both', expand=True, padx=10, pady=(0, 6))
+        hist.columnconfigure(0, weight=1, uniform='ht')
+        hist.columnconfigure(1, weight=1, uniform='ht')
+        hist.rowconfigure(0, weight=1)
+
+        # Izquierda: historial de metricas
+        m_box = ttk.LabelFrame(hist, text=_('Historial de métricas'))
+        m_box.grid(row=0, column=0, sticky='nsew', padx=(0, 4))
+        tv_m = ttk.Treeview(m_box, columns=('fecha', 'poder', 'kills', 'contrib'),
+                            show='headings', height=8)
+        for cid, lbl, cw in (('fecha', _('Fecha'), 78), ('poder', _('Poder'), 72),
+                             ('kills', _('Matanzas'), 72), ('contrib', _('Contrib.'), 68)):
+            tv_m.heading(cid, text=lbl)
+            tv_m.column(cid, width=cw, anchor='center')
+        sb_m = ttk.Scrollbar(m_box, command=tv_m.yview)
+        tv_m.configure(yscrollcommand=sb_m.set)
+        sb_m.pack(side='right', fill='y')
+        tv_m.pack(side='left', fill='both', expand=True)
+        for m in det['metrics']:
+            tv_m.insert('', 'end', values=(
+                m['fecha'],
+                self._fmt_poder(m['poder']),
+                self._fmt_num(m['matanzas']),
+                self._fmt_num(m['contrib_sem']),
+            ))
+
+        # Derecha: historial VS
+        v_box = ttk.LabelFrame(hist, text=_('Historial Duelo VS'))
+        v_box.grid(row=0, column=1, sticky='nsew', padx=(4, 0))
+        tv_v = ttk.Treeview(v_box, columns=('dia', 'tema', 'score', 'pos'),
+                            show='headings', height=8)
+        for cid, lbl, cw in (('dia', _('Fecha'), 78), ('tema', _('Tema'), 82),
+                             ('score', _('Puntos'), 84), ('pos', _('Pos'), 44)):
+            tv_v.heading(cid, text=lbl)
+            tv_v.column(cid, width=cw, anchor='center')
+        sb_v = ttk.Scrollbar(v_box, command=tv_v.yview)
+        tv_v.configure(yscrollcommand=sb_v.set)
+        sb_v.pack(side='right', fill='y')
+        tv_v.pack(side='left', fill='both', expand=True)
+        for v in det['vs']:
+            tv_v.insert('', 'end', values=(
+                v['dia'], v['tema'],
+                format(v['score'], ','),
+                ('#%d' % v['pos']) if v['pos'] > 0 else '—',
+            ))
+
+        # Barra inferior de copiar y cerrar
+        foot = tk.Frame(win, bg='#282c34')
+        foot.pack(fill='x', padx=10, pady=(2, 10))
+        lbl_fb = tk.Label(foot, text='', font=('Segoe UI', 9, 'bold'),
+                          bg='#282c34', fg='#98c379')
+        ttk.Button(
+            foot, text=_('📋 Copiar nombre'),
+            command=lambda: self._copy_to_clipboard(det['nombre'], lbl_fb)
+        ).pack(side='left')
+        ttk.Button(
+            foot, text=_('📄 Copiar ficha'),
+            command=lambda: self._copy_to_clipboard(det['summary'], lbl_fb)
+        ).pack(side='left', padx=6)
+        ttk.Button(
+            foot, text=_('📊 Copiar historial'),
+            command=lambda: self._copy_to_clipboard(det['full_text'], lbl_fb)
+        ).pack(side='left')
+        lbl_fb.pack(side='left', padx=10)
+        ttk.Button(foot, text=_('Cerrar'), command=win.destroy).pack(side='right')
+        return win
 
     def _export_report_csv(self):
         sem = self.var_week.get() if hasattr(self, 'var_week') else 'reporte'

@@ -789,6 +789,89 @@ def former_members_report(ranking_dir):
     return out
 
 
+def player_detail(ranking_dir, row, lang='es'):
+    """Construye la ficha detallada de un jugador (activo o ex-miembro)
+    junto con su historial diario y textos listos para copiar."""
+    en = (lang == 'en')
+    nm = row.get('nombre') or '?'
+    uid = row.get('uid') or ''
+    tl = dict(uid='', metrics=[], vs=[], last_pres='')
+    try:
+        import db as _db
+        tl = _db.member_timeline(ranking_dir, uid=uid, nombre=nm)
+    except Exception:
+        pass
+    real_uid = tl.get('uid') or (uid if uid and not str(uid).startswith('csv:') else '')
+    is_ex = (row.get('estado_key') == 'ex')
+    rg = ('R%d' % row['rango']) if row.get('rango', 0) > 0 else '—'
+    hq = ('HQ%d' % row['nivel']) if row.get('nivel', 0) > 0 else '—'
+    est = row.get('estado_lbl') or '—'
+    pw_s = _short_num(row.get('poder', 0)) if row.get('poder', 0) > 0 else '—'
+    kl_s = format(int(row.get('matanzas') or 0), ',') if row.get('matanzas', 0) > 0 else '0'
+    if row.get('has_baseline') and not row.get('nuevo'):
+        if int(row.get('delta_poder') or 0) != 0:
+            pw_s += ' (%s)' % _short_delta(row['delta_poder'])
+        if int(row.get('delta_kills') or 0) > 0:
+            kl_s += ' (%s)' % _short_delta(row['delta_kills'])
+    ct_s = format(int(row.get('contrib_sem') or 0), ',') if row.get('contrib_sem', 0) > 0 else '0'
+    vs_s = format(int(row.get('vs_sem') or 0), ',') if row.get('vs_sem', 0) > 0 else '0'
+    sc_s = ('%.1f' % row.get('score', 0)) if (not is_ex and row.get('score', 0) > 0) else '—'
+    hr_s = ('%.1fh' % row.get('horas_sem', 0.0)) if row.get('horas_sem', 0.0) > 0 else '—'
+
+    if en:
+        summary = (
+            f"{nm} [{rg} · {hq}] {est} | Score {sc_s} | Hours {hr_s} | "
+            f"Power {pw_s} | Kills {kl_s} | Contrib {ct_s} | VS wk {vs_s}"
+        )
+    else:
+        summary = (
+            f"{nm} [{rg} · {hq}] {est} | Score {sc_s} | Horas {hr_s} | "
+            f"Poder {pw_s} | Matanzas {kl_s} | Contrib {ct_s} | VS sem {vs_s}"
+        )
+    if real_uid:
+        summary += f" | UID {real_uid}"
+
+    # Texto completo con historial para pegar en reportes/Discord
+    lines = [summary]
+    if tl.get('metrics'):
+        lines.append('')
+        lines.append('History (Date | Power | Kills | Contrib):' if en
+                     else 'Historial (Fecha | Poder | Matanzas | Contrib):')
+        for m in tl['metrics'][:10]:
+            mpw = _short_num(m['poder']) if m['poder'] > 0 else '—'
+            mkl = format(m['matanzas'], ',') if m['matanzas'] > 0 else '0'
+            mct = format(m['contrib_sem'], ',') if m['contrib_sem'] > 0 else '0'
+            lines.append(f"  {m['fecha']} | {mpw} | {mkl} | {mct}")
+    if tl.get('vs'):
+        lines.append('')
+        lines.append('VS Duel History (Date | Theme | Score | Rank):' if en
+                     else 'Historial VS (Fecha | Tema | Puntos | Pos):')
+        for v in tl['vs'][:10]:
+            vsc = format(v['score'], ',')
+            vpos = f"#{v['pos']}" if v['pos'] > 0 else '—'
+            lines.append(f"  {v['dia']} | {v['tema']} | {vsc} | {vpos}")
+
+    return dict(
+        nombre=nm,
+        uid=real_uid,
+        rango=rg,
+        hq=hq,
+        estado=est,
+        is_ex=is_ex,
+        score=sc_s,
+        horas=hr_s,
+        poder=pw_s,
+        kills=kl_s,
+        contrib=ct_s,
+        vs_sem=vs_s,
+        last_pres=tl.get('last_pres') or '',
+        metrics=tl.get('metrics') or [],
+        vs=tl.get('vs') or [],
+        summary=summary,
+        full_text='\n'.join(lines),
+    )
+
+
 def report_kpi_counts(rows):
     """Conteos por estado y perdida de poder para la barra KPI de Informes."""
     rows = rows or []

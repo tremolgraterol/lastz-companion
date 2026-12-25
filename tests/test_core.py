@@ -529,6 +529,14 @@ class TestDomainModules(unittest.TestCase):
             self.assertIn('947.0K', ex_es)
             ex_en = reports.format_chat_report(td, '!player MovedPlayer')[0]
             self.assertIn('Former(12-21)', ex_en)
+            # Ficha detallada + timeline + resumen copiable
+            det = reports.player_detail(td, ex_list[0], lang='en')
+            self.assertEqual(det['nombre'], 'MovedPlayer')
+            self.assertEqual(det['uid'], 'u9')
+            self.assertEqual(len(det['metrics']), 1)
+            self.assertEqual(len(det['vs']), 1)
+            self.assertIn('MovedPlayer', det['summary'])
+            self.assertIn('2026-12-21', det['full_text'])
 
             # Duelo de hoy (!duel / !vs today / !vs hoy) + totales mia vs rival
             today_s = dt.date.today().isoformat()
