@@ -779,12 +779,20 @@ def player_kpis(ranking_dir, player_name, semana=None):
     vs_today_team = 0
     vs_today_rival = 0
     vs_today_tema = ''
+    vs_today_dia = ''
+    vs_today_top5 = []
     if vt and vt.get('mia'):
         mia = sorted(vt['mia'], key=lambda x: (-int(x[2] or 0), int(x[0] or 0)))
         vs_today_n = len(mia)
         vs_today_team = int(vt.get('mia_total') or 0)
         vs_today_rival = int(vt.get('rival_total') or 0)
         vs_today_tema = (vt.get('tema') or '').strip()
+        vs_today_dia = (vt.get('dia') or '').strip()
+        vs_today_top5 = [
+            (idx, nm, int(sc or 0))
+            for idx, (_p, nm, sc) in enumerate(mia[:5], 1)
+            if int(sc or 0) > 0
+        ]
         if tkey:
             for idx, (_p, nm, sc) in enumerate(mia, 1):
                 if _norm_key(nm) == tkey:
@@ -792,12 +800,14 @@ def player_kpis(ranking_dir, player_name, semana=None):
                     vs_today_rank = idx
                     break
 
+    counts = report_kpi_counts(rows)
     if not me_row:
         return dict(
-            found=False, fecha=fecha or '',
+            found=False, fecha=fecha or '', counts=counts,
             vs_today=vs_today, vs_today_rank=vs_today_rank, vs_today_n=vs_today_n,
             vs_today_team=vs_today_team, vs_today_rival=vs_today_rival,
-            vs_today_tema=vs_today_tema,
+            vs_today_tema=vs_today_tema, vs_today_dia=vs_today_dia,
+            vs_today_top5=vs_today_top5,
         )
 
     principals = [r for r in rows if not r.get('farm')] or rows
@@ -818,6 +828,7 @@ def player_kpis(ranking_dir, player_name, semana=None):
     return dict(
         found=True,
         fecha=fecha or '',
+        counts=counts,
         nombre=me_row.get('nombre') or player_name,
         rango=int(me_row.get('rango') or 0),
         nivel=int(me_row.get('nivel') or 0),
@@ -826,7 +837,8 @@ def player_kpis(ranking_dir, player_name, semana=None):
         horas_sem=float(me_row.get('horas_sem') or 0.0),
         vs_today=vs_today, vs_today_rank=vs_today_rank, vs_today_n=vs_today_n,
         vs_today_team=vs_today_team, vs_today_rival=vs_today_rival,
-        vs_today_tema=vs_today_tema,
+        vs_today_tema=vs_today_tema, vs_today_dia=vs_today_dia,
+        vs_today_top5=vs_today_top5,
         vs_sem=int(me_row.get('vs_sem') or 0),
         vs_sem_rank=vs_sem_rk, vs_sem_n=vs_sem_n,
         score=float(me_row.get('score') or 0.0),

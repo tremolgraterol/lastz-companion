@@ -246,6 +246,7 @@ class App(tk.Tk):
 
         # ---------- pestanas ----------
         nb = ttk.Notebook(self)
+        self.nb = nb
         nb.pack(fill='both', expand=True, padx=8, pady=4)
 
         self._tab_estado(nb)
@@ -281,8 +282,9 @@ class App(tk.Tk):
         self._me = None     # 'nombre | server | poder'
         try:
             import json as _j
-            st = _j.load(open(os.path.join(RANK, '.watch_state.json'),
-                              encoding='utf-8'))
+            with open(os.path.join(RANK, '.watch_state.json'),
+                      encoding='utf-8') as _f:
+                st = _j.load(_f)
             if st.get('ally'):
                 self._ally = str(st['ally']).replace('|', ' | ')
             if st.get('me'):
@@ -291,6 +293,7 @@ class App(tk.Tk):
                 self._vs = int(st['vsme'])
         except Exception:
             pass
+        self._update_status_kpis()
         self._poll()
 
     def _style_dark(self):
@@ -467,17 +470,18 @@ class App(tk.Tk):
         f = ttk.Frame(nb)
         nb.add(f, text=_('  📊 Estado  '))
         cards = ttk.Frame(f)
-        cards.pack(fill='x', padx=10, pady=(8, 4))
-        self.card_game = self._card(cards, 0, 0, _('🎮 JUEGO'), fsize=13)
-        self.card_watch = self._card(cards, 0, 1, _('🤖 WATCH'), fsize=13)
-        self.card_online = self._card(cards, 0, 2, _('👥 ONLINE'), fsize=13)
-        self.card_last = self._card(cards, 0, 3, _('📋 ACTIVIDAD'), fsize=13)
-        self.card_ally = self._card(cards, 1, 0, _('🛡️ ALIANZA'), span=2, fsize=13)
-        self.card_me = self._card(cards, 1, 2, _('👤 JUGADOR'), span=2, fsize=13)
+        cards.pack(fill='x', padx=10, pady=(6, 3))
+        self.card_game = self._card(cards, 0, 0, _('🎮 JUEGO'), fsize=12)
+        self.card_watch = self._card(cards, 0, 1, _('🤖 WATCH'), fsize=12)
+        self.card_online = self._card(cards, 0, 2, _('👥 ONLINE'), fsize=12)
+        self.card_last = self._card(cards, 0, 3, _('📋 ACTIVIDAD'), fsize=12)
+        self.card_ally = self._card(cards, 1, 0, _('🛡️ ALIANZA'), span=2, fsize=12)
+        self.card_me = self._card(cards, 1, 2, _('👤 JUGADOR'), span=2, fsize=12)
 
+        # 6 KPIs compactos (no se estiran verticalmente) con badge #pos y barra
         kpi_box = ttk.LabelFrame(
             f, text=_('🏆 MIS KPIs EN LA ALIANZA (posición interna)'))
-        kpi_box.pack(fill='both', expand=True, padx=10, pady=(4, 4))
+        kpi_box.pack(fill='x', padx=10, pady=(3, 4))
         self.kpi_vs_day = self._kpi_card(
             kpi_box, 0, 0, _('⚔ VS HOY (alianza)'), '#e5c07b')
         self.kpi_vs_wk = self._kpi_card(
@@ -490,44 +494,182 @@ class App(tk.Tk):
             kpi_box, 1, 1, _('💀 MATANZAS (alianza)'), '#e06c75')
         self.kpi_contrib = self._kpi_card(
             kpi_box, 1, 2, _('🤝 CONTRIBUCIÓN (alianza)'), '#61afef')
-        self.card_vs = self.kpi_vs_day[0]
+        self.card_vs = self.kpi_vs_day['val']
         self._last_kpi_data = None
 
-        ttk.Label(
-            f,
-            text=_('Watch activo cada ~45s: ayudas · hospital · correo · '
-                   'regalos · radar · chat · alertas · VS  |  Detalle en vivo → Logs'),
-            foreground='#7f848e',
-            font=('Segoe UI', 8),
-        ).pack(fill='x', padx=12, pady=(0, 8))
+        # Panel inferior (2 columnas equilibradas que aprovechan la ventana)
+        bottom = ttk.Frame(f)
+        bottom.pack(fill='both', expand=True, padx=10, pady=(2, 6))
+        bottom.columnconfigure(0, weight=1, uniform='bot')
+        bottom.columnconfigure(1, weight=1, uniform='bot')
+        bottom.rowconfigure(0, weight=1)
 
-    def _card(self, parent, r, c, title, span=1, fsize=16):
+        # --- Izquierda: Duelo VS de hoy (marcador visual + Top 5 alianza) ---
+        duel_box = ttk.LabelFrame(bottom, text=_('⚔ DUELO VS HOY (alianza)'))
+        duel_box.grid(row=0, column=0, sticky='nsew', padx=(0, 4))
+        duel_in = tk.Frame(duel_box, bg='#2c313a')
+        duel_in.pack(fill='both', expand=True, padx=4, pady=4)
+        self.lbl_duel_hdr = tk.Label(
+            duel_in, text=_('Esperando snapshot del duelo de hoy…'),
+            font=('Segoe UI', 8), bg='#2c313a', fg='#9aa2b1', anchor='w')
+        self.lbl_duel_hdr.pack(fill='x', padx=8, pady=(6, 2))
+        self._duel_ratio = 0.5
+        self.cv_duel = tk.Canvas(
+            duel_in, height=18, bg='#1f242b', highlightthickness=0)
+        self.cv_duel.pack(fill='x', padx=8, pady=(2, 2))
+        self.cv_duel.bind('<Configure>', lambda _e: self._draw_duel_bar())
+        self.lbl_duel_score = tk.Label(
+            duel_in, text='—', font=('Segoe UI', 9, 'bold'),
+            bg='#2c313a', fg='#e5c07b', anchor='w')
+        self.lbl_duel_score.pack(fill='x', padx=8, pady=(0, 6))
+        tk.Label(
+            duel_in, text=_('Top 5 hoy en la alianza:'),
+            font=('Segoe UI', 8, 'bold'), bg='#2c313a', fg='#9aa2b1', anchor='w'
+        ).pack(fill='x', padx=8, pady=(2, 2))
+        self.lbl_duel_top = tk.Label(
+            duel_in, text='—', justify='left', anchor='nw',
+            font=('Consolas', 9), bg='#21252b', fg='#dcdfe4',
+            padx=8, pady=6)
+        self.lbl_duel_top.pack(fill='both', expand=True, padx=8, pady=(0, 8))
+
+        # --- Derecha: Salud de la alianza (clicable) + Últimos eventos ---
+        health_box = ttk.LabelFrame(
+            bottom, text=_('📊 SALUD DE LA ALIANZA + ACTIVIDAD RECIENTE'))
+        health_box.grid(row=0, column=1, sticky='nsew', padx=(4, 0))
+        h_in = tk.Frame(health_box, bg='#2c313a')
+        h_in.pack(fill='both', expand=True, padx=4, pady=4)
+
+        pills_fr = tk.Frame(h_in, bg='#2c313a')
+        pills_fr.pack(fill='x', padx=6, pady=(6, 4))
+        self._status_health_widgets = {}
+        health_defs = [
+            ('elite', 'elite', _('Élite'), '#e5c07b'),
+            ('eficiente', 'eficiente', _('Eficiente'), '#61afef'),
+            ('activo', 'activo', _('Activo'), '#98c379'),
+            ('sin_aporte', 'sin_aporte', _('Sin aporte'), '#e06c75'),
+            ('inactivo', 'inactivo', _('Inactivo'), '#be5046'),
+            ('perdida_poder', 'perdida_poder', _('−Poder'), '#e06c75'),
+        ]
+        for idx, (fk, ck, title, col) in enumerate(health_defs):
+            r_i, c_i = divmod(idx, 3)
+            pills_fr.columnconfigure(c_i, weight=1)
+            tile = tk.Frame(pills_fr, bg='#21252b', highlightthickness=1,
+                            highlightbackground='#3b4048', cursor='hand2')
+            tile.grid(row=r_i, column=c_i, sticky='nsew', padx=2, pady=2)
+            lv = tk.Label(tile, text='0', font=('Segoe UI', 11, 'bold'),
+                          bg='#21252b', fg=col, padx=4, pady=1, cursor='hand2')
+            lv.pack(fill='x')
+            lt = tk.Label(tile, text=title, font=('Segoe UI', 8),
+                          bg='#21252b', fg='#abb2bf', padx=4, pady=1,
+                          cursor='hand2')
+            lt.pack(fill='x')
+            for w_c in (tile, lv, lt):
+                w_c.bind('<Button-1>',
+                         lambda _e, k=fk: self._jump_to_report_filter(k))
+            self._status_health_widgets[ck] = lv
+
+        tk.Label(
+            h_in, text=_('Últimos eventos del bot (en vivo):'),
+            font=('Segoe UI', 8, 'bold'), bg='#2c313a', fg='#9aa2b1', anchor='w'
+        ).pack(fill='x', padx=8, pady=(4, 2))
+        self.txt_recent = tk.Text(
+            h_in, height=5, bg='#21252b', fg='#abb2bf',
+            font=('Consolas', 8), relief='flat', wrap='word',
+            padx=6, pady=4, state='disabled')
+        self.txt_recent.tag_configure('ok', foreground='#98c379')
+        self.txt_recent.tag_configure('chat', foreground='#61afef')
+        self.txt_recent.tag_configure('alert', foreground='#e06c75')
+        self.txt_recent.tag_configure('dim', foreground='#7f848e')
+        self.txt_recent.pack(fill='both', expand=True, padx=8, pady=(0, 8))
+
+    def _jump_to_report_filter(self, fk):
+        """Salta a la pestana Informes filtrando por el KPI elegido."""
+        try:
+            self._select_inf_filter(fk)
+            if hasattr(self, 'nb'):
+                self.nb.select(2)
+        except Exception:
+            pass
+
+    def _card(self, parent, r, c, title, span=1, fsize=12):
         fr = ttk.LabelFrame(parent, text=title)
         fr.grid(row=r, column=c, columnspan=span, sticky='nsew',
-                padx=4, pady=3)
-        parent.rowconfigure(r, weight=1)
+                padx=3, pady=2)
         for i in range(span):
             parent.columnconfigure(c + i, weight=1)
         val = tk.Label(fr, text='—', font=('Segoe UI', fsize, 'bold'),
-                       bg='#2c313a', fg='#98c379', padx=8, pady=5)
+                       bg='#2c313a', fg='#98c379', padx=6, pady=4)
         val.pack(fill='both', expand=True)
         return val
 
     def _kpi_card(self, parent, r, c, title, color):
-        fr = ttk.LabelFrame(parent, text=title)
-        fr.grid(row=r, column=c, sticky='nsew', padx=5, pady=5)
-        parent.rowconfigure(r, weight=1)
-        parent.columnconfigure(c, weight=1)
-        inner = tk.Frame(fr, bg='#2c313a')
-        inner.pack(fill='both', expand=True)
-        val = tk.Label(inner, text='—', font=('Segoe UI', 16, 'bold'),
-                       bg='#2c313a', fg=color, padx=8, pady=4)
-        val.pack(expand=True, pady=(6, 0))
-        sub = tk.Label(inner, text=_('esperando snapshot…'),
-                       font=('Segoe UI', 9), bg='#2c313a', fg='#abb2bf',
-                       padx=8, pady=3)
-        sub.pack(pady=(0, 6))
-        return val, sub
+        parent.columnconfigure(c, weight=1, uniform='kpi')
+        box = tk.Frame(parent, bg='#2c313a', highlightthickness=1,
+                       highlightbackground='#3b4048')
+        box.grid(row=r, column=c, sticky='nsew', padx=4, pady=4)
+        top = tk.Frame(box, bg='#2c313a')
+        top.pack(fill='x', padx=8, pady=(6, 2))
+        lbl_t = tk.Label(top, text=title, font=('Segoe UI', 8, 'bold'),
+                         bg='#2c313a', fg='#9aa2b1', anchor='w')
+        lbl_t.pack(side='left')
+        badge = tk.Label(top, text='—', font=('Segoe UI', 9, 'bold'),
+                         bg='#1f242b', fg=color, padx=6, pady=1)
+        badge.pack(side='right')
+        mid = tk.Frame(box, bg='#2c313a')
+        mid.pack(fill='x', padx=8, pady=(2, 4))
+        val = tk.Label(mid, text='—', font=('Segoe UI', 15, 'bold'),
+                       bg='#2c313a', fg=color, anchor='w')
+        val.pack(side='left')
+        sub = tk.Label(mid, text=_('esperando snapshot…'),
+                       font=('Segoe UI', 8), bg='#2c313a', fg='#abb2bf',
+                       anchor='e')
+        sub.pack(side='right', padx=(6, 0))
+        bar = tk.Canvas(box, height=5, bg='#1f242b', highlightthickness=0)
+        bar.pack(fill='x', padx=8, pady=(0, 7))
+        card = dict(val=val, sub=sub, badge=badge, bar=bar,
+                    color=color, pct=0.0)
+        bar.bind('<Configure>', lambda _e, cd=card: self._draw_kpi_bar(cd))
+        return card
+
+    def _draw_kpi_bar(self, card):
+        cv = card['bar']
+        cv.delete('all')
+        w = max(cv.winfo_width(), 1)
+        pct = max(0.0, min(1.0, float(card.get('pct') or 0.0)))
+        if pct > 0:
+            cv.create_rectangle(0, 0, max(3, int(w * pct)), 5,
+                                fill=card['color'], outline='')
+
+    def _set_kpi(self, card, val_txt, badge_txt, sub_txt, pct=0.0, color=None):
+        if color:
+            card['color'] = color
+            card['val'].config(fg=color)
+            card['badge'].config(fg=color)
+        card['val'].config(text=val_txt)
+        card['badge'].config(text=badge_txt)
+        card['sub'].config(text=sub_txt)
+        card['pct'] = pct
+        self._draw_kpi_bar(card)
+
+    def _draw_duel_bar(self):
+        if not hasattr(self, 'cv_duel'):
+            return
+        cv = self.cv_duel
+        cv.delete('all')
+        w = max(cv.winfo_width(), 1)
+        h = max(cv.winfo_height(), 18)
+        r = max(0.05, min(0.95, float(getattr(self, '_duel_ratio', 0.5))))
+        split = int(w * r)
+        cv.create_rectangle(0, 0, split, h, fill='#98c379', outline='')
+        cv.create_rectangle(split, 0, w, h, fill='#e06c75', outline='')
+        cv.create_line(split, 0, split, h, fill='#21252b', width=2)
+
+    def _rank_pct(self, rank, total):
+        if not rank or not total or total <= 0:
+            return 0.0
+        if total == 1:
+            return 1.0
+        return max(0.06, min(1.0, (total - rank + 1) / float(total)))
 
     def _short_k_val(self, v):
         v = int(v or 0)
@@ -537,6 +679,29 @@ class App(tk.Tk):
         if av >= 1_000:
             return '%.1fK' % (v / 1e3)
         return str(v)
+
+    def _update_recent_events(self):
+        if not hasattr(self, 'txt_recent'):
+            return
+        lines = [l for l in getattr(self, '_lines', [])
+                 if any(k in l for k in self.INTEREST)
+                 and not l.startswith('[watch] colas cobradas:')][-7:]
+        self.txt_recent.configure(state='normal')
+        self.txt_recent.delete('1.0', 'end')
+        if not lines:
+            self.txt_recent.insert('end', _('Sin eventos recientes aún…'), 'dim')
+        else:
+            for l in lines:
+                tag = 'dim'
+                if 'ATAQUE' in l or 'error' in l.lower() or 'fail' in l.lower():
+                    tag = 'alert'
+                elif l.startswith(('[alliance]', '[r4r5]')):
+                    tag = 'chat'
+                elif l.startswith(('[watch]', '[vs->', '[news]')):
+                    tag = 'ok'
+                self.txt_recent.insert('end', l[:140] + '\n', tag)
+        self.txt_recent.see('end')
+        self.txt_recent.configure(state='disabled')
 
     def _update_status_kpis(self):
         if not hasattr(self, 'kpi_vs_day'):
@@ -562,29 +727,111 @@ class App(tk.Tk):
             return
         self._last_kpi_data = k
 
-        # 1) VS hoy (en la alianza)
+        # Salud de la alianza (panel inferior derecho)
+        cnt = k.get('counts') or {}
+        if hasattr(self, '_status_health_widgets'):
+            for ck, lv in self._status_health_widgets.items():
+                lv.config(text=str(cnt.get(ck, 0)))
+
+        # 1) VS hoy (en la alianza) — respetar reset diario del juego!
         vs_cur = getattr(self, '_vs', None)
-        vs_live = vs_cur if (vs_cur is not None and vs_cur > k.get('vs_today', 0)) else k.get('vs_today', 0)
-        self.kpi_vs_day[0].config(
-            text=format(int(vs_live), ',') if vs_live else '—')
-        parts_d = []
-        if k.get('vs_today_rank', 0) > 0:
-            parts_d.append('#%d / %d' % (k['vs_today_rank'], k['vs_today_n']))
-        if k.get('vs_today_team', 0) > 0 and k.get('vs_today_rival', 0) > 0:
-            parts_d.append(_('Nos %s vs %s') % (
-                self._short_k_val(k['vs_today_team']),
-                self._short_k_val(k['vs_today_rival'])))
-        self.kpi_vs_day[1].config(
-            text=' · '.join(parts_d) if parts_d else _('esperando snapshot…'))
+        snap_vs = int(k.get('vs_today') or 0)
+        day_reset = (vs_cur is not None and snap_vs > 0
+                     and vs_cur < int(snap_vs * 0.8))
+        if vs_cur is not None:
+            vs_live = int(vs_cur)
+        else:
+            vs_live = snap_vs
+
+        if day_reset:
+            self._set_kpi(
+                self.kpi_vs_day,
+                format(vs_live, ',') if vs_live else '0',
+                '—',
+                _('nuevo día · esperando snapshot VS'),
+                pct=0.0,
+            )
+        else:
+            rk_d = k.get('vs_today_rank', 0)
+            n_d = k.get('vs_today_n', 0)
+            bdg_d = ('#%d / %d' % (rk_d, n_d)) if rk_d > 0 else '—'
+            sub_d = ''
+            if k.get('vs_today_team', 0) > 0 and k.get('vs_today_rival', 0) > 0:
+                sub_d = _('Nos %s vs %s') % (
+                    self._short_k_val(k['vs_today_team']),
+                    self._short_k_val(k['vs_today_rival']))
+            elif not rk_d:
+                sub_d = _('esperando snapshot…')
+            self._set_kpi(
+                self.kpi_vs_day,
+                format(vs_live, ',') if vs_live else '—',
+                bdg_d, sub_d,
+                pct=self._rank_pct(rk_d, n_d),
+            )
+
+        # Panel inferior izquierdo: Duelo VS de hoy (barra + Top 5 alianza)
+        if hasattr(self, 'lbl_duel_hdr'):
+            mt = int(k.get('vs_today_team') or 0)
+            rt = int(k.get('vs_today_rival') or 0)
+            dia = k.get('vs_today_dia') or ''
+            tema = k.get('vs_today_tema') or ''
+            if mt > 0 or rt > 0:
+                hdr = _('Último corte: %s') % (
+                    ('%s · %s' % (dia, tema)) if (dia and tema) else (dia or tema or '—'))
+                if day_reset:
+                    hdr += '  (' + _('nuevo día · esperando snapshot VS') + ')'
+                self.lbl_duel_hdr.config(text=hdr)
+                self._duel_ratio = (mt / float(mt + rt)) if (mt + rt) > 0 else 0.5
+                self._draw_duel_bar()
+                diff = mt - rt
+                if diff > 0:
+                    d_txt = _('Ganando +%s') % self._short_k_val(diff)
+                    d_col = '#98c379'
+                elif diff < 0:
+                    d_txt = _('Abajo -%s') % self._short_k_val(-diff)
+                    d_col = '#e06c75'
+                else:
+                    d_txt = _('Empate')
+                    d_col = '#e5c07b'
+                self.lbl_duel_score.config(
+                    text='%s   |   %s' % (
+                        _('Nos %s vs %s') % (self._short_k_val(mt),
+                                             self._short_k_val(rt)),
+                        d_txt),
+                    fg=d_col)
+            top5 = k.get('vs_today_top5') or []
+            if top5:
+                lines_t = []
+                me_in = False
+                for idx, nm, sc in top5:
+                    if _norm_key(nm) == _norm_key(me_name):
+                        me_in = True
+                        mark = ' ◀'
+                    else:
+                        mark = ''
+                    lines_t.append('#%-2d %-18s %10s%s' % (
+                        idx, nm[:18], self._short_k_val(sc), mark))
+                if not me_in and not day_reset and k.get('vs_today_rank', 0) > 5:
+                    lines_t.append('─' * 33)
+                    lines_t.append('#%-2d %-18s %10s ◀ %s' % (
+                        k['vs_today_rank'], me_name[:18],
+                        self._short_k_val(vs_live), _('Tú')))
+                self.lbl_duel_top.config(text='\n'.join(lines_t))
+            else:
+                self.lbl_duel_top.config(text=_('Esperando snapshot del duelo de hoy…'))
 
         if not k.get('found'):
             return
 
         # 2) VS semana (acumulado en la alianza)
-        self.kpi_vs_wk[0].config(text=self._fmt_num(k.get('vs_sem', 0)))
-        self.kpi_vs_wk[1].config(
-            text=('#%d / %d' % (k['vs_sem_rank'], k['vs_sem_n']))
-            if k.get('vs_sem_rank', 0) > 0 else '—')
+        rk_w, n_w = k.get('vs_sem_rank', 0), k.get('vs_sem_n', 0)
+        self._set_kpi(
+            self.kpi_vs_wk,
+            self._fmt_num(k.get('vs_sem', 0)),
+            ('#%d / %d' % (rk_w, n_w)) if rk_w > 0 else '—',
+            k.get('fecha', '') or '',
+            pct=self._rank_pct(rk_w, n_w),
+        )
 
         # 3) Score general (en la alianza)
         est_colors = {
@@ -593,47 +840,54 @@ class App(tk.Tk):
             'nuevo': '#c678dd', 'farm': '#7f848e',
         }
         sc_col = est_colors.get(k.get('estado_key', ''), '#98c379')
-        self.kpi_score[0].config(
-            text='%.1f · %s' % (k.get('score', 0.0), k.get('estado_lbl', '')),
-            fg=sc_col)
-        sc_sub = []
-        if k.get('score_rank', 0) > 0:
-            sc_sub.append('#%d / %d' % (k['score_rank'], k['score_n']))
-        if k.get('horas_sem', 0.0) > 0:
-            sc_sub.append('%.1fh' % k['horas_sem'])
-        self.kpi_score[1].config(text=' · '.join(sc_sub) or '—')
+        rk_s, n_s = k.get('score_rank', 0), k.get('score_n', 0)
+        self._set_kpi(
+            self.kpi_score,
+            '%.1f · %s' % (k.get('score', 0.0), k.get('estado_lbl', '')),
+            ('#%d / %d' % (rk_s, n_s)) if rk_s > 0 else '—',
+            ('%.1fh' % k['horas_sem']) if k.get('horas_sem', 0.0) > 0 else '',
+            pct=max(0.0, min(1.0, float(k.get('score') or 0.0) / 100.0)),
+            color=sc_col,
+        )
 
         # 4) Poder (en la alianza)
-        self.kpi_power[0].config(text=self._fmt_poder(k.get('poder', 0)))
-        pw_sub = []
-        if k.get('poder_rank', 0) > 0:
-            pw_sub.append('#%d / %d' % (k['poder_rank'], k['poder_n']))
+        rk_p, n_p = k.get('poder_rank', 0), k.get('poder_n', 0)
         dp = int(k.get('delta_poder') or 0)
-        if dp != 0:
-            pw_sub.append(('%+.1fM' % (dp / 1e6)) if abs(dp) >= 1_000_000
-                          else ('%+.0fK' % (dp / 1e3)) if abs(dp) >= 1_000
-                          else ('%+d' % dp))
-        self.kpi_power[1].config(text=' · '.join(pw_sub) or '—')
+        dp_s = (('%+.1fM' % (dp / 1e6)) if abs(dp) >= 1_000_000
+                else ('%+.0fK' % (dp / 1e3)) if abs(dp) >= 1_000
+                else ('%+d' % dp)) if dp != 0 else ''
+        self._set_kpi(
+            self.kpi_power,
+            self._fmt_poder(k.get('poder', 0)),
+            ('#%d / %d' % (rk_p, n_p)) if rk_p > 0 else '—',
+            dp_s,
+            pct=self._rank_pct(rk_p, n_p),
+        )
 
         # 5) Matanzas (en la alianza)
-        self.kpi_kills[0].config(text=self._fmt_num(k.get('matanzas', 0)))
-        kl_sub = []
-        if k.get('kills_rank', 0) > 0:
-            kl_sub.append('#%d / %d' % (k['kills_rank'], k['kills_n']))
+        rk_k, n_k = k.get('kills_rank', 0), k.get('kills_n', 0)
         dk = int(k.get('delta_kills') or 0)
-        if dk > 0:
-            kl_sub.append(('+%.1fK' % (dk / 1e3)) if dk >= 1_000 else ('+%d' % dk))
-        self.kpi_kills[1].config(text=' · '.join(kl_sub) or '—')
+        dk_s = (('+%.1fK' % (dk / 1e3)) if dk >= 1_000
+                else ('+%d' % dk)) if dk > 0 else ''
+        self._set_kpi(
+            self.kpi_kills,
+            self._fmt_num(k.get('matanzas', 0)),
+            ('#%d / %d' % (rk_k, n_k)) if rk_k > 0 else '—',
+            dk_s,
+            pct=self._rank_pct(rk_k, n_k),
+        )
 
         # 6) Contribucion semanal (en la alianza)
-        self.kpi_contrib[0].config(text=self._fmt_num(k.get('contrib_sem', 0)))
-        ct_sub = []
-        if k.get('contrib_rank', 0) > 0:
-            ct_sub.append('#%d / %d' % (k['contrib_rank'], k['contrib_n']))
+        rk_c, n_c = k.get('contrib_rank', 0), k.get('contrib_n', 0)
         cd = int(k.get('contrib_dia') or 0)
-        if cd > 0:
-            ct_sub.append(_('hoy +%s') % format(cd, ','))
-        self.kpi_contrib[1].config(text=' · '.join(ct_sub) or '—')
+        cd_s = (_('hoy +%s') % format(cd, ',')) if cd > 0 else ''
+        self._set_kpi(
+            self.kpi_contrib,
+            self._fmt_num(k.get('contrib_sem', 0)),
+            ('#%d / %d' % (rk_c, n_c)) if rk_c > 0 else '—',
+            cd_s,
+            pct=self._rank_pct(rk_c, n_c),
+        )
 
     # ================= TAB ACTIVIDAD (vivo) =================
     ACT_COLS = [
@@ -1691,9 +1945,15 @@ class App(tk.Tk):
                        str(self._online) if self._online is not None else '—',
                        '#61afef')
         if self._vs is not None:
+            self._set_card(self.card_vs, format(self._vs, ','), '#e5c07b')
             kd = getattr(self, '_last_kpi_data', None) or {}
-            if self._vs >= int(kd.get('vs_today') or 0):
-                self._set_card(self.card_vs, format(self._vs, ','), '#e5c07b')
+            snap_vs = int(kd.get('vs_today') or 0)
+            if snap_vs > 0 and self._vs < int(snap_vs * 0.8):
+                self.kpi_vs_day['badge'].config(text='—')
+                self.kpi_vs_day['sub'].config(
+                    text=_('nuevo día · esperando snapshot VS'))
+                self.kpi_vs_day['pct'] = 0.0
+                self._draw_kpi_bar(self.kpi_vs_day)
         self._set_card(self.card_last,
                        _('hace %ds') % age if age >= 0 else _('sin log'),
                        '#7f848e' if age < 90 else '#e06c75')
@@ -1701,6 +1961,7 @@ class App(tk.Tk):
         if len(self._lines) > MAX_LINES:
             self._lines = self._lines[-MAX_LINES:]
         if new:
+            self._update_recent_events()
             self.txt.configure(state='normal')
             shown = 0
             for l in self._lines[-len(new):]:

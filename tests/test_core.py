@@ -295,6 +295,10 @@ class TestDashboardData(unittest.TestCase):
         self.assertEqual(pk['vs_sem_rank'], 2)  # BurnedFighter(18M) > ShortCarry(12M)
         self.assertEqual(pk['vs_today_rank'], 2)
         self.assertEqual(pk['vs_today_n'], 5)   # 5 filas en 'mia' del duelo
+        self.assertEqual(pk['vs_today_dia'], '2026-12-22')
+        self.assertEqual(len(pk['vs_today_top5']), 3)  # solo >0 en el duelo
+        self.assertEqual(pk['vs_today_top5'][0][1], 'BurnedFighter')
+        self.assertEqual(pk['counts']['total'], 6)
         self.assertEqual(pk['score_n'], 5)      # 5 cuentas principales (sin farm)
         self.assertEqual(pk['score_rank'], 2)   # BurnedFighter > ShortCarry
 
