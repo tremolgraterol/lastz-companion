@@ -270,6 +270,6 @@ cubierta o no es del juego, NO_RESPONDER.
   - `sinaporte` / `nooutput`: conectados con muy baja producción.
   - `bajas` / `loss`: pérdidas de poder del periodo distinguiendo **Guerra** vs **Abandono**.
   - `inactivos` / `inactive`: jugadores con ≥ 3 días offline.
-  - `jugador <nombre>` / `player <name>`: ficha completa (rango, HQ, estado, Score, horas, Poder con Δ, Kills con Δ, Contrib, VS y días off).
+  - `jugador <nombre>` / `player <name>`: ficha completa (rango, HQ, estado, Score, horas, Poder con Δ, Kills con Δ, Contrib, VS y días off); si el jugador ya salió de la alianza, devuelve su último snapshot histórico y la alianza actual en vivo (`→ [TAG]` / `→ Sin alianza`).
   - `metodo` / `formula` / `method`: devuelve la fórmula exacta del Score 0–100.
   - `comandos` / `cmds`: lista rápida de comandos R4/R5.

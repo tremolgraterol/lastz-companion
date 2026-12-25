@@ -43,7 +43,7 @@ of its publisher; no game assets are used here.</sub>
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically. Officers (R4/R5) can trigger live chat reports with `!report`, `!top`, `!vs`, `!nooutput`, `!loss`, `!inactive`, `!player <name>` and `!cmds` |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
 | **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR**. Also captured automatically every ~30 min into SQLite (`lastz.db`) for the **Reports** tab |
-| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin): **Status** (game, watch, alliance, player, online, daily VS), **Activity** (searchable/sortable live presence with Today/Week/Total hours & sessions), **Reports** (unified general tracking: `Status`, activity-weighted `Score 0–100`, `Hours`, `Power (+Δ)`, `Kills (+Δ)`, `Contrib.`, `VS wk`, `Off`, filter for `No output` / `Power loss` / `Inactive`, **ISO week selector**, farm filter & **Export CSV**), **Tech** (private research advisor reading your real 21 branches — never sent to chat), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
+| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin): **Status** (compact alliance KPI cards with `#rank / N`, live **Today's VS Duel** tug-of-war bar + Top 5, clickable **Alliance Health** tiles + live recent watch events), **Activity** (searchable/sortable live presence with Today/Week/Total hours & sessions + Player Card), **Reports** (unified general tracking with always-visible **`Alliance`** column, clickable KPI filter bar incl. **`Former`** members, `Score 0–100`, `Hours`, `Power (+Δ)`, `Kills (+Δ)`, `Contrib.`, `VS wk`, `Off`, **interactive Player Detail Card** on double-click/`Enter` with timeline & 1-click Copy / right-click / `Ctrl+C`, search by name or alliance tag, **ISO week selector** & **Export CSV**), **Tech** (private research advisor reading your real 21 branches — never sent to chat), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
 | **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
 
 <p align="center">
@@ -180,6 +180,7 @@ python -u lastz_agent.py watch [--auto|--nochat] [sec]
 python -u lastz_agent.py status            # donations / mail / pending
 python -u lastz_agent.py donate | helpall | mail | radar | gift | heal
 python -u lastz_agent.py rank              # export the 4 tabs to ranking/historial/
+python -u lastz_agent.py exloc [N]         # refresh live alliance/location of former members (by UID)
 python -u lastz_agent.py tech              # private research advisor (reads your 21 branches)
 python -u lastz_agent.py presencia         # presence report
 python -u lastz_agent.py chat [r4r5] [n]   # read chat
@@ -334,7 +335,7 @@ tools/              loose utilities
   - `!nooutput` / `!sinaporte` — logged in with little or no measurable output (R4/R5 only)
   - `!loss` / `!bajas` — power drops, war/kills vs drop (R4/R5 only)
   - `!inactive` / `!inactivos` — ≥3 days offline (or ≥2d with 0h & <10% output; R4/R5 only)
-  - `!player <name>` / `!jugador <name>` — individual status & metrics (R4/R5 only)
+  - `!player <name>` / `!jugador <name>` — individual status & metrics (falls back to former members with live destination `→ [TAG]`; R4/R5 only)
   - `!method` / `!metodo` / `!formula` — exact 0–100 Score formula (R4/R5 only)
   - `!cmds` / `!comandos` — quick command list (R4/R5 only)
 - Only answers **questions** (or officer `!` commands), 120s cooldown per room
@@ -363,6 +364,10 @@ tools/              loose utilities
   - **Output (85%):** Percentiles among main accounts — Weekly VS (**25**), Weekly Contrib (**22**), Period `ΔKills` (**15**), Period `ΔPower` (**10**), Daily Contrib (**8**), 4-Week VS (**5**). Values `≤ 0` get `0`. **War Protection:** power drops with combat/VS/contrib count as neutral (`50%`), never punished; on peaceful days with 0 kills, combat weight redistributes automatically.
   - **Effective Activity (15%):** `Raw Presence × (Output / 100)` — being online with 0 output adds **0 pts**.
   - **Automatic Status (priority order):** `Farm` → `New` (no baseline yet) → `Inactive` (`≥3d` off, or `≥2d` with 0h & `<10%` output) → `No output` (connected, `<25%` output & low VS/contrib) → `Elite` (`≥75`) → `Efficient` (`≥55` & `≤3h`) → `Active` (`≥50`) → `Mid` (`<50`).
+- **Former-Member Tracking & Player Detail Card (`v1.0.25–v1.0.28`):**
+  - Players who leave or transfer out are preserved in SQLite (`db.former_members`) without distorting active alliance percentiles, accessible via the clickable **`Former`** KPI pill, the **`Search`** box, or `!player <name>`.
+  - **Live current alliance lookup:** for former members with a real numeric `uid`, the watch gently queries `get.new.user.info` (at most **1** stale UID per ~45s cycle, cached 12h in `former_locations`, or batch-refreshed via `exloc [N]`) to show their current alliance `[TAG]`, server, HQ, power, renames, or `No alliance` / `Banned` status.
+  - **Always-visible `Alliance` column & Player Card:** sort or search Reports directly by alliance tag/name; double-click or press `Enter` on any active or former player (in **Reports** or **Activity**) to open the **Player Detail Card** (6 KPIs, live destination banner, daily metrics & VS Duel timeline) with 1-click **Copy Name / Summary / History**, right-click menu, and `Ctrl+C` support for Unicode/CJK names.
 
 ## Contributing
 

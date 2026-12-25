@@ -41,7 +41,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza. Los oficiales (R4/R5) pueden pedir reportes en vivo desde el chat con `!reporte`, `!top`, `!vs`, `!sinaporte`, `!bajas`, `!inactivos`, `!jugador <nombre>` y `!comandos` |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
 | **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR**. También se capturan automáticamente cada ~30 min en SQLite (`lastz.db`) para la pestaña **Informes** |
-| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`, ventana normal con pin opcional `📌`): **Estado** (juego, watch, alianza, jugador, online, VS hoy), **Actividad** (presencia en vivo con búsqueda, filtros, orden y horas Hoy/Semana/Total), **Informes** (seguimiento general unificado: `Estado`, `Score 0–100` ponderado por actividad efectiva, `Horas`, `Poder (+Δ)`, `Matanzas (+Δ)`, `Contrib.`, `VS sem`, `Off`, filtro `Sin aporte` / `Pérdida de poder` / `Inactivos`, **selector de semana ISO**, filtro de farms y **Exportar CSV**), **Tech** (asesor privado de tecnología leyendo tus 21 ramas reales — nunca al chat), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
+| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`, ventana normal con pin opcional `📌`): **Estado** (tarjetas KPI compactas en tu alianza con `#pos / N`, barra en vivo del **Duelo VS de hoy** + Top 5, mosaico clickable de **Salud de la alianza** + eventos recientes), **Actividad** (presencia en vivo con búsqueda, filtros, orden, horas Hoy/Semana/Total y Ficha de jugador), **Informes** (seguimiento general unificado con columna **`Alianza`** siempre visible, barra KPI clickable incl. **`Ex-miembros`**, `Score 0–100`, `Horas`, `Poder (+Δ)`, `Matanzas (+Δ)`, `Contrib.`, `VS sem`, `Off`, **Ficha detallada del jugador** al hacer doble clic/`Enter` con historial diario/VS y copia en 1 clic / clic derecho / `Ctrl+C`, búsqueda por nombre o tag de alianza, **selector de semana ISO** y **Exportar CSV**), **Tech** (asesor privado de tecnología leyendo tus 21 ramas reales — nunca al chat), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
 | **`presencia`** | Observador de conexiones: quién se conecta y cuándo → mapa de zonas horarias de tu alianza, solapamiento contigo, actividad por día |
 
 <p align="center">
@@ -179,6 +179,7 @@ python -u lastz_agent.py watch [--auto|--nochat] [seg]
 python -u lastz_agent.py status            # donaciones / correos / pendientes
 python -u lastz_agent.py donate | helpall | mail | radar | gift | heal
 python -u lastz_agent.py rank              # exporta las 4 tablas a ranking/historial/
+python -u lastz_agent.py exloc [N]         # consulta alianza/ubicación actual de ex-miembros (por UID)
 python -u lastz_agent.py tech              # asesor privado de tecnologia (lee tus 21 ramas)
 python -u lastz_agent.py presencia         # informe del observador de conexiones
 python -u lastz_agent.py chat [r4r5] [n]   # leer chat
@@ -337,7 +338,7 @@ tools/              utilidades sueltas
   - `!sinaporte` / `!nooutput` — conectados con aporte mínimo o nulo (solo R4/R5)
   - `!bajas` / `!loss` — pérdidas de poder, guerra/kills vs abandono (solo R4/R5)
   - `!inactivos` / `!inactive` — ≥3 días sin conectar (o ≥2d con 0h y <10% prod; solo R4/R5)
-  - `!jugador <nombre>` / `!player <nombre>` — ficha individual con métricas (solo R4/R5)
+  - `!jugador <nombre>` / `!player <nombre>` — ficha individual con métricas (si salió de la alianza, muestra su último snapshot + destino actual `→ [TAG]`; solo R4/R5)
   - `!metodo` / `!formula` / `!method` — fórmula exacta del Score 0–100 (solo R4/R5)
   - `!comandos` / `!cmds` — lista rápida de comandos (solo R4/R5)
 - Solo responde **preguntas** (o comandos `!` de oficiales), cooldown de 120s
@@ -367,6 +368,10 @@ tools/              utilidades sueltas
   - **Producción (85%):** Percentiles entre cuentas principales — VS semanal (**25**), Contribución semanal (**22**), Combate `ΔKills` (**15**), Progreso `ΔPoder` (**10**), Contribución diaria (**8**), VS 4 semanas (**5**). Valores `≤ 0` reciben `0`. **Protección de guerra:** bajar poder combatiendo o con aporte activo cuenta como neutral (`50%`), nunca penaliza; en días pacíficos sin kills, ese peso se redistribuye automáticamente.
   - **Actividad efectiva (15%):** `Presencia base × (Producción / 100)` — conectarse con 0 producción suma **0 pts**.
   - **Estados automáticos (orden de prioridad):** `Granja` → `Nuevo` (sin corte base aún) → `Inactivo` (`≥3d` off, o `≥2d` con 0h y `<10%` prod) → `Sin aporte` (conectado, `<25%` prod y bajo VS/contrib) → `Élite` (`≥75`) → `Eficiente` (`≥55` y `≤3h`) → `Activo` (`≥50`) → `Medio` (`<50`).
+- **Rastreo de ex-miembros y Ficha del jugador (`v1.0.25–v1.0.28`):**
+  - Quienes salen o se transfieren de la alianza se preservan en SQLite (`db.former_members`) sin contaminar las curvas activas; son consultables desde la píldora clickable **`Ex-miembros`**, el cuadro **`Buscar`** o `!jugador <nombre>`.
+  - **Ubicación actual en vivo:** para ex-miembros con `uid` numérico real, el `watch` consulta suavemente `get.new.user.info` (máximo **1** UID desactualizado por ciclo ~45 s, caché de 12 h en `former_locations`, o bajo demanda con `exloc [N]`) para mostrar su alianza actual `[TAG]`, servidor, HQ, poder, cambios de nombre (*rename*) o estado `Sin alianza` / `Baneado`.
+  - **Columna `Alianza` siempre visible y Ficha interactiva:** ordena o busca directamente por tag/nombre de alianza en **Informes**; haz doble clic o pulsa `Enter` sobre cualquier jugador activo o ex-miembro (en **Informes** o **Actividad**) para abrir la **Ficha del jugador** (6 KPIs, banner de destino actual, historial diario y de Duelo VS) con botones de **Copiar nombre / ficha / historial**, menú clic derecho y `Ctrl+C` (ideal para nombres Unicode/CJK).
 
 ## Contribuir
 
