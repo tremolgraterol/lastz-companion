@@ -193,8 +193,8 @@ class App(tk.Tk):
         super().__init__()
         self.title('lastz-companion')
         _apply_icon(self)
-        self.geometry('940x740')
-        self.minsize(780, 560)
+        self.geometry('960x760')
+        self.minsize(780, 580)
         # Ventana normal por defecto (no tapa navegadores ni otras apps);
         # traer al frente solo al abrir y permitir fijar opcionalmente con 📌.
         self.lift()
@@ -573,9 +573,9 @@ class App(tk.Tk):
             font=('Segoe UI', 8, 'bold'), bg='#2c313a', fg='#9aa2b1', anchor='w'
         ).pack(fill='x', padx=8, pady=(4, 2))
         self.txt_recent = tk.Text(
-            h_in, height=5, bg='#21252b', fg='#abb2bf',
+            h_in, height=4, bg='#21252b', fg='#abb2bf',
             font=('Consolas', 8), relief='flat', wrap='word',
-            padx=6, pady=4, state='disabled')
+            padx=6, pady=3, state='disabled')
         self.txt_recent.tag_configure('ok', foreground='#98c379')
         self.txt_recent.tag_configure('chat', foreground='#61afef')
         self.txt_recent.tag_configure('alert', foreground='#e06c75')
@@ -625,7 +625,7 @@ class App(tk.Tk):
                        anchor='e')
         sub.pack(side='right', padx=(6, 0))
         bar = tk.Canvas(box, height=5, bg='#1f242b', highlightthickness=0)
-        bar.pack(fill='x', padx=8, pady=(0, 7))
+        bar.pack(fill='x', padx=8, pady=(0, 5))
         card = dict(val=val, sub=sub, badge=badge, bar=bar,
                     color=color, pct=0.0)
         bar.bind('<Configure>', lambda _e, cd=card: self._draw_kpi_bar(cd))
@@ -670,6 +670,15 @@ class App(tk.Tk):
         if total == 1:
             return 1.0
         return max(0.06, min(1.0, (total - rank + 1) / float(total)))
+
+    def _ally_tag_label(self):
+        ally = getattr(self, '_ally', None) or ''
+        parts = [p.strip() for p in ally.split('|')]
+        if len(parts) > 1 and parts[1] and parts[1] != '?':
+            return '[%s]' % parts[1]
+        if parts and parts[0] and parts[0] != '?':
+            return parts[0][:10]
+        return _('Alianza')
 
     def _short_k_val(self, v):
         v = int(v or 0)
@@ -757,7 +766,8 @@ class App(tk.Tk):
             bdg_d = ('#%d / %d' % (rk_d, n_d)) if rk_d > 0 else '—'
             sub_d = ''
             if k.get('vs_today_team', 0) > 0 and k.get('vs_today_rival', 0) > 0:
-                sub_d = _('Nos %s vs %s') % (
+                sub_d = '%s %s vs Rival %s' % (
+                    self._ally_tag_label(),
                     self._short_k_val(k['vs_today_team']),
                     self._short_k_val(k['vs_today_rival']))
             elif not rk_d:
@@ -794,9 +804,10 @@ class App(tk.Tk):
                     d_txt = _('Empate')
                     d_col = '#e5c07b'
                 self.lbl_duel_score.config(
-                    text='%s   |   %s' % (
-                        _('Nos %s vs %s') % (self._short_k_val(mt),
-                                             self._short_k_val(rt)),
+                    text='%s %s vs Rival %s   |   %s' % (
+                        self._ally_tag_label(),
+                        self._short_k_val(mt),
+                        self._short_k_val(rt),
                         d_txt),
                     fg=d_col)
             top5 = k.get('vs_today_top5') or []

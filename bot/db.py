@@ -369,21 +369,16 @@ def vs_today(ranking_dir, fecha=None):
     except Exception:
         return None
     try:
-        target = fecha or dt.date.today().isoformat()
-        row = con.execute(
-            'SELECT dia,tema,ts FROM vs_snapshots WHERE dia=?'
-            ' ORDER BY ts DESC LIMIT 1', (target,)).fetchone()
-        if not row and not fecha:
-            hoy = dt.date.today()
-            iso = hoy.isocalendar()
-            ini = dt.date.fromisocalendar(iso[0], iso[1], 1).isoformat()
-            fin = (dt.date.fromisocalendar(iso[0], iso[1], 1)
-                   + dt.timedelta(days=7)).isoformat()
+        if fecha:
+            row = con.execute(
+                'SELECT dia,tema,ts FROM vs_snapshots WHERE dia=?'
+                ' ORDER BY ts DESC LIMIT 1', (fecha,)).fetchone()
+        else:
+            # Tomar siempre el dia mas reciente guardado: en UTC/hora juego el
+            # nuevo dia VS puede arrancar antes de medianoche local del PC.
             row = con.execute(
                 'SELECT dia,tema,ts FROM vs_snapshots'
-                ' WHERE dia>=? AND dia<?'
-                ' ORDER BY dia DESC, ts DESC LIMIT 1',
-                (ini, fin)).fetchone()
+                ' ORDER BY dia DESC, ts DESC LIMIT 1').fetchone()
         if not row:
             return None
         dia, tema, ts = row

@@ -96,7 +96,7 @@ EN = {
     'Abajo -%s': 'Behind -%s',
     'Empate': 'Tied',
     'Último corte: %s': 'Last snapshot: %s',
-    'Tú': 'You',
+    'Tú': 'You', 'Alianza': 'Alliance',
     'Nos %s vs %s': 'Us %s vs %s',
     'hoy +%s': 'today +%s',
     'Watch activo cada ~45s: ayudas · hospital · correo · regalos · radar · chat · alertas · VS  |  Detalle en vivo → Logs':

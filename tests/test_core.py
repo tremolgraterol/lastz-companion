@@ -524,6 +524,18 @@ class TestDomainModules(unittest.TestCase):
             self.assertIsNotNone(vt)
             self.assertEqual(vt['mia_total'], 29_700_000)
             self.assertEqual(vt['rival_total'], 22_000_000)
+            # Dia siguiente (hora juego UTC adelantada a fecha local) -> vs_today() devuelve el mas reciente
+            tom_s = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+            db.save_vs(td, tom_s + 'T00:10:00', tom_s, 'crecimiento',
+                       [('mia', 1, 'BossR5', 500_000), ('rival', 1, 'EnemyOne', 300_000)])
+            vt_latest = db.vs_today(td)
+            self.assertEqual(vt_latest['dia'], tom_s)
+            self.assertEqual(vt_latest['mia_total'], 500_000)
+            # Limpiar fila futura para no alterar las aserciones de hoy abajo
+            con_tmp = db.connect(td)
+            con_tmp.execute('DELETE FROM vs_snapshots WHERE dia=?', (tom_s,))
+            con_tmp.commit()
+            con_tmp.close()
             for cmd in ('!duel', '!duelo', '!vs today', '!vs hoy', '!duel 5'):
                 self.assertTrue(reports.is_report_cmd(cmd))
                 self.assertTrue(reports.is_public_report_cmd(cmd))
