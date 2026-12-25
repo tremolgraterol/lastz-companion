@@ -726,12 +726,13 @@ def live_report(ranking_dir, semana=None):
 
 def former_members_report(ranking_dir):
     """Lista consultable de ex-miembros con su ultimo snapshot guardado en
-    SQLite + total VS de su ultima semana ISO en la alianza."""
+    SQLite + total VS de su ultima semana ISO + ubicacion actual (si existe)."""
     try:
         import db as _db
         raw = _db.former_members(ranking_dir)
+        locs = _db.former_locations(ranking_dir)
     except Exception:
-        raw = []
+        raw, locs = [], {}
     if not raw:
         return []
     vs_cache = {}
@@ -763,8 +764,25 @@ def former_members_report(ranking_dir):
             except Exception:
                 last_conn = ''
         tag_dt = f[5:] if len(f) >= 10 else f
+        uid_s = str(m.get('uid') or '')
+        loc = locs.get(uid_s) or {}
+        cur_abbr = (loc.get('al_abbr') or '').strip()
+        cur_aname = (loc.get('al_name') or '').strip()
+        cur_name = (loc.get('nombre_now') or '').strip()
+        cur_srv = int(loc.get('server_id') or 0)
+        cur_ban = int(loc.get('ban_type') or 0)
+        if cur_ban > 0:
+            est_lbl = '%s · %s' % (_('Ex'), _('Baneado'))
+        elif cur_abbr:
+            est_lbl = '%s · [%s]' % (_('Ex'), cur_abbr)
+        elif loc.get('ts'):
+            est_lbl = '%s · %s' % (_('Ex'), _('Sin alianza'))
+        elif tag_dt:
+            est_lbl = '%s (%s)' % (_('Ex'), tag_dt)
+        else:
+            est_lbl = _('Ex-miembro')
         out.append(dict(
-            uid=m.get('uid') or '',
+            uid=uid_s,
             nombre=nm,
             rango=int(m.get('rango') or 0),
             nivel=int(m.get('nivel') or 0),
@@ -782,9 +800,19 @@ def former_members_report(ranking_dir):
             score=0.0, score_gen=0.0, score_hq=0.0, score_raw=0.0, prod=0.0,
             motivo_poder='',
             estado_key='ex',
-            estado_lbl=('%s (%s)' % (_('Ex'), tag_dt)) if tag_dt else _('Ex-miembro'),
+            estado_lbl=est_lbl,
             last_fecha=f,
             last_conn=last_conn,
+            cur_ally_abbr=cur_abbr,
+            cur_ally_name=cur_aname,
+            cur_name=cur_name,
+            cur_server=cur_srv,
+            cur_poder=int(loc.get('poder') or 0),
+            cur_kills=int(loc.get('matanzas') or 0),
+            cur_rank=int(loc.get('rango') or 0),
+            cur_hq=int(loc.get('nivel') or 0),
+            cur_ban=cur_ban,
+            loc_ts=loc.get('ts') or '',
         ))
     return out
 
@@ -831,6 +859,54 @@ def player_detail(ranking_dir, row, lang='es'):
     if real_uid:
         summary += f" | UID {real_uid}"
 
+    # Ubicacion actual en vivo (para ex-miembros con UID consultado)
+    cur_loc = ''
+    if is_ex:
+        loc_ts = row.get('loc_ts') or ''
+        c_abbr = (row.get('cur_ally_abbr') or '').strip()
+        c_anm = (row.get('cur_ally_name') or '').strip()
+        c_nm = (row.get('cur_name') or '').strip()
+        c_srv = int(row.get('cur_server') or 0)
+        c_pw = int(row.get('cur_poder') or 0)
+        c_rg = int(row.get('cur_rank') or 0)
+        c_hq = int(row.get('cur_hq') or 0)
+        c_ban = int(row.get('cur_ban') or 0)
+        if not loc_ts and real_uid:
+            try:
+                import db as _db
+                loc = _db.former_locations(ranking_dir).get(real_uid) or {}
+                loc_ts = loc.get('ts') or ''
+                c_abbr = (loc.get('al_abbr') or '').strip()
+                c_anm = (loc.get('al_name') or '').strip()
+                c_nm = (loc.get('nombre_now') or '').strip()
+                c_srv = int(loc.get('server_id') or 0)
+                c_pw = int(loc.get('poder') or 0)
+                c_rg = int(loc.get('rango') or 0)
+                c_hq = int(loc.get('nivel') or 0)
+                c_ban = int(loc.get('ban_type') or 0)
+            except Exception:
+                pass
+        if loc_ts:
+            if c_ban > 0:
+                ally_txt = 'Banned' if en else 'Baneado'
+            elif c_abbr:
+                ally_txt = f"[{c_abbr}] {c_anm}".strip() if c_anm else f"[{c_abbr}]"
+            else:
+                ally_txt = 'No alliance' if en else 'Sin alianza'
+            parts_l = [ally_txt]
+            if c_rg > 0:
+                parts_l.append(f"R{c_rg}")
+            if c_hq > 0:
+                parts_l.append(f"HQ{c_hq}")
+            if c_pw > 0:
+                parts_l.append(_short_num(c_pw))
+            if c_srv > 0:
+                parts_l.append(f"srv {c_srv}")
+            if c_nm and _norm_key(c_nm) != _norm_key(nm):
+                parts_l.append(('renamed → %s' if en else 'renombrado → %s') % c_nm)
+            cur_loc = ' · '.join(parts_l)
+            summary += (' | Now in: ' if en else ' | Ahora en: ') + cur_loc
+
     # Texto completo con historial para pegar en reportes/Discord
     lines = [summary]
     if tl.get('metrics'):
@@ -864,6 +940,7 @@ def player_detail(ranking_dir, row, lang='es'):
         kills=kl_s,
         contrib=ct_s,
         vs_sem=vs_s,
+        cur_location=cur_loc,
         last_pres=tl.get('last_pres') or '',
         metrics=tl.get('metrics') or [],
         vs=tl.get('vs') or [],
@@ -1497,16 +1574,20 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
             pw_s = _short_num(r.get('poder', 0)) if r.get('poder', 0) > 0 else '—'
             kl_s = _short_num(r.get('matanzas', 0)) if r.get('matanzas', 0) > 0 else '0'
             lc = r.get('last_conn') or lf or '—'
+            c_abbr = (r.get('cur_ally_abbr') or '').strip()
+            now_s = (f' → [{c_abbr}]' if c_abbr
+                     else ((' → No ally' if en else ' → Sin alianza')
+                           if r.get('loc_ts') else ''))
             if en:
-                line = ('%s [%s%s] Former(%s) | Pwr %s | Kills %s | '
+                line = ('%s [%s%s] Former(%s)%s | Pwr %s | Kills %s | '
                         'Contrib %s | VS %s | Last %s'
-                        % (r['nombre'], rg, hq, lf, pw_s, kl_s,
+                        % (r['nombre'], rg, hq, lf, now_s, pw_s, kl_s,
                            _short_num(r.get('contrib_sem', 0)),
                            _short_num(r.get('vs_sem', 0)), lc))
             else:
-                line = ('%s [%s%s] Ex(%s) | Pod %s | Kills %s | '
+                line = ('%s [%s%s] Ex(%s)%s | Pod %s | Kills %s | '
                         'Contrib %s | VS %s | Últ %s'
-                        % (r['nombre'], rg, hq, lf, pw_s, kl_s,
+                        % (r['nombre'], rg, hq, lf, now_s, pw_s, kl_s,
                            _short_num(r.get('contrib_sem', 0)),
                            _short_num(r.get('vs_sem', 0)), lc))
             return [line[:255]]

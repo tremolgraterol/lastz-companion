@@ -1012,6 +1012,39 @@ end
 return table.concat(out, '\n')
 """
 
+LUA_USER_LOOKUP_SEND = r"""
+local ok, e = pcall(function()
+  local m = MsgDefines.GetNewUserInfo or 'get.new.user.info'
+  return SFSNetwork.SendMessage(m, 'UID_PLACEHOLDER')
+end)
+return tostring(ok) .. ':' .. tostring(e)
+"""
+
+LUA_USER_LOOKUP_READ = r"""
+local ok, res = pcall(function()
+  local pim = DataCenter.PlayerInfoDataManager
+  local op = pim and pim.otherPlayerData
+  local d = op and op['UID_PLACEHOLDER']
+  if not d then return 'MISS' end
+  local function clean(s)
+    return tostring(s or ''):gsub('[\r\n\t|]+', ' ')
+  end
+  return table.concat({
+    'OK',
+    clean(d.name),
+    clean(d.alAbbr),
+    clean(d.allianceName),
+    tostring(tonumber(d.rank) or 0),
+    tostring(tonumber(d.baseLevel) or 0),
+    tostring(tonumber(d.power) or 0),
+    tostring(tonumber(d.armyKill) or 0),
+    tostring(tonumber(d.serverId) or 0),
+    tostring(tonumber(d.banType) or 0),
+  }, '|')
+end)
+return ok and tostring(res) or ('ERR:' .. tostring(res))
+"""
+
 # Arbol personal de tecnologia (100% lectura pasiva en memoria — sin red).
 # Devuelve filas tab\tpro\tst\tulv\tord\tname (nombre real via Localization.GetString)
 # y opcionalmente CUR\tid\tlv + HQ\tlv.

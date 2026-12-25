@@ -4,6 +4,11 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.27] - 2026-12-25
+### Added
+- **Former-member current location tracking** (`db.save_former_location`, `db.former_locations`, `LUA_USER_LOOKUP_SEND/READ`, `LastZAgent.lookup_user` / `_former_loc_tick`, CLI `exloc`): gently queries live player profiles by UID (`get.new.user.info`, at most 1 stale UID per watch cycle, refreshed every 12h) to track which alliance former members moved to (and detect renames or no-alliance/banned status).
+- **Reports → Former**, **Player Card**, and **`!jugador` / `!player`** now display each former member's live destination (e.g., `Former · [TAG]`, `📍 Now in: [TAG] Alliance Name · srv # · HQ · Power`, and `→ [TAG]`).
+
 ## [1.0.26] - 2026-12-25
 ### Added
 - **Interactive Player Detail Card** (`reports.player_detail`, `db.member_timeline`): double-click or press `Enter` on any player (active or former) in **Reports** or **Activity** to open a detailed popup with 6 KPIs, daily metrics timeline, and VS Duel history.

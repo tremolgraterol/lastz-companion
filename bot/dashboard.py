@@ -1765,7 +1765,13 @@ class App(tk.Tk):
             meta_parts.append('%s %s' % (_('Última presencia:'), det['last_pres']))
         tk.Label(hdr, text='  ·  '.join(meta_parts), font=('Segoe UI', 9),
                  bg='#21252b', fg='#9aa2b1', anchor='w').pack(
-            fill='x', padx=10, pady=(0, 8))
+            fill='x', padx=10, pady=(0, 6 if det.get('cur_location') else 8))
+        if det.get('cur_location'):
+            tk.Label(
+                hdr,
+                text='📍 %s %s' % (_('Ahora en:'), det['cur_location']),
+                font=('Segoe UI', 9, 'bold'), bg='#21252b', fg='#e5c07b',
+                anchor='w').pack(fill='x', padx=10, pady=(0, 8))
 
         # 6 tarjetas KPI del jugador
         kpi_fr = ttk.Frame(win)

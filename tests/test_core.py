@@ -676,6 +676,85 @@ class TestDomainModules(unittest.TestCase):
         self.assertEqual(by_wed[9]['status_key'], 'priority')
         self.assertEqual(by_wed[10]['status_key'], 'hold')
 
+    def test_former_member_current_location_and_player_card(self):
+        import shutil
+        import reports
+        td = tempfile.mkdtemp(prefix='lastz_formerloc_')
+        try:
+            # Dia 1: ActiveOne y MovedPlayer estaban en la alianza
+            db.save_member_metrics(
+                td, '2026-12-22T10:00:00', '2026-12-22',
+                [('1001', 'ActiveOne', 4, 27, 120_000_000, 300_000, 1000, 60000, 1, 0),
+                 ('2002', 'MovedPlayer', 3, 25, 85_000_000, 150_000, 500, 35000, 0, 0),
+                 ('csv:legacy', 'OldLegacy', 0, 0, 70_000_000, 40_000, 0, 12000, 0, 0)])
+            # Dia 2: solo queda ActiveOne -> MovedPlayer y OldLegacy pasan a ex-miembros
+            db.save_member_metrics(
+                td, '2026-12-25T10:00:00', '2026-12-25',
+                [('1001', 'ActiveOne', 4, 27, 121_000_000, 305_000, 1200, 62000, 1, 0)])
+
+            # Guardamos ubicacion actual de MovedPlayer (con rename + nueva alianza)
+            self.assertTrue(db.save_former_location(
+                td, '2002', nombre_now='MovedRenamed', al_abbr='ALLY',
+                al_name='Friendly Ally', rango=3, nivel=26,
+                poder=88_000_000, matanzas=155_000, server_id=123, ban_type=0))
+            # csv: legacy no debe guardarse
+            self.assertFalse(db.save_former_location(td, 'csv:legacy', al_abbr='XXX'))
+
+            locs = db.former_locations(td)
+            self.assertIn('2002', locs)
+            self.assertEqual(locs['2002']['al_abbr'], 'ALLY')
+
+            import i18n
+            prev_lang = i18n._LANG
+            try:
+                i18n._LANG = 'es'
+                f_es = reports.former_members_report(td)
+                by_nm = {r['nombre']: r for r in f_es}
+                self.assertEqual(by_nm['MovedPlayer']['estado_lbl'], 'Ex · [ALLY]')
+                self.assertEqual(by_nm['MovedPlayer']['cur_ally_abbr'], 'ALLY')
+                self.assertEqual(by_nm['OldLegacy']['estado_lbl'], 'Ex (12-22)')
+
+                i18n._LANG = 'en'
+                f_en = reports.former_members_report(td)
+                by_en = {r['nombre']: r for r in f_en}
+                self.assertEqual(by_en['MovedPlayer']['estado_lbl'], 'Former · [ALLY]')
+
+                # Ficha de jugador incluye ubicacion actual + rename
+                det = reports.player_detail(td, by_nm['MovedPlayer'], lang='es')
+                self.assertIsNotNone(det)
+                self.assertIn('[ALLY] Friendly Ally', det['cur_location'])
+                self.assertIn('MovedRenamed', det['cur_location'])
+                self.assertIn('[ALLY]', det['summary'])
+
+                # Comando de chat !jugador / !player incluye destino actual
+                chunks = reports.format_chat_report(td, '!player MovedPlayer', default_lang='en')
+                self.assertTrue(chunks)
+                self.assertIn('[ALLY]', chunks[0])
+
+                # _former_loc_tick del agente procesa 1 ex-miembro real y guarda en DB
+                import lastz_agent as la
+                orig_rd = la._RANK_DIR
+                la._RANK_DIR = td
+                try:
+                    ag = la.LastZAgent()
+                    db.save_member_metrics(
+                        td, '2026-12-22T10:00:00', '2026-12-22',
+                        [('3003', 'SecondEx', 2, 24, 60_000_000, 10_000, 0, 5000, 0, 0)])
+                    ag.lookup_user = lambda uid, wait=1.2: dict(
+                        uid=str(uid), nombre_now='SecondEx', al_abbr='NEW',
+                        al_name='New Alliance', rango=2, nivel=24,
+                        poder=61_000_000, matanzas=10_500, server_id=123, ban_type=0)
+                    ag._former_loc_tick({})
+                    locs2 = db.former_locations(td)
+                    self.assertIn('3003', locs2)
+                    self.assertEqual(locs2['3003']['al_abbr'], 'NEW')
+                finally:
+                    la._RANK_DIR = orig_rd
+            finally:
+                i18n._LANG = prev_lang
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

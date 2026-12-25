@@ -108,6 +108,8 @@ from lua_scripts import (
     LUA_SCIENCE_DUMP,
     LUA_STATUS,
     LUA_SU_FN,
+    LUA_USER_LOOKUP_READ,
+    LUA_USER_LOOKUP_SEND,
     LUA_VS_DUMP,
     LUA_WATCH_CLAIMS,
     LUA_WATCH_QUEUES,
@@ -546,6 +548,144 @@ class LastZAgent(FridaTransport):
         except Exception:
             pass
 
+    def lookup_user(self, uid, wait=1.4):
+        """Consulta el perfil actual de un jugador por UID (get.new.user.info).
+        Devuelve dict con ubicacion/alianza actual o None si no responde."""
+        u = str(uid or '').strip()
+        if not u or not u.isdigit():
+            return None
+        r = self.exec(LUA_USER_LOOKUP_SEND.replace('UID_PLACEHOLDER', u))
+        if not r or not r.startswith('true'):
+            return None
+        time.sleep(wait)
+        raw = self.exec(LUA_USER_LOOKUP_READ.replace('UID_PLACEHOLDER', u))
+        if raw == 'MISS':
+            time.sleep(0.8)
+            raw = self.exec(LUA_USER_LOOKUP_READ.replace('UID_PLACEHOLDER', u))
+        if not raw or not raw.startswith('OK|'):
+            return None
+        p = raw.split('|')
+        if len(p) < 10:
+            return None
+
+        def _i(v):
+            try:
+                return int(float(v))
+            except Exception:
+                return 0
+
+        return dict(
+            uid=u,
+            nombre_now=p[1].strip(),
+            al_abbr=p[2].strip(),
+            al_name=p[3].strip(),
+            rango=_i(p[4]),
+            nivel=_i(p[5]),
+            poder=_i(p[6]),
+            matanzas=_i(p[7]),
+            server_id=_i(p[8]),
+            ban_type=_i(p[9]),
+        )
+
+    def _former_loc_tick(self, state, max_age_sec=43200):
+        """Actualiza como maximo 1 ex-miembro con UID real por ciclo de watch
+        (cada ~45s) si no tiene ubicacion o tiene mas de 12h. Sin rafagas."""
+        if not CFG.get('former_loc_watch', True) or not _db:
+            return
+        former = _db.former_members(_RANK_DIR)
+        if not former:
+            return
+        locs = _db.former_locations(_RANK_DIR)
+        miss = getattr(self, '_floc_miss', None)
+        if miss is None:
+            miss = {}
+            self._floc_miss = miss
+        now = time.time()
+        candidates = []
+        for f in former:
+            u = str(f.get('uid') or '').strip()
+            if not u or not u.isdigit():
+                continue
+            if now - miss.get(u, 0) < 1800:
+                continue
+            loc = locs.get(u)
+            if not loc or not loc.get('ts'):
+                candidates.append((0.0, f))
+            else:
+                try:
+                    age = now - datetime.datetime.fromisoformat(loc['ts']).timestamp()
+                except Exception:
+                    age = max_age_sec + 1
+                if age >= max_age_sec:
+                    candidates.append((1.0 / max(age, 1.0), f))
+        if not candidates:
+            return
+        candidates.sort(key=lambda x: x[0])
+        target = candidates[0][1]
+        u = str(target['uid'])
+        info = self.lookup_user(u, wait=1.2)
+        if not info:
+            miss[u] = now
+            return
+        _db.save_former_location(_RANK_DIR, **info)
+        old_nm = target.get('nombre') or u
+        abbr = info['al_abbr']
+        aname = info['al_name']
+        where = ('[%s] %s' % (abbr, aname)).strip() if abbr else (
+            aname or ('Baneado' if info['ban_type'] else 'Sin alianza'))
+        ren = (' (ahora %s)' % info['nombre_now']
+               if info['nombre_now'] and info['nombre_now'].lower() != old_nm.lower()
+               else '')
+        srv = ' · srv %d' % info['server_id'] if info['server_id'] else ''
+        print('[watch] ex-miembro: %s%s -> %s%s' % (old_nm, ren, where, srv),
+              flush=True)
+
+    def refresh_former_locations(self, ranking_dir=None, max_n=40, delay=1.5,
+                                 force=False):
+        """Consulta en lote la ubicacion actual de ex-miembros con UID real."""
+        if not _db:
+            return 0
+        rdir = ranking_dir or _RANK_DIR
+        former = _db.former_members(rdir)
+        locs = _db.former_locations(rdir)
+        now = time.time()
+        real = [f for f in former if str(f.get('uid') or '').isdigit()]
+        print('[exloc] %d ex-miembros con UID real (de %d totales)'
+              % (len(real), len(former)), flush=True)
+        done = 0
+        for f in real:
+            if done >= max_n:
+                break
+            u = str(f['uid'])
+            if not force and u in locs and locs[u].get('ts'):
+                try:
+                    age = now - datetime.datetime.fromisoformat(locs[u]['ts']).timestamp()
+                    if age < 300:
+                        continue
+                except Exception:
+                    pass
+            info = self.lookup_user(u, wait=1.2)
+            done += 1
+            if info:
+                _db.save_former_location(rdir, **info)
+                abbr = info['al_abbr']
+                aname = info['al_name']
+                where = ('[%s] %s' % (abbr, aname)).strip() if abbr else (
+                    aname or ('Baneado' if info['ban_type'] else 'Sin alianza'))
+                ren = (' -> %s' % info['nombre_now']
+                       if info['nombre_now']
+                       and info['nombre_now'].lower() != (f.get('nombre') or '').lower()
+                       else '')
+                print('  %-20s%-18s | %-28s | srv=%-4d | HQ%d | %.1fM' % (
+                    f.get('nombre') or u, ren, where, info['server_id'],
+                    info['nivel'], info['poder'] / 1e6), flush=True)
+            else:
+                print('  %-20s | MISS (sin respuesta)' % (f.get('nombre') or u),
+                      flush=True)
+            if done < min(max_n, len(real)):
+                time.sleep(delay)
+        return done
+
     def _news_check(self, state, chat):
         """Vigila el centro de noticias oficial (feed JSON, sin exec al juego)."""
         d = _news_fetch()
@@ -905,6 +1045,10 @@ class LastZAgent(FridaTransport):
                         self._kofi_check(state)
                     except Exception as e:
                         print('[watch] kofi err: %s' % e, flush=True)
+                    try:
+                        self._former_loc_tick(state)
+                    except Exception as e:
+                        print('[watch] former_loc err: %s' % e, flush=True)
                 # --- cerrar popups de recompensa: cada tick ---
                 d = self.exec(LUA_DISMISS_REWARD)
                 if d and not d.rstrip().endswith('=0'):
@@ -1043,6 +1187,22 @@ def main():
         print(agent.exec(' '.join(args[1:]), timeout=30))
     elif cmd == 'rank':
         agent.rank_export(args[1] if len(args) > 1 else None)
+    elif cmd == 'exloc':
+        rdir = None
+        max_n = 40
+        force = '--all' in args
+        i = 1
+        while i < len(args):
+            if args[i] == '--dir' and i + 1 < len(args):
+                rdir = args[i + 1]
+                i += 2
+            elif args[i].isdigit():
+                max_n = int(args[i])
+                i += 1
+            else:
+                i += 1
+        agent.refresh_former_locations(ranking_dir=rdir, max_n=max_n,
+                                       force=force)
     elif cmd == 'tech':
         st = agent._watch_state_load()
         sc = agent.science_snapshot(st)

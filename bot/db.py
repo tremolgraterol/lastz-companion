@@ -48,6 +48,20 @@ CREATE TABLE IF NOT EXISTS member_metrics(
   ts TEXT,
   PRIMARY KEY(fecha, uid));
 CREATE INDEX IF NOT EXISTS ix_mm_fecha ON member_metrics(fecha);
+
+CREATE TABLE IF NOT EXISTS former_locations (
+    uid        TEXT PRIMARY KEY,
+    nombre_now TEXT,
+    al_abbr    TEXT,
+    al_name    TEXT,
+    rango      INTEGER,
+    nivel      INTEGER,
+    poder      INTEGER,
+    matanzas   INTEGER,
+    server_id  INTEGER,
+    ban_type   INTEGER,
+    ts         TEXT NOT NULL
+);
 """
 
 # columnas agregadas despues — ALTER si la tabla ya existia sin ellas
@@ -703,3 +717,48 @@ def member_timeline(ranking_dir, uid='', nombre=''):
         except Exception:
             pass
     return dict(uid=found_uid, metrics=metrics, vs=vs_hist, last_pres=last_pres)
+
+
+def save_former_location(ranking_dir, uid, nombre_now='', al_abbr='',
+                         al_name='', rango=0, nivel=0, poder=0,
+                         matanzas=0, server_id=0, ban_type=0, ts=None):
+    """Guarda/actualiza la ubicacion actual conocida de un ex-miembro por UID."""
+    u = str(uid or '').strip()
+    if not u or u.startswith('csv:'):
+        return False
+    ts_s = ts or dt.datetime.now().isoformat(timespec='seconds')
+    try:
+        con = connect(ranking_dir)
+        con.execute(
+            'INSERT OR REPLACE INTO former_locations('
+            'uid,nombre_now,al_abbr,al_name,rango,nivel,poder,matanzas,'
+            'server_id,ban_type,ts) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+            (u, str(nombre_now or ''), str(al_abbr or ''), str(al_name or ''),
+             int(rango or 0), int(nivel or 0), int(poder or 0),
+             int(matanzas or 0), int(server_id or 0), int(ban_type or 0),
+             ts_s))
+        con.commit()
+        con.close()
+        return True
+    except Exception:
+        return False
+
+
+def former_locations(ranking_dir):
+    """-> {uid: dict(...)} con la ultima ubicacion conocida de ex-miembros."""
+    try:
+        con = connect(ranking_dir)
+        rows = con.execute(
+            'SELECT uid,nombre_now,al_abbr,al_name,rango,nivel,poder,'
+            ' matanzas,server_id,ban_type,ts FROM former_locations').fetchall()
+        con.close()
+    except Exception:
+        return {}
+    out = {}
+    for (uid, nm, abbr, anm, rg, lv, pw, kl, srv, ban, ts) in rows:
+        out[str(uid)] = dict(
+            uid=str(uid), nombre_now=nm or '', al_abbr=abbr or '',
+            al_name=anm or '', rango=int(rg or 0), nivel=int(lv or 0),
+            poder=int(pw or 0), matanzas=int(kl or 0),
+            server_id=int(srv or 0), ban_type=int(ban or 0), ts=ts or '')
+    return out

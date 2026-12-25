@@ -501,6 +501,11 @@ Otros: `r4orR5List` (count), `alliancePositionDic`.
 **Rankings de contribución** ✅ — `DailyAllianceDonaterRank` /
 `WeekAllianceDonaterRank` → aterrizan en `donaterRankList`.
 
+### `PlayerInfoDataManager` — consulta de perfil por UID ✅
+
+- Solicitud: `SFSNetwork.SendMessage(MsgDefines.GetNewUserInfo, uid)` (`get.new.user.info`, `uid` como string).
+- Respuesta en memoria: `DataCenter.PlayerInfoDataManager.otherPlayerData[uid]` → `name`, `alAbbr`, `allianceName`, `rank`, `baseLevel`, `power`, `armyKill`, `serverId`, `banType`. Permite conocer la alianza/servidor actual (y cambios de nombre) de ex-miembros con `uid` real.
+
 ---
 
 ## 9. Claims diarios

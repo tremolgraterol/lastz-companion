@@ -167,6 +167,10 @@ EN = {
     'Última presencia:': 'Last presence:',
     'Doble clic o clic derecho en un jugador para abrir ficha / copiar':
     'Double-click or right-click a player to open card / copy',
+    'Sin alianza': 'No alliance',
+    'Baneado': 'Banned',
+    'Ahora en:': 'Now in:',
+    'renombrado →': 'renamed →',
     'Pérdida de poder': 'Power loss', 'Élite / Activos': 'Elite / Active',
     'Inactivos': 'Inactive', 'Nuevos': 'New',
     'Guerra': 'War', 'Abandono': 'Drop',
