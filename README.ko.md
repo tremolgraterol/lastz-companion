@@ -16,6 +16,8 @@
 > 온라인 게임 자동화는 서비스 이용약관(ToS)에 위배될 수 있습니다.
 > 사용 책임은 본인에게 있으며, 본 프로젝트는 **반복적인 일일 클릭을 줄이고 연맹 임원진의 커뮤니티 운영을 돕기 위해** 제작되었습니다.
 
+[![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
 ---

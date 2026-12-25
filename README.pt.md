@@ -16,6 +16,8 @@
 > Automatizar um jogo online pode violar seus Termos de Serviço (ToS).
 > Use por sua conta e risco — este projeto busca **reduzir cliques diários repetitivos e ajudar oficiais a gerenciar sua aliança**.
 
+[![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
 ---

@@ -16,6 +16,8 @@
 > 自动化在线游戏可能违反其服务条款（ToS）。
 > 请自行承担风险 — 本项目旨在**减少重复的日常点击，并帮助联盟管理层高效维护社区**。
 
+[![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
 ---

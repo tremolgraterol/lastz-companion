@@ -16,6 +16,8 @@
 > Mengotomatiskan game online dapat melanggar Ketentuan Layanan (ToS).
 > Gunakan dengan risiko sendiri — proyek ini dibuat untuk **mengurangi klik harian yang berulang dan membantu pengurus aliansi mengelola komunitasnya**.
 
+[![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
 ---

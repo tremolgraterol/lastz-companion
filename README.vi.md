@@ -16,6 +16,8 @@
 > Tự động hóa game trực tuyến có thể vi phạm Điều khoản Dịch vụ (ToS).
 > Tự chịu trách nhiệm khi sử dụng — dự án này nhằm **giảm thao tác lặp lại hằng ngày và giúp ban quản trị liên minh điều hành cộng đồng tốt hơn**.
 
+[![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
 ---

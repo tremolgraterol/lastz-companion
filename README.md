@@ -24,6 +24,8 @@ of its publisher; no game assets are used here.</sub>
 ![Frida](https://img.shields.io/badge/Frida-instrumentation-E95420)
 ![LLM](https://img.shields.io/badge/LLM-local%20(LM%20Studio)-6B4FBB)
 ![License](https://img.shields.io/badge/License-MIT-green)
+[![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 

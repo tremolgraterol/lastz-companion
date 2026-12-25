@@ -16,6 +16,8 @@
 > オンラインゲームの自動化は利用規約（ToS）に違反する可能性があります。
 > 自己責任でご利用ください。本プロジェクトは**毎日の単純作業を減らし、同盟幹部のコミュニティ運営を支援すること**を目的としています。
 
+[![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
 ---

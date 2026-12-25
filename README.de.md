@@ -16,6 +16,8 @@
 > Das Automatisieren eines Online-Spiels kann gegen dessen Nutzungsbedingungen (ToS) verstoßen.
 > Nutzung auf eigene Gefahr — dieses Projekt dient dazu, **wiederkehrende tägliche Klicks zu reduzieren und Allianz-Offizieren bei der Verwaltung ihrer Community zu helfen**.
 
+[![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 
 ---
