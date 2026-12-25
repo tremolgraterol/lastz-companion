@@ -83,6 +83,7 @@ from reports import (
     _prev_iso_weeks,
     _rank_pts_100,
     available_weeks,
+    former_members_report,
     live_presence,
     live_report,
     live_vs,
@@ -1105,6 +1106,7 @@ class App(tk.Tk):
         ('perdida_poder', _('Pérdida de poder')),
         ('activos', _('Élite / Activos')),
         ('farm', _('Granjas')),
+        ('ex', _('Ex-miembros')),
     ]
 
     INF_KPI_DEFS = [
@@ -1198,6 +1200,7 @@ class App(tk.Tk):
         self.tv_inf.tag_configure('inactivo', foreground='#be5046')
         self.tv_inf.tag_configure('nuevo', foreground='#c678dd')
         self.tv_inf.tag_configure('farm', foreground='#7f848e')
+        self.tv_inf.tag_configure('ex', foreground='#9aa2b1')
         for cid, _lbl, _w in self.INF_COLS:
             if cid != 'pos':
                 self.tv_inf.heading(cid, command=lambda c=cid: self._sort_vs(c))
@@ -1207,6 +1210,7 @@ class App(tk.Tk):
         self.tv_inf.pack(side='left', fill='both', expand=True)
 
         self._vs_rows = []
+        self._ex_rows = []
         self._inf_fecha = None
         self._vs_sort = ('score', True)  # (col, descendente)
         self._vs_user_sorted = False
@@ -1475,10 +1479,21 @@ class App(tk.Tk):
                     highlightthickness=2 if active else 1,
                 )
 
-        rows = [r for r in self._vs_rows
-                if (not q or q in r['nombre'].lower())
-                and not (hide_farm and r['farm'])
-                and _match_flt(r)]
+        if fk == 'ex':
+            rows = [r for r in getattr(self, '_ex_rows', [])
+                    if (not q or q in r['nombre'].lower())
+                    and not (hide_farm and r['farm'])]
+        else:
+            rows = [r for r in self._vs_rows
+                    if (not q or q in r['nombre'].lower())
+                    and not (hide_farm and r['farm'])
+                    and _match_flt(r)]
+            # Si el usuario busca un nombre que ya salio de la alianza, incluirlo del historico
+            if q and fk == 'todos':
+                ex_m = [r for r in getattr(self, '_ex_rows', [])
+                        if q in r['nombre'].lower()
+                        and not (hide_farm and r['farm'])]
+                rows.extend(ex_m)
         col, desc = self._vs_sort
         if col == 'nombre':
             rows.sort(key=lambda r: r['nombre'].lower(), reverse=desc)
@@ -1505,8 +1520,10 @@ class App(tk.Tk):
                       if (r.get('score', 0) > 0
                           or r.get('estado_key') in ('sin_aporte', 'inactivo'))
                       else '—')
-            off = ('ON' if r['online']
-                   else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d'))
+            off = (r.get('last_conn') or (r.get('last_fecha') or '')[5:] or '—'
+                   if r.get('estado_key') == 'ex'
+                   else ('ON' if r['online']
+                         else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d')))
             vals = (i, r['nombre'], rg, nv, est_txt, sc_txt,
                     self._fmt_horas(r.get('min_sem', 0)),
                     self._fmt_poder_cell(r),
@@ -1564,6 +1581,7 @@ class App(tk.Tk):
         else:
             sem = wks[0] if wks else None
         self._inf_fecha, self._vs_rows = live_report(RANK, sem)
+        self._ex_rows = former_members_report(RANK)
         if not self._vs_user_sorted:
             fk = self._inf_filter_key()
             if fk == 'perdida_poder':

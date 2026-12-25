@@ -514,6 +514,22 @@ class TestDomainModules(unittest.TestCase):
             self.assertIn('505.0K(+5.0K)', pl_txt)
             self.assertIsNone(reports.format_chat_report(td, 'hola equipo'))
 
+            # Ex-miembro: estaba el 2026-12-21, ya no esta el 2026-12-22 -> consultable en historico
+            db.save_member_metrics(
+                td, '2026-12-21T10:00:00', '2026-12-21',
+                [('u9', 'MovedPlayer', 2, 25, 73_700_000, 28_000, 0, 11_040, 0, 0)])
+            db.save_vs(td, '2026-12-21T10:00:00', '2026-12-21', 'dia',
+                       [('mia', 50, 'MovedPlayer', 946_950)])
+            ex_list = reports.former_members_report(td)
+            self.assertEqual([x['nombre'] for x in ex_list], ['MovedPlayer'])
+            self.assertEqual(ex_list[0]['vs_sem'], 946_950)
+            ex_es = reports.format_chat_report(td, '!jugador MovedPlayer')[0]
+            self.assertIn('Ex(12-21)', ex_es)
+            self.assertIn('73.7M', ex_es)
+            self.assertIn('947.0K', ex_es)
+            ex_en = reports.format_chat_report(td, '!player MovedPlayer')[0]
+            self.assertIn('Former(12-21)', ex_en)
+
             # Duelo de hoy (!duel / !vs today / !vs hoy) + totales mia vs rival
             today_s = dt.date.today().isoformat()
             db.save_vs(td, today_s + 'T11:00:00', today_s, 'Building',

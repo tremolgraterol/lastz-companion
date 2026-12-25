@@ -154,6 +154,7 @@ EN = {
     'Élite': 'Elite', 'Eficiente': 'Efficient', 'Activo': 'Active',
     'Medio': 'Mid', 'Sin aporte': 'No output', 'Inactivo': 'Inactive',
     'Nuevo': 'New', 'Granja': 'Farm',
+    'Ex-miembro': 'Former', 'Ex-miembros': 'Former', 'Ex': 'Former',
     'Pérdida de poder': 'Power loss', 'Élite / Activos': 'Elite / Active',
     'Inactivos': 'Inactive', 'Nuevos': 'New',
     'Guerra': 'War', 'Abandono': 'Drop',

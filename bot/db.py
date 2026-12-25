@@ -561,3 +561,63 @@ def member_metrics_baseline_for_week(ranking_dir, semana, fecha_fin=None):
     except Exception:
         return None, []
     return fecha, _rows_to_metrics(rows)
+
+
+def former_members(ranking_dir):
+    """Devuelve la lista de ex-miembros (jugadores que estuvieron en snapshots
+    previos de member_metrics pero ya no aparecen en el corte mas reciente),
+    conservando su ultimo registro real antes de salir."""
+    try:
+        con = connect(ranking_dir)
+    except Exception:
+        return []
+    try:
+        row = con.execute('SELECT MAX(fecha) FROM member_metrics').fetchone()
+        max_f = row[0] if row else None
+        if not max_f:
+            return []
+        cur_rows = con.execute(
+            'SELECT uid, nombre FROM member_metrics WHERE fecha=?',
+            (max_f,)).fetchall()
+        active_uids = {str(u) for u, _ in cur_rows
+                       if u and not str(u).startswith('csv:')}
+        active_names = {''.join((n or '').lower().split())
+                        for _, n in cur_rows if n}
+        old_rows = con.execute(
+            'SELECT fecha, uid, nombre, rango, nivel, poder, matanzas,'
+            ' contrib_dia, contrib_sem, online, offline_ms, ts'
+            ' FROM member_metrics WHERE fecha < ?'
+            ' ORDER BY fecha DESC, ts DESC', (max_f,)).fetchall()
+    except Exception:
+        return []
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+
+    best = {}
+    for (fecha, uid, nombre, rango, nivel, poder, matanzas,
+         cdia, csem, online, off_ms, ts) in old_rows:
+        u = str(uid or '')
+        nk = ''.join((nombre or '').lower().split())
+        if not nk:
+            continue
+        if (u and not u.startswith('csv:') and u in active_uids) or (nk in active_names):
+            continue
+        key = u if (u and not u.startswith('csv:')) else ('name:' + nk)
+        # si ya existe entrada real por uid con mismo nombre, no duplicar con csv:
+        if key.startswith('name:') and any(
+                ''.join((v['nombre'] or '').lower().split()) == nk
+                for v in best.values()):
+            continue
+        if key not in best:
+            best[key] = dict(
+                fecha=fecha, uid=u, nombre=nombre or '?',
+                rango=int(rango or 0), nivel=int(nivel or 0),
+                poder=int(poder or 0), matanzas=int(matanzas or 0),
+                contrib_dia=int(cdia or 0), contrib_sem=int(csem or 0),
+                online=bool(online), offline_ms=int(off_ms or 0), ts=ts or '')
+    out = list(best.values())
+    out.sort(key=lambda r: (r['fecha'], r['poder']), reverse=True)
+    return out

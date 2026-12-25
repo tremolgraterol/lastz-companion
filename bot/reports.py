@@ -338,7 +338,7 @@ def _pct_against_pool(rows, pool, field):
 
 _ESTADO_ORDER = {
     'elite': 1, 'eficiente': 2, 'activo': 3, 'medio': 4,
-    'sin_aporte': 5, 'inactivo': 6, 'nuevo': 7, 'farm': 8,
+    'sin_aporte': 5, 'inactivo': 6, 'nuevo': 7, 'farm': 8, 'ex': 9,
 }
 
 
@@ -352,6 +352,7 @@ def _estado_label(key):
         'inactivo': _('Inactivo'),
         'nuevo': _('Nuevo'),
         'farm': _('Granja'),
+        'ex': _('Ex-miembro'),
     }.get(key, key or '—')
 
 
@@ -721,6 +722,71 @@ def live_report(ranking_dir, semana=None):
         r['estado_lbl'] = _estado_label(est)
 
     return fecha, rows
+
+
+def former_members_report(ranking_dir):
+    """Lista consultable de ex-miembros con su ultimo snapshot guardado en
+    SQLite + total VS de su ultima semana ISO en la alianza."""
+    try:
+        import db as _db
+        raw = _db.former_members(ranking_dir)
+    except Exception:
+        raw = []
+    if not raw:
+        return []
+    vs_cache = {}
+    out = []
+    for m in raw:
+        f = m.get('fecha') or ''
+        sem = ''
+        try:
+            iso = dt.date.fromisoformat(f).isocalendar()
+            sem = '%04d-W%02d' % (iso[0], iso[1])
+        except Exception:
+            sem = ''
+        if sem and sem not in vs_cache:
+            vs_cache[sem] = live_vs(ranking_dir, sem)
+        vs_map = vs_cache.get(sem, {})
+        nm = m.get('nombre') or '?'
+        nk = _norm_key(nm)
+        vs_val = 0
+        for vnm, vsc in vs_map.items():
+            if _norm_key(vnm) == nk:
+                vs_val = int(vsc or 0)
+                break
+        off_ms = int(m.get('offline_ms') or 0)
+        last_conn = ''
+        if off_ms > 0:
+            try:
+                last_conn = dt.datetime.fromtimestamp(
+                    off_ms / 1000.0).strftime('%m-%d')
+            except Exception:
+                last_conn = ''
+        tag_dt = f[5:] if len(f) >= 10 else f
+        out.append(dict(
+            uid=m.get('uid') or '',
+            nombre=nm,
+            rango=int(m.get('rango') or 0),
+            nivel=int(m.get('nivel') or 0),
+            poder=int(m.get('poder') or 0),
+            poder_antes=0, delta_poder=0,
+            matanzas=int(m.get('matanzas') or 0),
+            kills_antes=0, delta_kills=0,
+            contrib_sem=int(m.get('contrib_sem') or 0),
+            contrib_dia=int(m.get('contrib_dia') or 0),
+            vs_sem=vs_val, vs_4w=vs_val,
+            min_sem=0, sesiones=0, horas_sem=0.0,
+            dias_off=0, online=False,
+            farm=_es_farm(nm), nuevo=False,
+            has_baseline=False, fecha_base='',
+            score=0.0, score_gen=0.0, score_hq=0.0, score_raw=0.0, prod=0.0,
+            motivo_poder='',
+            estado_key='ex',
+            estado_lbl=('%s (%s)' % (_('Ex'), tag_dt)) if tag_dt else _('Ex-miembro'),
+            last_fecha=f,
+            last_conn=last_conn,
+        ))
+    return out
 
 
 def report_kpi_counts(rows):
@@ -1331,8 +1397,36 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
         q = arg.lower()
         hits = [r for r in rows if q in r['nombre'].lower()]
         if not hits:
-            return [('Player not found: %s' % arg) if en
-                    else ('Jugador no encontrado: %s' % arg)]
+            # Fallback historico: consultar ex-miembros guardados en SQLite
+            ex_rows = former_members_report(ranking_dir)
+            ex_hits = [r for r in ex_rows if q in r['nombre'].lower()]
+            if not ex_hits:
+                return [('Player not found: %s' % arg) if en
+                        else ('Jugador no encontrado: %s' % arg)]
+            ex_hits.sort(key=lambda r: (0 if r['nombre'].lower() == q
+                                        else 1 if r['nombre'].lower().startswith(q)
+                                        else 2, r.get('last_fecha', '')),
+                         reverse=False)
+            r = ex_hits[0]
+            rg = ('R%d·' % r['rango']) if r.get('rango', 0) > 0 else ''
+            hq = ('HQ%d' % r['nivel']) if r.get('nivel', 0) > 0 else 'HQ?'
+            lf = (r.get('last_fecha') or '')[5:]
+            pw_s = _short_num(r.get('poder', 0)) if r.get('poder', 0) > 0 else '—'
+            kl_s = _short_num(r.get('matanzas', 0)) if r.get('matanzas', 0) > 0 else '0'
+            lc = r.get('last_conn') or lf or '—'
+            if en:
+                line = ('%s [%s%s] Former(%s) | Pwr %s | Kills %s | '
+                        'Contrib %s | VS %s | Last %s'
+                        % (r['nombre'], rg, hq, lf, pw_s, kl_s,
+                           _short_num(r.get('contrib_sem', 0)),
+                           _short_num(r.get('vs_sem', 0)), lc))
+            else:
+                line = ('%s [%s%s] Ex(%s) | Pod %s | Kills %s | '
+                        'Contrib %s | VS %s | Últ %s'
+                        % (r['nombre'], rg, hq, lf, pw_s, kl_s,
+                           _short_num(r.get('contrib_sem', 0)),
+                           _short_num(r.get('vs_sem', 0)), lc))
+            return [line[:255]]
         # preferir coincidencia exacta o prefijo
         hits.sort(key=lambda r: (0 if r['nombre'].lower() == q
                                  else 1 if r['nombre'].lower().startswith(q)

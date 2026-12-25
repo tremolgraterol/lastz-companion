@@ -4,11 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-- Added repository governance and community health files (`SECURITY.md`, `LICENSE`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, Issue/PR templates, `.github/FUNDING.yml`).
-- Added live GitHub Release and Downloads badges across all 12 READMEs.
-- Anonymized public screenshots (`img/dashboard-status.png`, `img/info.jpeg`) and removed personal/server identifiers across docs, code defaults, and Wiki.
-- Documented the complete 0–100 Score methodology (preamble, objectives, scope, formula, design rationale, and status rules) in the READMEs and Wiki (`Scoring-and-Reports` / `Ranking-y-baremo`).
+## [1.0.25] - 2026-12-25
+### Added
+- **Former-member historical lookup (`db.former_members`, `reports.former_members_report`):** players who left or transferred out of the alliance remain queryable with their last recorded snapshot (rank, HQ, Power, Kills, Contribution, last-week VS, and last seen date) without polluting active alliance metrics.
+- `!jugador <name>` / `!player <name>` automatically falls back to former members when not in the active roster (`Ex(MM-DD)` / `Former(MM-DD)`).
+- **Reports** tab adds a **`Former / Ex-miembros`** filter and includes matching former members automatically when searching by name.
+- Added repository governance & community health files (`SECURITY.md`, `LICENSE`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, Issue/PR templates, `.github/FUNDING.yml`) and live GitHub Release/Downloads badges.
+- Documented the full 0–100 Score methodology (preamble, objectives, scope, formula, design rationale, and status rules) in the READMEs and Wiki (`Scoring-and-Reports` / `Ranking-y-baremo`), and anonymized public screenshots/docs.
 
 ## [1.0.24] - 2026-12-24
 ### Fixed
