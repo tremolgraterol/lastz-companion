@@ -4,6 +4,10 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.33] - 2026-12-27
+### Fixed
+- Deduplicated rival player rows per `(dia, tema, ts)` in `db.vs_week_duel_summary()` and `db.vs_scores_for_day()` (matching `mia` deduplication) so legacy snapshots with duplicate rows never double-count rival daily/weekly totals or flip won days.
+
 ## [1.0.32] - 2026-12-27
 ### Fixed
 - **Sunday VS Settlement display & zero-score rank bug (`db.vs_week_duel_summary`, `reports.player_kpis`, `dashboard.py`):**

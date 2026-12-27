@@ -951,10 +951,11 @@ class TestDomainModules(unittest.TestCase):
                 td, '2026-12-27T06:00:00', '2026-12-27',
                 [('u1', 'Ace', 4, 27, 120_000_000, 200_000, 1000, 60000, 1, 0),
                  ('u2', 'Hero', 3, 26, 90_000_000, 100_000, 500, 40000, 1, 0)])
-            # Lun ganado, Mar perdido, Dom prep 0 vs 0 (cierre semanal)
+            # Lun ganado (con filas duplicadas heredadas en rival/mia -> deben dedup ambos lados)
             db.save_vs(td, '2026-12-21T20:00:00', '2026-12-21', 'vehiculo',
                        [('mia', 1, 'Ace', 50_000_000), ('mia', 2, 'Hero', 30_000_000),
-                        ('rival', 1, 'Foe', 60_000_000)])
+                        ('mia', 1, 'Ace', 50_000_000), ('mia', 2, 'Hero', 30_000_000),
+                        ('rival', 1, 'Foe', 60_000_000), ('rival', 1, 'Foe', 60_000_000)])
             db.save_vs(td, '2026-12-22T20:00:00', '2026-12-22', 'edificios',
                        [('mia', 1, 'Hero', 25_000_000), ('mia', 2, 'Ace', 15_000_000),
                         ('rival', 1, 'Foe', 55_000_000)])

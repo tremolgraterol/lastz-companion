@@ -390,22 +390,23 @@ def vs_week_duel_summary(ranking_dir, semana):
         return None
     if not rows:
         return None
-    mejor = {}  # (dia, tema) -> (ts, {mia}, rival_tot)
+    mejor = {}  # (dia, tema) -> (ts, {mia_nm: sc}, {rival_nm: sc})
     for dia, tema, ts, al, nm, sc in rows:
         k = (dia, tema or '')
         val = int(sc or 0)
         if k not in mejor or ts > mejor[k][0]:
-            mejor[k] = [ts, {}, 0]
+            mejor[k] = [ts, {}, {}]
         if ts == mejor[k][0]:
             if al == 'mia':
-                mejor[k][1][nm or '?'] = val
+                mejor[k][1][nm or '?'] = max(val, mejor[k][1].get(nm or '?', 0))
             elif al == 'rival':
-                mejor[k][2] += val
+                mejor[k][2][nm or '?'] = max(val, mejor[k][2].get(nm or '?', 0))
     # Consolidar por fecha (en caso de varios temas el mismo dia)
     by_day = {}
     players = {}
-    for (dia, _t), (_ts, m_map, r_tot) in mejor.items():
+    for (dia, _t), (_ts, m_map, r_map) in mejor.items():
         m_tot = sum(m_map.values())
+        r_tot = sum(r_map.values())
         if m_tot <= 0 and r_tot <= 0:
             continue
         dm, dr = by_day.get(dia, (0, 0))
@@ -587,26 +588,27 @@ def vs_scores_for_day(ranking_dir, fecha):
         return {}, '', 0, 0
     if not rows:
         return {}, '', 0, 0
-    mejor = {}  # tema -> (ts, {mia}, rival_total)
+    mejor = {}  # tema -> [ts, {mia_nm: sc}, {rival_nm: sc}]
     for tema, ts, al, nombre, score in rows:
         t = tema or ''
+        nm = nombre or '?'
         sc = int(score or 0)
         if t not in mejor or ts > mejor[t][0]:
-            mejor[t] = (ts, {}, 0)
+            mejor[t] = [ts, {}, {}]
         if ts == mejor[t][0]:
             if al == 'mia':
-                mejor[t][1][nombre] = sc
+                mejor[t][1][nm] = max(sc, mejor[t][1].get(nm, 0))
             elif al == 'rival':
-                mejor[t] = (mejor[t][0], mejor[t][1], mejor[t][2] + sc)
+                mejor[t][2][nm] = max(sc, mejor[t][2].get(nm, 0))
     tot = {}
     rival_tot = 0
     latest_tema = ''
     latest_ts = ''
-    for t, (ts, m, rtot) in mejor.items():
+    for t, (ts, m, r_map) in mejor.items():
         if ts >= latest_ts:
             latest_ts = ts
             latest_tema = t
-        rival_tot += rtot
+        rival_tot += sum(r_map.values())
         for nm, sc in m.items():
             tot[nm] = tot.get(nm, 0) + sc
     return tot, latest_tema, sum(tot.values()), rival_tot
