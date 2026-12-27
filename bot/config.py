@@ -49,7 +49,10 @@ def _load_config():
     defaults = {
         'llm_enabled': True, 'lms_path': r'~\.lmstudio\bin\lms.exe',
         'llm_model': 'qwen/qwen3.5-9b', 'chat_mode': 'suggest',
-        'vs_briefing': True, 'auto_cooldown_sec': 120,
+        'vs_briefing': True, 'vs_as_announce': True,
+        'vs_day_speedups': True, 'svs_save_week': False,
+        'radar_save_days': True, 'attack_alerts': True,
+        'auto_cooldown_sec': 120,
         'chat_rooms': ['alliance', 'r4r5'], 'lang': 'auto',
         'donate_gold_cap': 0, 'heal_speedup': True,
     }
@@ -68,9 +71,39 @@ def _load_config():
         return defaults
 
 
+def _cfg_mtimes():
+    out = []
+    for fn in ('config.json', 'config.local.json'):
+        p = os.path.join(BASE_DIR, fn)
+        try:
+            out.append(os.path.getmtime(p))
+        except OSError:
+            out.append(0.0)
+    return tuple(out)
+
+
 CFG = _load_config()
+_CFG_MTIMES = _cfg_mtimes()
 LMS = os.path.expanduser(CFG['lms_path'])
 LMS_MODEL = CFG['llm_model']
+
+
+def reload_config_if_changed(force=False):
+    """Recarga config.json + config.local.json en caliente mutando CFG in-place
+    cuando cambia el mtime de alguno de los dos archivos.
+    Devuelve dict {clave: nuevo_valor} de lo que cambio (vacio si nada cambio)."""
+    global _CFG_MTIMES, LMS, LMS_MODEL
+    mt = _cfg_mtimes()
+    if not force and mt == _CFG_MTIMES:
+        return {}
+    _CFG_MTIMES = mt
+    new_cfg = _load_config()
+    changed = {k: v for k, v in new_cfg.items() if CFG.get(k) != v}
+    CFG.clear()
+    CFG.update(new_cfg)
+    LMS = os.path.expanduser(CFG['lms_path'])
+    LMS_MODEL = CFG['llm_model']
+    return changed
 
 TECH_NAMES_FILE = _data_file('tech_names.json')
 GAME_API_DOC = _data_file('game_api.md')

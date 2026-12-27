@@ -215,9 +215,21 @@ EN = {
     'Idioma de la interfaz:': 'Interface language:',
     'Tope donación con diamantes/día:': 'Daily diamond donation cap:',
     'LLM habilitado (responder preguntas)': 'LLM enabled (answer questions)',
+    '🛡️ Automatización VS / SvS (aplica en caliente)':
+    '🛡️ VS / SvS Automation (live hot-reload)',
+    '🛡️ Semana de ahorro / Defensa SvS (pausa briefings y speedups VS)':
+    '🛡️ SvS Save / Defense Week (pauses VS briefings & VS speedups)',
     'Briefing diario del VS en el chat': 'Daily VS briefing in chat',
+    'Publicar briefing VS en tablón': 'Post VS briefing to Notice board',
+    'Speedups auto en días VS (Mié/Vie)': 'Auto speedups on VS days (Wed/Fri)',
     'Acelerar curas del hospital con speedups':
     'Speed up hospital heals with speedups',
+    'Guardar radar en Jue/Dom (para Vie/Lun)':
+    'Save radar on Thu/Sun (for Fri/Mon)',
+    'Alertas de ataque entrante (toast + sonido)':
+    'Incoming attack alerts (toast + sound)',
+    'Guardado — el watch aplica los cambios automáticamente (~15s).':
+    'Saved — watch applies changes automatically (~15s).',
     'Ko-fi poll (seg):': 'Ko-fi poll (s):',
     'Agradecer donaciones Ko-fi en el chat': 'Thank Ko-fi donors in chat',
     'Guardar': 'Save', 'Descargar modelo': 'Download model',

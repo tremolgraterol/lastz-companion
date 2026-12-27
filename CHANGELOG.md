@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.30] - 2026-12-27
+### Added
+- **Live hot-reload of `config.json` / `config.local.json` (`config.reload_config_if_changed`):** the running watch detects config file changes every ~15s and applies them in place (chat mode, cooldowns, VS/SvS toggles, speedup hooks) with no recompiling or manual restart needed.
+- **🛡️ VS / SvS Automation section in Settings (`bot/config_gui.py`):**
+  - 1-click **`SvS Save / Defense Week`** (`svs_save_week`) switch that pauses daily VS spending briefings and automatic Wednesday/Friday VS speedups while keeping hospital heal speedups, alliance helps, incoming attack alerts, and the Friday pre-combat shield reminder active.
+  - Individual toggles for `vs_briefing`, `vs_as_announce`, `vs_day_speedups`, `heal_speedup`, `radar_save_days`, and `attack_alerts`, synced cleanly across `config.json` and `config.local.json`.
+
 ## [1.0.29] - 2026-12-27
 ### Added
 - **Day-of-week & activity filter in Reports (`Día / Day`):** select **`Consolidated (wk)`** for the full ISO week summary or pick any specific day (`Mon · Vehicle`, `Tue · Buildings`, `Wed · Science`, `Thu · Heroes`, `Fri · Growth`, `Sat · Combat`, `Sun · Prep`) with automatic data availability indicators.

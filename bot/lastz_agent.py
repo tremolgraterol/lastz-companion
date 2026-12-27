@@ -88,6 +88,7 @@ from config import (
     _bot_lang,
     _data_file,
     _load_config,
+    reload_config_if_changed,
     _load_game_knowledge,
     _lua_literal,
     _tech_names,
@@ -258,11 +259,13 @@ class LastZAgent(FridaTransport):
                 and self._game_now().weekday() in (3, 6))
 
     def _su_plan_lua(self):
-        """Tabla Lua {tipo_cola -> {type2s a probar}} segun el dia VS."""
+        """Tabla Lua {tipo_cola -> {type2s a probar}} segun el dia VS.
+        En modo svs_save_week solo mantiene curas del hospital (heal_speedup),
+        sin gastar speedups automaticos de Miercoles/Viernes."""
         plan = {}
         if CFG.get('heal_speedup', True):
             plan[3] = (4,)
-        if CFG.get('vs_day_speedups', True):
+        if CFG.get('vs_day_speedups', True) and not CFG.get('svs_save_week', False):
             wd = self._game_now().weekday()
             if wd == 2:
                 plan[6] = (1, 3, 6, 7)
@@ -812,6 +815,22 @@ class LastZAgent(FridaTransport):
             while True:
                 time.sleep(chat_interval)
                 tick += 1
+                # --- recarga en caliente de config.json / config.local.json ---
+                cfg_changed = reload_config_if_changed()
+                if cfg_changed:
+                    if 'chat_mode' in cfg_changed:
+                        chat = str(CFG.get('chat_mode') or chat)
+                    if 'auto_cooldown_sec' in cfg_changed:
+                        AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
+                    if any(k in cfg_changed for k in (
+                            'heal_speedup', 'vs_day_speedups', 'svs_save_week')):
+                        self.exec(self._su_lua(LUA_HOOK_QUEUES))
+                    summary_chg = ', '.join(
+                        '%s=%s' % (k, v) for k, v in sorted(cfg_changed.items())
+                        if 'token' not in k and 'verify' not in k)
+                    if summary_chg:
+                        print('[watch] config recargada: %s' % summary_chg,
+                              flush=True)
                 # --- chats nuevos ---
                 for room in rooms:
                     lasts[room], msgs = self.chat_new(lasts[room], room)
@@ -869,33 +888,37 @@ class LastZAgent(FridaTransport):
                                       flush=True)
                         presence = snap
                 # --- briefing VS diario (3 recordatorios/dia: 00:00, 08:00, 16:00 juego) ---
-                if chat == 'auto' and CFG.get('vs_briefing', True):
+                # En svs_save_week se pausan los tips de gastar items del VS,
+                # pero se MANTIENE la alerta de escudo del viernes antes de Combate.
+                save_wk = bool(CFG.get('svs_save_week', False))
+                if chat == 'auto' and (CFG.get('vs_briefing', True) or save_wk):
                     now = self._game_now()
                     lang = _bot_lang()
-                    slots_h = CFG.get('vs_reminder_hours', [0, 8, 16])
-                    done_slots = list(state.get('vs_slots_done') or [])
-                    slot_key = vs_due_slot(now, slots_h, done_slots)
-                    if slot_key:
-                        tip = VS_TIPS.get(lang, VS_TIPS['en']).get(
-                            now.weekday())
-                        if tip:
-                            ok_send = False
-                            if CFG.get('vs_as_announce', True):
-                                ra = self.announce(tip)
-                                if not ra.startswith('ERR'):
+                    if CFG.get('vs_briefing', True) and not save_wk:
+                        slots_h = CFG.get('vs_reminder_hours', [0, 8, 16])
+                        done_slots = list(state.get('vs_slots_done') or [])
+                        slot_key = vs_due_slot(now, slots_h, done_slots)
+                        if slot_key:
+                            tip = VS_TIPS.get(lang, VS_TIPS['en']).get(
+                                now.weekday())
+                            if tip:
+                                ok_send = False
+                                if CFG.get('vs_as_announce', True):
+                                    ra = self.announce(tip)
+                                    if not ra.startswith('ERR'):
+                                        ok_send = True
+                                rc = self.chat_send(tip, 'alliance')
+                                if not rc.startswith('ERR'):
                                     ok_send = True
-                            rc = self.chat_send(tip, 'alliance')
-                            if not rc.startswith('ERR'):
-                                ok_send = True
-                            if ok_send:
-                                done_slots.append(slot_key)
-                                state['vs_slots_done'] = done_slots[-12:]
-                                last_vs_date = str(now.date())
-                                state['vs_date'] = last_vs_date
-                                self._watch_state_save(state)
-                                print('[vs->alliance+%s] %s'
-                                      % ('announce' if CFG.get('vs_as_announce', True) else 'chat', tip),
-                                      flush=True)
+                                if ok_send:
+                                    done_slots.append(slot_key)
+                                    state['vs_slots_done'] = done_slots[-12:]
+                                    last_vs_date = str(now.date())
+                                    state['vs_date'] = last_vs_date
+                                    self._watch_state_save(state)
+                                    print('[vs->alliance+%s] %s'
+                                          % ('announce' if CFG.get('vs_as_announce', True) else 'chat', tip),
+                                          flush=True)
                     al = VS_ALERTS.get(lang, VS_ALERTS['en']).get(
                         now.weekday())
                     if (al and al[0] <= now.hour < al[1]

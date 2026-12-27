@@ -890,6 +890,58 @@ class TestDomainModules(unittest.TestCase):
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
+    def test_svs_save_week_and_config_hot_reload(self):
+        import datetime as dt
+        import json
+        import shutil
+        import config
+        import lastz_agent as la
+
+        td = tempfile.mkdtemp(prefix='lastz_cfg_')
+        orig_base = config.BASE_DIR
+        orig_cfg = dict(config.CFG)
+        try:
+            config.BASE_DIR = td
+            cfg_path = os.path.join(td, 'config.json')
+            with open(cfg_path, 'w', encoding='utf-8') as f:
+                json.dump({'svs_save_week': False, 'vs_day_speedups': True,
+                           'heal_speedup': True, 'vs_briefing': True}, f)
+            config.reload_config_if_changed(force=True)
+            self.assertFalse(config.CFG['svs_save_week'])
+
+            ag = la.LastZAgent()
+            # Miercoles (weekday 2) con modo normal -> incluye cola 6 (ciencia) + cola 3 (hospital)
+            ag._game_now = lambda: dt.datetime(2026, 12, 23, 10, 0, tzinfo=dt.timezone.utc)
+            plan_norm = ag._su_plan_lua()
+            self.assertIn('[3]={4}', plan_norm)
+            self.assertIn('[6]={1,3,6,7}', plan_norm)
+
+            # Activar svs_save_week en disco -> reload_config_if_changed muta CFG in-place
+            with open(cfg_path, 'w', encoding='utf-8') as f:
+                json.dump({'svs_save_week': True, 'vs_day_speedups': True,
+                           'heal_speedup': True, 'vs_briefing': True}, f)
+            # asegurar mtime distinto en sistemas con resolucion baja
+            st = os.stat(cfg_path)
+            os.utime(cfg_path, (st.st_atime + 2, st.st_mtime + 2))
+            chg = config.reload_config_if_changed()
+            self.assertEqual(chg.get('svs_save_week'), True)
+            self.assertTrue(config.CFG['svs_save_week'])
+
+            # En svs_save_week: mantiene curas hospital [3]={4}, pausa speedups VS de Mie/Vie
+            plan_save_wed = ag._su_plan_lua()
+            self.assertIn('[3]={4}', plan_save_wed)
+            self.assertNotIn('[6]=', plan_save_wed)
+            ag._game_now = lambda: dt.datetime(2026, 12, 25, 10, 0, tzinfo=dt.timezone.utc)
+            plan_save_fri = ag._su_plan_lua()
+            self.assertIn('[3]={4}', plan_save_fri)
+            self.assertNotIn("['*']=", plan_save_fri)
+        finally:
+            config.BASE_DIR = orig_base
+            config.CFG.clear()
+            config.CFG.update(orig_cfg)
+            config._CFG_MTIMES = config._cfg_mtimes()
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

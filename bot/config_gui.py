@@ -23,6 +23,11 @@ DEFAULTS = {
     'llm_model': 'qwen/qwen3.5-9b',
     'chat_mode': 'suggest',
     'vs_briefing': True,
+    'vs_as_announce': True,
+    'vs_day_speedups': True,
+    'svs_save_week': False,
+    'radar_save_days': True,
+    'attack_alerts': True,
     'auto_cooldown_sec': 120,
     'chat_rooms': ['alliance', 'r4r5'],
     'donate_gold_cap': 0,
@@ -30,6 +35,11 @@ DEFAULTS = {
     'ui_lang': 'auto',
     'heal_speedup': True,
 }
+_SYNC_LOCAL_KEYS = (
+    'ui_lang', 'lang', 'chat_mode', 'llm_enabled', 'vs_briefing',
+    'vs_as_announce', 'vs_day_speedups', 'svs_save_week',
+    'heal_speedup', 'radar_save_days', 'attack_alerts',
+)
 LANGS = ['auto', 'es', 'en', 'pt', 'vi', 'tr', 'ru', 'de', 'fr', 'id']
 MODE_LABELS = {
     'suggest': _('suggest — sugiere en consola (no envia)'),
@@ -45,11 +55,11 @@ def load():
         cfg.update(json.load(open(CFG_FILE, encoding='utf-8')))
     except Exception:
         pass
-    # ui_lang/lang pueden estar sobreescritos en config.local.json —
+    # claves editables que pudieran estar en config.local.json —
     # reflejar el valor efectivo en la UI sin copiar secretos a config.json
     try:
         loc = json.load(open(LOCAL_CFG_FILE, encoding='utf-8'))
-        for k in ('ui_lang', 'lang', 'chat_mode'):
+        for k in _SYNC_LOCAL_KEYS:
             if k in loc:
                 cfg[k] = loc[k]
     except Exception:
@@ -83,8 +93,13 @@ class App(tk.Tk):
         self.var_lms = tk.StringVar(value=cfg['lms_path'])
         self.var_model = tk.StringVar(value=cfg['llm_model'])
         self.var_llm = tk.BooleanVar(value=cfg['llm_enabled'])
+        self.var_svs_save = tk.BooleanVar(value=cfg.get('svs_save_week', False))
         self.var_vs = tk.BooleanVar(value=cfg['vs_briefing'])
+        self.var_vs_ann = tk.BooleanVar(value=cfg.get('vs_as_announce', True))
+        self.var_vs_su = tk.BooleanVar(value=cfg.get('vs_day_speedups', True))
         self.var_healsu = tk.BooleanVar(value=cfg.get('heal_speedup', True))
+        self.var_radar_save = tk.BooleanVar(value=cfg.get('radar_save_days', True))
+        self.var_atk_alert = tk.BooleanVar(value=cfg.get('attack_alerts', True))
         self.var_cool = tk.IntVar(value=cfg['auto_cooldown_sec'])
         self.var_goldcap = tk.IntVar(value=cfg['donate_gold_cap'])
         self.var_kofi = tk.StringVar(value=cfg.get('kofi_token', ''))
@@ -141,27 +156,57 @@ class App(tk.Tk):
                     increment=50, width=8).grid(row=6, column=1, sticky='w')
 
         ttk.Checkbutton(f, text=_('LLM habilitado (responder preguntas)'),
-                        variable=self.var_llm).grid(row=7, column=0, columnspan=3, sticky='w')
-        ttk.Checkbutton(f, text=_('Briefing diario del VS en el chat'),
-                        variable=self.var_vs).grid(row=8, column=0, columnspan=3, sticky='w')
-        ttk.Checkbutton(f, text=_('Acelerar curas del hospital con speedups'),
-                        variable=self.var_healsu).grid(row=9, column=0, columnspan=3, sticky='w')
+                        variable=self.var_llm).grid(row=7, column=0, columnspan=4, sticky='w')
 
-        ttk.Label(f, text='Ko-fi token (webhook.site):').grid(
-            row=10, column=0, sticky='w')
-        ttk.Entry(f, textvariable=self.var_kofi, width=42).grid(
-            row=10, column=1, columnspan=2, sticky='w')
-        ttk.Label(f, text='Ko-fi verify token:').grid(
-            row=11, column=0, sticky='w')
-        ttk.Entry(f, textvariable=self.var_kofiv, width=42).grid(
-            row=11, column=1, columnspan=2, sticky='w')
-        ttk.Label(f, text=_('Ko-fi poll (seg):')).grid(
-            row=12, column=0, sticky='w')
-        ttk.Spinbox(f, textvariable=self.var_kofipoll, from_=60, to=86400,
-                    increment=60, width=8).grid(row=12, column=1, sticky='w')
-        ttk.Checkbutton(f, text=_('Agradecer donaciones Ko-fi en el chat'),
+        # Seccion dedicada a VS / SvS y defensa (recarga en caliente sin recompilar)
+        svs = ttk.LabelFrame(self, text=_('🛡️ Automatización VS / SvS (aplica en caliente)'))
+        svs.pack(fill='x', **pad)
+        ttk.Checkbutton(
+            svs,
+            text=_('🛡️ Semana de ahorro / Defensa SvS (pausa briefings y speedups VS)'),
+            variable=self.var_svs_save,
+            command=self._sync_svs_state,
+        ).grid(row=0, column=0, columnspan=2, sticky='w', padx=6, pady=(4, 2))
+        self.chk_vs = ttk.Checkbutton(
+            svs, text=_('Briefing diario del VS en el chat'),
+            variable=self.var_vs)
+        self.chk_vs.grid(row=1, column=0, sticky='w', padx=6, pady=2)
+        self.chk_vs_ann = ttk.Checkbutton(
+            svs, text=_('Publicar briefing VS en tablón'),
+            variable=self.var_vs_ann)
+        self.chk_vs_ann.grid(row=1, column=1, sticky='w', padx=6, pady=2)
+        self.chk_vs_su = ttk.Checkbutton(
+            svs, text=_('Speedups auto en días VS (Mié/Vie)'),
+            variable=self.var_vs_su)
+        self.chk_vs_su.grid(row=2, column=0, sticky='w', padx=6, pady=2)
+        ttk.Checkbutton(
+            svs, text=_('Acelerar curas del hospital con speedups'),
+            variable=self.var_healsu).grid(row=2, column=1, sticky='w', padx=6, pady=2)
+        ttk.Checkbutton(
+            svs, text=_('Guardar radar en Jue/Dom (para Vie/Lun)'),
+            variable=self.var_radar_save).grid(row=3, column=0, sticky='w', padx=6, pady=(2, 4))
+        ttk.Checkbutton(
+            svs, text=_('Alertas de ataque entrante (toast + sonido)'),
+            variable=self.var_atk_alert).grid(row=3, column=1, sticky='w', padx=6, pady=(2, 4))
+        self._sync_svs_state()
+
+        kf = ttk.Frame(self)
+        kf.pack(fill='x', **pad)
+        ttk.Label(kf, text='Ko-fi token (webhook.site):').grid(
+            row=0, column=0, sticky='w')
+        ttk.Entry(kf, textvariable=self.var_kofi, width=42).grid(
+            row=0, column=1, columnspan=2, sticky='w')
+        ttk.Label(kf, text='Ko-fi verify token:').grid(
+            row=1, column=0, sticky='w')
+        ttk.Entry(kf, textvariable=self.var_kofiv, width=42).grid(
+            row=1, column=1, columnspan=2, sticky='w')
+        ttk.Label(kf, text=_('Ko-fi poll (seg):')).grid(
+            row=2, column=0, sticky='w')
+        ttk.Spinbox(kf, textvariable=self.var_kofipoll, from_=60, to=86400,
+                    increment=60, width=8).grid(row=2, column=1, sticky='w')
+        ttk.Checkbutton(kf, text=_('Agradecer donaciones Ko-fi en el chat'),
                         variable=self.var_kofithanks).grid(
-            row=13, column=0, columnspan=3, sticky='w')
+            row=3, column=0, columnspan=3, sticky='w')
 
         btns = ttk.Frame(self)
         btns.pack(fill='x', **pad)
@@ -187,6 +232,11 @@ class App(tk.Tk):
         self.lbl = ttk.Label(self, text='', foreground='#555')
         self.lbl.pack(fill='x', padx=10, pady=(0, 8))
 
+    def _sync_svs_state(self):
+        st = 'disabled' if self.var_svs_save.get() else 'normal'
+        for w in (self.chk_vs, self.chk_vs_ann, self.chk_vs_su):
+            w.configure(state=st)
+
     def _browse(self):
         p = filedialog.askopenfilename(
             title=_('Ubica lms.exe'),
@@ -204,7 +254,12 @@ class App(tk.Tk):
             'lms_path': self.var_lms.get().strip(),
             'llm_model': self.var_model.get().strip(),
             'chat_mode': mode,
+            'svs_save_week': bool(self.var_svs_save.get()),
             'vs_briefing': bool(self.var_vs.get()),
+            'vs_as_announce': bool(self.var_vs_ann.get()),
+            'vs_day_speedups': bool(self.var_vs_su.get()),
+            'radar_save_days': bool(self.var_radar_save.get()),
+            'attack_alerts': bool(self.var_atk_alert.get()),
             'auto_cooldown_sec': int(self.var_cool.get()),
             'chat_rooms': [r.strip() for r in self.var_rooms.get().split(',') if r.strip()],
             'donate_gold_cap': int(self.var_goldcap.get()),
@@ -236,7 +291,7 @@ class App(tk.Tk):
                 with open(LOCAL_CFG_FILE, encoding='utf-8') as f:
                     loc = json.load(f)
                 changed = False
-                for k in ('ui_lang', 'lang', 'chat_mode'):
+                for k in _SYNC_LOCAL_KEYS:
                     if k in loc and loc[k] != cfg[k]:
                         loc[k] = cfg[k]
                         changed = True
@@ -245,7 +300,8 @@ class App(tk.Tk):
                         json.dump(loc, f, indent=2, ensure_ascii=False)
             except Exception:
                 pass
-        self.lbl.config(text=_('Guardado — reinicia el watch para aplicar.'))
+        self.lbl.config(
+            text=_('Guardado — el watch aplica los cambios automáticamente (~15s).'))
 
     def _run_bg(self, cmd, done_msg):
         def work():
