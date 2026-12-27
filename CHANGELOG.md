@@ -4,6 +4,12 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.29] - 2026-12-27
+### Added
+- **Day-of-week & activity filter in Reports (`Día / Day`):** select **`Consolidated (wk)`** for the full ISO week summary or pick any specific day (`Mon · Vehicle`, `Tue · Buildings`, `Wed · Science`, `Thu · Heroes`, `Fri · Growth`, `Sat · Combat`, `Sun · Prep`) with automatic data availability indicators.
+- Daily mode computes isolated single-day metrics (`Day VS`, `Day contrib`, daily online hours, 1-day `ΔPower`/`ΔKills` vs previous snapshot, and daily 0–100 Score), updates table headers + activity/duel banner dynamically, adapts the Player Card summary, and exports daily CSVs (`reporte_<date>_<activity>.csv`).
+- Added weekday/activity arguments to chat commands: `!duelo <día>` / `!duel <day>` / `!vs <día>` (e.g. `!duelo miercoles`, `!vs tue`, `!duelo ciencia`) and `!reporte <día>` / `!report <day>`.
+
 ## [1.0.28] - 2026-12-25
 ### Added
 - **Dedicated `Alliance / Alianza` column in Reports:** always visible right after `Player / Jugador`, showing the active alliance `[TAG]` for current members and the live destination (`[TAG]`, `No alliance`, `Banned`, or `—`) for former members.

@@ -83,6 +83,7 @@ from reports import (
     _prev_iso_weeks,
     _rank_pts_100,
     available_weeks,
+    day_activity_info,
     former_members_report,
     live_presence,
     live_report,
@@ -92,6 +93,7 @@ from reports import (
     player_kpis,
     report_kpi_counts,
     science_advice,
+    week_days_schedule,
 )
 
 
@@ -1109,15 +1111,15 @@ class App(tk.Tk):
     INF_COLS = [('pos', '#', 32),
                 ('nombre', _('Jugador'), 128),
                 ('alianza', _('Alianza'), 76),
-                ('rango', _('Rango'), 42),
+                ('rango', _('Rango'), 48),
                 ('nivel', 'HQ', 34),
                 ('estado_lbl', _('Estado'), 82),
                 ('score', _('Score'), 46),
                 ('min_sem', _('Horas'), 46),
                 ('poder', _('Poder'), 108),
                 ('matanzas', _('Matanzas'), 98),
-                ('contrib_sem', _('Contrib.'), 70),
-                ('vs_sem', _('VS sem'), 76),
+                ('contrib_sem', _('Contrib.'), 76),
+                ('vs_sem', _('VS sem'), 78),
                 ('dias_off', _('Off'), 36)]
 
     INF_FILTERS = [
@@ -1154,8 +1156,11 @@ class App(tk.Tk):
         nb.add(f, text=_('  📈 Informes  '))
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=(8, 4))
-        ttk.Label(top, text=_('Seguimiento general (Actividad · Deltas · Contribución · VS)'),
-                  foreground='#7f848e').pack(side='left')
+        self.lbl_inf_title = ttk.Label(
+            top,
+            text=_('Seguimiento general (Actividad · Deltas · Contribución · VS)'),
+            foreground='#7f848e')
+        self.lbl_inf_title.pack(side='left')
         ttk.Button(top, text=_('Actualizar'),
                    command=self._load_informe).pack(side='right')
         ttk.Button(top, text=_('Exportar CSV'),
@@ -1173,22 +1178,33 @@ class App(tk.Tk):
         wks = available_weeks(RANK)
         self.var_week = tk.StringVar(value=wks[0] if wks else '')
         self.cmb_week = ttk.Combobox(bar, textvariable=self.var_week,
-                                     width=10, state='readonly', values=wks)
-        self.cmb_week.pack(side='left', padx=(4, 8))
+                                     width=9, state='readonly', values=wks)
+        self.cmb_week.pack(side='left', padx=(4, 6))
         self.cmb_week.bind('<<ComboboxSelected>>',
-                           lambda e: self._load_informe())
+                           lambda e: self._on_week_changed())
+        ttk.Label(bar, text=_('Día:')).pack(side='left')
+        self._day_map = {}
+        self._day_meta = {}
+        self._inf_day = ''
+        self.var_day = tk.StringVar(value=_('Consolidado (sem)'))
+        self.cmb_day = ttk.Combobox(bar, textvariable=self.var_day,
+                                    width=24, state='readonly',
+                                    values=[_('Consolidado (sem)')])
+        self.cmb_day.pack(side='left', padx=(4, 6))
+        self.cmb_day.bind('<<ComboboxSelected>>',
+                          lambda e: self._load_informe())
         ttk.Label(bar, text=_('Filtro:')).pack(side='left')
         flt_labels = [lbl for _, lbl in self.INF_FILTERS]
         self.var_inf_flt = tk.StringVar(value=flt_labels[0])
         self.cmb_inf_flt = ttk.Combobox(bar, textvariable=self.var_inf_flt,
-                                        width=16, state='readonly',
+                                        width=15, state='readonly',
                                         values=flt_labels)
-        self.cmb_inf_flt.pack(side='left', padx=(4, 8))
+        self.cmb_inf_flt.pack(side='left', padx=(4, 6))
         self.cmb_inf_flt.bind('<<ComboboxSelected>>',
                               lambda e: self._on_inf_filter())
         ttk.Label(bar, text=_('Buscar:')).pack(side='left')
-        self.ent_inf = ttk.Entry(bar, width=15)
-        self.ent_inf.pack(side='left', padx=(4, 8))
+        self.ent_inf = ttk.Entry(bar, width=14)
+        self.ent_inf.pack(side='left', padx=(4, 6))
         self.ent_inf.bind('<KeyRelease>', lambda e: self._render_vs())
         self.var_inf_farm = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text=_('Ocultar farms'),
@@ -1558,6 +1574,12 @@ class App(tk.Tk):
         elif col == 'estado_lbl':
             rows.sort(key=lambda r: (_ESTADO_ORDER.get(r.get('estado_key'), 9),
                                      -r.get('score', 0)), reverse=desc)
+        elif col == 'contrib_sem':
+            rows.sort(key=lambda r: (r.get('contrib_view', r.get('contrib_sem', 0)),
+                                     r.get('poder', 0)), reverse=desc)
+        elif col == 'vs_sem':
+            rows.sort(key=lambda r: (r.get('vs_view', r.get('vs_sem', 0)),
+                                     r.get('poder', 0)), reverse=desc)
         else:
             rows.sort(key=lambda r: (r.get(col, 0), r.get('poder', 0)),
                       reverse=desc)
@@ -1584,19 +1606,23 @@ class App(tk.Tk):
                    if r.get('estado_key') == 'ex'
                    else ('ON' if r['online']
                          else ('%dd' % r['dias_off'] if r['dias_off'] > 0 else '0d')))
+            ct_val = r.get('contrib_view', r.get('contrib_sem', 0))
+            vs_val = r.get('vs_view', r.get('vs_sem', 0))
             vals = (i, r['nombre'], al_txt, rg, nv, est_txt, sc_txt,
                     self._fmt_horas(r.get('min_sem', 0)),
                     self._fmt_poder_cell(r),
                     self._fmt_kills_cell(r),
-                    self._fmt_num(r['contrib_sem']),
-                    self._fmt_num(r['vs_sem']),
+                    self._fmt_num(ct_val),
+                    self._fmt_num(vs_val),
                     off)
             iid = self.tv_inf.insert('', 'end', values=vals,
                                      tags=(tag,) if tag else ())
             self._inf_row_by_iid[iid] = r
         if hasattr(self, 'lbl_inf'):
             has_metrics = any(r['poder'] > 0 or r['matanzas'] > 0
-                              or r['contrib_sem'] > 0 for r in self._vs_rows)
+                              or r.get('contrib_view', r['contrib_sem']) > 0
+                              or r.get('vs_view', r['vs_sem']) > 0
+                              for r in self._vs_rows)
             if fk == 'perdida_poder':
                 tot_loss = sum(int(r.get('delta_poder') or 0) for r in rows)
                 n_war = sum(1 for r in rows if r.get('motivo_poder') == 'guerra')
@@ -1629,8 +1655,45 @@ class App(tk.Tk):
                 self.lbl_inf.config(
                     text=_('%d jugadores · esperando snapshot de poder/matanzas/contrib (~45s)')
                     % len(rows))
+            elif getattr(self, '_inf_day', ''):
+                self.lbl_inf.config(
+                    text=_('sin datos para %s') % self._inf_day)
             else:
                 self.lbl_inf.config(text=_('sin datos aún'))
+
+    def _on_week_changed(self):
+        if hasattr(self, 'var_day'):
+            self.var_day.set(_('Consolidado (sem)'))
+        self._inf_day = ''
+        self._load_informe()
+
+    def _selected_inf_day(self):
+        if not hasattr(self, 'var_day'):
+            return ''
+        return self._day_map.get(self.var_day.get(), '')
+
+    def _refresh_day_choices(self, sem):
+        if not hasattr(self, 'cmb_day'):
+            return ''
+        prev_fecha = self._selected_inf_day()
+        cons_lbl = _('Consolidado (sem)')
+        days = week_days_schedule(RANK, sem, lang=lang()) if sem else []
+        vals = [cons_lbl]
+        dmap = {cons_lbl: ''}
+        dmeta = {}
+        keep_lbl = cons_lbl
+        for d in days:
+            lbl = d['label']
+            vals.append(lbl)
+            dmap[lbl] = d['fecha']
+            dmeta[d['fecha']] = d
+            if prev_fecha and d['fecha'] == prev_fecha:
+                keep_lbl = lbl
+        self._day_map = dmap
+        self._day_meta = dmeta
+        self.cmb_day['values'] = vals
+        self.var_day.set(keep_lbl)
+        return dmap.get(keep_lbl, '')
 
     def _load_informe(self):
         wks = available_weeks(RANK)
@@ -1641,8 +1704,39 @@ class App(tk.Tk):
             sem = self.var_week.get() or (wks[0] if wks else None)
         else:
             sem = wks[0] if wks else None
-        self._inf_fecha, self._vs_rows = live_report(RANK, sem)
+        sel_day = self._refresh_day_choices(sem)
+        self._inf_day = sel_day
+        self._inf_fecha, self._vs_rows = live_report(
+            RANK, sem, fecha=sel_day or None)
         self._ex_rows = former_members_report(RANK)
+        if hasattr(self, 'tv_inf'):
+            self.tv_inf.heading(
+                'contrib_sem',
+                text=_('Contrib. día') if sel_day else _('Contrib.'))
+            self.tv_inf.heading(
+                'vs_sem',
+                text=_('VS día') if sel_day else _('VS sem'))
+        if hasattr(self, 'lbl_inf_title'):
+            if sel_day:
+                meta = self._day_meta.get(sel_day) or day_activity_info(
+                    sel_day, lang=lang())
+                title_txt = '📅 %s %s · %s' % (
+                    meta['day_short'], sel_day, meta['title'])
+                if self._vs_rows:
+                    mt = int(self._vs_rows[0].get('period_vs_team') or 0)
+                    rt = int(self._vs_rows[0].get('period_vs_rival') or 0)
+                    if mt > 0 or rt > 0:
+                        title_txt += '   |   %s %s vs Rival %s' % (
+                            self._ally_tag_label(),
+                            self._short_k_val(mt),
+                            self._short_k_val(rt))
+                else:
+                    title_txt += '   |   ' + _('Sin datos registrados para este día')
+                self.lbl_inf_title.config(text=title_txt, foreground='#e5c07b')
+            else:
+                self.lbl_inf_title.config(
+                    text=_('Seguimiento general (Actividad · Deltas · Contribución · VS)'),
+                    foreground='#7f848e')
         if not self._vs_user_sorted:
             fk = self._inf_filter_key()
             if fk == 'perdida_poder':
@@ -1815,6 +1909,7 @@ class App(tk.Tk):
                 anchor='w').pack(fill='x', padx=10, pady=(0, 8))
 
         # 6 tarjetas KPI del jugador
+        is_day_row = (row.get('period_mode') == 'day')
         kpi_fr = ttk.Frame(win)
         kpi_fr.pack(fill='x', padx=10, pady=(0, 6))
         tiles = [
@@ -1822,8 +1917,8 @@ class App(tk.Tk):
             (_('Horas'), det['horas'], '#61afef'),
             (_('Poder'), det['poder'], '#c678dd'),
             (_('Matanzas'), det['kills'], '#e06c75'),
-            (_('Contrib.'), det['contrib'], '#61afef'),
-            (_('VS sem'), det['vs_sem'], '#e5c07b'),
+            (_('Contrib. día') if is_day_row else _('Contrib.'), det['contrib'], '#61afef'),
+            (_('VS día') if is_day_row else _('VS sem'), det['vs_sem'], '#e5c07b'),
         ]
         for i, (t_lbl, t_val, t_col) in enumerate(tiles):
             kpi_fr.columnconfigure(i, weight=1, uniform='pk')
@@ -1906,6 +2001,7 @@ class App(tk.Tk):
 
     def _export_report_csv(self):
         sem = self.var_week.get() if hasattr(self, 'var_week') else 'reporte'
+        sel_day = getattr(self, '_inf_day', '') or ''
         fk = self._inf_filter_key()
         os.makedirs(RANK, exist_ok=True)
         if fk == 'ex':
@@ -1913,36 +2009,50 @@ class App(tk.Tk):
             rows = sorted(getattr(self, '_ex_rows', []),
                           key=lambda r: (r.get('poder', 0), r.get('nombre', '')),
                           reverse=True)
+            actividad = ''
+        elif sel_day:
+            meta = self._day_meta.get(sel_day) or day_activity_info(
+                sel_day, lang=lang())
+            out = os.path.join(RANK, 'reporte_%s_%s.csv' % (sel_day, meta['slug']))
+            rows = sorted(self._vs_rows,
+                          key=lambda r: (r.get('score', 0), r.get('vs_dia', 0),
+                                         r.get('poder', 0)),
+                          reverse=True)
+            actividad = meta['title']
         else:
             out = os.path.join(RANK, 'reporte_%s.csv' % sem)
             rows = sorted(self._vs_rows,
                           key=lambda r: (r.get('score', 0), r.get('poder', 0)),
                           reverse=True)
+            actividad = ''
         try:
             with open(out, 'w', newline='', encoding='utf-8-sig') as f:
                 w = csv.writer(f)
-                w.writerow(['pos', 'nombre', 'alianza', 'rango', 'hq', 'estado',
+                w.writerow(['pos', 'periodo', 'actividad', 'nombre', 'alianza',
+                            'rango', 'hq', 'estado',
                             'motivo_poder', 'score', 'score_hq', 'score_hq_raw',
-                            'produccion', 'horas_sem', 'sesiones',
+                            'produccion', 'horas_sem', 'horas_dia', 'sesiones',
                             'poder_antes', 'poder_ahora', 'delta_poder',
                             'kills_antes', 'kills_ahora', 'delta_kills',
                             'contrib_sem', 'contrib_dia',
-                            'vs_sem', 'vs_4sem', 'dias_off', 'tipo'])
+                            'vs_dia', 'vs_sem', 'vs_4sem', 'dias_off', 'tipo'])
+                per_val = sel_day if (sel_day and fk != 'ex') else sem
                 for i, r in enumerate(rows, 1):
                     w.writerow([
-                        i, r['nombre'], self._row_alliance(r),
+                        i, per_val, actividad, r['nombre'], self._row_alliance(r),
                         ('R%d' % r['rango']) if r['rango'] > 0 else '',
                         r['nivel'], r.get('estado_lbl', ''),
                         r.get('motivo_poder', ''),
                         r.get('score', 0), r.get('score_hq', 0),
                         r.get('score_raw', 0), r.get('prod', 0),
-                        r.get('horas_sem', 0), r.get('sesiones', 0),
+                        r.get('horas_sem', 0), r.get('horas_dia', 0),
+                        r.get('sesiones', 0),
                         r.get('poder_antes', 0), r['poder'],
                         r.get('delta_poder', 0),
                         r.get('kills_antes', 0), r['matanzas'],
                         r.get('delta_kills', 0),
                         r['contrib_sem'], r['contrib_dia'],
-                        r['vs_sem'], r.get('vs_4w', 0),
+                        r.get('vs_dia', 0), r['vs_sem'], r.get('vs_4w', 0),
                         r['dias_off'],
                         'Granja' if r['farm'] else 'Principal'])
             if hasattr(self, 'lbl_inf'):

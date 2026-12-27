@@ -755,6 +755,141 @@ class TestDomainModules(unittest.TestCase):
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
+    def test_daily_report_by_weekday_and_consolidated(self):
+        import shutil
+        import reports
+        td = tempfile.mkdtemp(prefix='lastz_daily_')
+        try:
+            # Semana 2026-W52:
+            # Lun 2026-12-21 (Vehiculo), Mar 2026-12-22 (Edificios), Mie 2026-12-23 (Ciencia)
+            db.save_member_metrics(
+                td, '2026-12-21T20:00:00', '2026-12-21',
+                [('u1', 'SciAce', 4, 27, 100_000_000, 100_000, 5_000, 10_000, 1, 0),
+                 ('u2', 'BuildKing', 3, 26, 90_000_000, 80_000, 4_000, 9_000, 1, 0),
+                 ('u3', 'Slacker', 2, 24, 70_000_000, 20_000, 0, 0, 1, 0)])
+            db.save_member_metrics(
+                td, '2026-12-22T20:00:00', '2026-12-22',
+                [('u1', 'SciAce', 4, 27, 101_000_000, 100_000, 6_000, 16_000, 1, 0),
+                 ('u2', 'BuildKing', 3, 26, 96_000_000, 80_000, 9_000, 18_000, 1, 0),
+                 ('u3', 'Slacker', 2, 24, 70_000_000, 20_000, 0, 0, 1, 0)])
+            db.save_member_metrics(
+                td, '2026-12-23T20:00:00', '2026-12-23',
+                [('u1', 'SciAce', 4, 27, 104_000_000, 102_000, 11_000, 27_000, 1, 0),
+                 ('u2', 'BuildKing', 3, 26, 96_000_000, 80_000, 2_000, 20_000, 1, 0),
+                 ('u3', 'Slacker', 2, 24, 69_000_000, 20_000, 0, 0, 1, 0)])
+
+            # VS por dia: Martes gana BuildKing; Miercoles arrasa SciAce; Jueves solo VS (sin member_metrics)
+            db.save_vs(td, '2026-12-22T20:00:00', '2026-12-22', 'edificios',
+                       [('mia', 1, 'BuildKing', 25_000_000),
+                        ('mia', 2, 'SciAce', 5_000_000),
+                        ('rival', 1, 'EnemyA', 20_000_000)])
+            db.save_vs(td, '2026-12-23T20:00:00', '2026-12-23', 'ciencia',
+                       [('mia', 1, 'SciAce', 40_000_000),
+                        ('mia', 2, 'BuildKing', 4_000_000),
+                        ('rival', 1, 'EnemyA', 30_000_000)])
+            db.save_vs(td, '2026-12-24T20:00:00', '2026-12-24', 'heroes',
+                       [('mia', 1, 'BuildKing', 12_000_000),
+                        ('rival', 1, 'EnemyA', 10_000_000)])
+
+            # Presencia separada por dia: Slacker estuvo 2h el miercoles sin aportar
+            db.log_presence(td, '2026-12-22T10:00:00', 'u2', 'BuildKing', 'conecto')
+            db.log_presence(td, '2026-12-22T12:00:00', 'u2', 'BuildKing', 'desconecto')
+            db.log_presence(td, '2026-12-23T10:00:00', 'u1', 'SciAce', 'conecto')
+            db.log_presence(td, '2026-12-23T11:00:00', 'u1', 'SciAce', 'desconecto')
+            db.log_presence(td, '2026-12-23T14:00:00', 'u3', 'Slacker', 'conecto')
+            db.log_presence(td, '2026-12-23T16:00:00', 'u3', 'Slacker', 'desconecto')
+
+            # 1) Agenda de los 7 dias de la semana con actividades y disponibilidad real
+            sched_es = reports.week_days_schedule(td, '2026-W52', lang='es')
+            self.assertEqual(len(sched_es), 7)
+            self.assertEqual(sched_es[0]['theme'], 'Vehículo')
+            self.assertEqual(sched_es[2]['theme'], 'Ciencia')
+            self.assertTrue(sched_es[2]['has_vs'])
+            self.assertTrue(sched_es[2]['has_metrics'])
+            self.assertTrue(sched_es[2]['has_presence'])
+            self.assertTrue(sched_es[3]['has_vs'])
+            self.assertFalse(sched_es[3]['has_metrics'])
+            self.assertFalse(sched_es[6]['has_data'])
+            self.assertIn('(—)', sched_es[6]['label'])
+
+            sched_en = reports.week_days_schedule(td, '2026-W52', lang='en')
+            self.assertEqual(sched_en[2]['theme'], 'Science')
+            self.assertEqual(sched_en[5]['theme'], 'Combat')
+
+            # 2) Miercoles (Ciencia): deltas 1-dia (22 -> 23), contrib_dia y VS solo de ese dia
+            f_wed, r_wed = reports.live_report(td, '2026-W52', fecha='2026-12-23')
+            self.assertEqual(f_wed, '2026-12-23')
+            by_w = {r['nombre']: r for r in r_wed}
+            self.assertEqual(by_w['SciAce']['period_mode'], 'day')
+            self.assertEqual(by_w['SciAce']['fecha_base'], '2026-12-22')
+            self.assertEqual(by_w['SciAce']['delta_poder'], 3_000_000)   # 104M - 101M
+            self.assertEqual(by_w['SciAce']['delta_kills'], 2_000)
+            self.assertEqual(by_w['SciAce']['contrib_view'], 11_000)     # contrib_dia, no 27k sem
+            self.assertEqual(by_w['SciAce']['vs_view'], 40_000_000)      # solo miercoles
+            self.assertEqual(by_w['SciAce']['vs_sem'], 45_000_000)       # acumulado semanal intacto
+            self.assertEqual(by_w['SciAce']['min_dia'], 60)              # 1h miercoles
+            self.assertEqual(by_w['SciAce']['period_vs_team'], 44_000_000)
+            self.assertEqual(by_w['SciAce']['period_vs_rival'], 30_000_000)
+            self.assertEqual(by_w['BuildKing']['min_dia'], 0)            # las 2h fueron el martes
+            self.assertGreater(by_w['SciAce']['score'], by_w['BuildKing']['score'])
+            self.assertEqual(by_w['Slacker']['estado_key'], 'sin_aporte')
+            self.assertEqual(by_w['Slacker']['motivo_poder'], 'abandono')
+
+            # Ficha de jugador en modo diario refleja etiquetas/valores del dia
+            det_w = reports.player_detail(td, by_w['SciAce'], lang='es')
+            self.assertIn('VS día 40,000,000', det_w['summary'])
+            self.assertIn('Contrib 11,000', det_w['summary'])
+
+            # 3) Martes (Edificios): gana BuildKing en su dia (+6M poder, 25M VS)
+            f_tue, r_tue = reports.live_report(td, '2026-W52', fecha='2026-12-22')
+            self.assertEqual(f_tue, '2026-12-22')
+            by_t = {r['nombre']: r for r in r_tue}
+            self.assertEqual(by_t['BuildKing']['vs_view'], 25_000_000)
+            self.assertEqual(by_t['BuildKing']['delta_poder'], 6_000_000)
+            self.assertEqual(by_t['BuildKing']['min_dia'], 120)
+            self.assertGreater(by_t['BuildKing']['score'], by_t['SciAce']['score'])
+
+            # 4) Jueves (solo VS, sin member_metrics): no hereda contribucion ni deltas de miercoles
+            f_thu, r_thu = reports.live_report(td, '2026-W52', fecha='2026-12-24')
+            self.assertEqual(f_thu, '2026-12-24')
+            by_th = {r['nombre']: r for r in r_thu}
+            self.assertEqual(by_th['BuildKing']['vs_view'], 12_000_000)
+            self.assertEqual(by_th['BuildKing']['contrib_view'], 0)
+            self.assertEqual(by_th['BuildKing']['delta_poder'], 0)
+
+            # 5) Domingo sin datos -> lista vacia limpia
+            f_sun, r_sun = reports.live_report(td, '2026-W52', fecha='2026-12-27')
+            self.assertEqual(f_sun, '2026-12-27')
+            self.assertEqual(r_sun, [])
+
+            # 6) Consolidado semanal (fecha=None) mantiene la suma completa de la semana
+            _, r_wk = reports.live_report(td, '2026-W52')
+            by_wk = {r['nombre']: r for r in r_wk}
+            self.assertEqual(by_wk['SciAce']['period_mode'], 'week')
+            self.assertEqual(by_wk['SciAce']['vs_view'], 45_000_000)
+            self.assertEqual(by_wk['BuildKing']['vs_view'], 41_000_000)
+            self.assertEqual(by_wk['SciAce']['contrib_view'], 27_000)
+
+            # 7) Comandos de chat por dia de la semana / actividad (!duelo, !vs, !reporte)
+            self.assertEqual(reports.normalize_report_cmd('duelo miercoles', allow_bare=True), '!duelo miercoles')
+            self.assertEqual(reports.normalize_report_cmd('reporte martes', allow_bare=True), '!reporte martes')
+            d_wed = ' '.join(reports.format_chat_report(td, '!duelo miercoles'))
+            self.assertIn('2026-12-23', d_wed)
+            self.assertIn('Ciencia', d_wed)
+            self.assertIn('SciAce(40.0M)', d_wed)
+            d_tue = ' '.join(reports.format_chat_report(td, '!vs tue'))
+            self.assertIn('2026-12-22', d_tue)
+            self.assertIn('Buildings', d_tue)
+            self.assertIn('BuildKing(25.0M)', d_tue)
+            rep_wed = ' '.join(reports.format_chat_report(td, '!reporte ciencia'))
+            self.assertIn('2026-12-23', rep_wed)
+            self.assertIn('Ciencia', rep_wed)
+            self.assertIn('SciAce(40.0M)', rep_wed)
+            d_empty = ' '.join(reports.format_chat_report(td, '!duelo domingo'))
+            self.assertIn('2026-12-27', d_empty)
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -517,6 +517,127 @@ def _rows_to_metrics(rows):
     return out
 
 
+def vs_scores_for_day(ranking_dir, fecha):
+    """-> ({nombre: score}, tema, mia_total, rival_total) para una fecha exacta
+    'YYYY-MM-DD' usando el snapshot mas reciente por (dia, tema)."""
+    try:
+        con = connect(ranking_dir)
+        rows = con.execute(
+            'SELECT tema,ts,alianza,nombre,score FROM vs_snapshots'
+            ' WHERE dia=?', (fecha,)).fetchall()
+        con.close()
+    except Exception:
+        return {}, '', 0, 0
+    if not rows:
+        return {}, '', 0, 0
+    mejor = {}  # tema -> (ts, {mia}, rival_total)
+    for tema, ts, al, nombre, score in rows:
+        t = tema or ''
+        sc = int(score or 0)
+        if t not in mejor or ts > mejor[t][0]:
+            mejor[t] = (ts, {}, 0)
+        if ts == mejor[t][0]:
+            if al == 'mia':
+                mejor[t][1][nombre] = sc
+            elif al == 'rival':
+                mejor[t] = (mejor[t][0], mejor[t][1], mejor[t][2] + sc)
+    tot = {}
+    rival_tot = 0
+    latest_tema = ''
+    latest_ts = ''
+    for t, (ts, m, rtot) in mejor.items():
+        if ts >= latest_ts:
+            latest_ts = ts
+            latest_tema = t
+        rival_tot += rtot
+        for nm, sc in m.items():
+            tot[nm] = tot.get(nm, 0) + sc
+    return tot, latest_tema, sum(tot.values()), rival_tot
+
+
+def available_days_for_week(ranking_dir, semana):
+    """-> {fecha_iso: {'vs': bool, 'metrics': bool, 'presence': bool, 'tema': str}}
+    para todos los dias dentro de la semana ISO 'YYYY-Www' que tengan algun dato."""
+    try:
+        ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
+        fin = ini + dt.timedelta(days=7)
+    except Exception:
+        return {}
+    ini_s, fin_s = ini.isoformat(), fin.isoformat()
+    info = {}
+    try:
+        con = connect(ranking_dir)
+        for dia, tema in con.execute(
+            'SELECT dia, tema FROM vs_snapshots'
+            ' WHERE dia>=? AND dia<? ORDER BY ts ASC',
+            (ini_s, fin_s)).fetchall():
+            d = info.setdefault(
+                dia, dict(vs=False, metrics=False, presence=False, tema=''))
+            d['vs'] = True
+            if tema:
+                d['tema'] = tema
+        for (fecha,) in con.execute(
+            'SELECT DISTINCT fecha FROM member_metrics'
+            ' WHERE fecha>=? AND fecha<?',
+            (ini_s, fin_s)).fetchall():
+            d = info.setdefault(
+                fecha, dict(vs=False, metrics=False, presence=False, tema=''))
+            d['metrics'] = True
+        for (pday,) in con.execute(
+            'SELECT DISTINCT substr(ts,1,10) FROM presence_events'
+            ' WHERE substr(ts,1,10)>=? AND substr(ts,1,10)<?',
+            (ini_s, fin_s)).fetchall():
+            d = info.setdefault(
+                pday, dict(vs=False, metrics=False, presence=False, tema=''))
+            d['presence'] = True
+        con.close()
+    except Exception:
+        pass
+    return info
+
+
+def member_metrics_for_day(ranking_dir, fecha):
+    """-> (fecha, [dict(...)]) del snapshot exacto de `fecha` ('YYYY-MM-DD'),
+    o (None, []) si no existe snapshot de member_metrics para ese dia."""
+    try:
+        con = connect(ranking_dir)
+        rows = con.execute(
+            'SELECT uid,nombre,rango,nivel,poder,matanzas,'
+            ' contrib_dia,contrib_sem,online,offline_ms,ts'
+            ' FROM member_metrics WHERE fecha=?', (fecha,)).fetchall()
+        con.close()
+    except Exception:
+        return None, []
+    if not rows:
+        return None, []
+    return fecha, _rows_to_metrics(rows)
+
+
+def member_metrics_baseline_for_day(ranking_dir, fecha, lookback_days=7):
+    """-> (fecha_base, [dict(...)]) del snapshot mas reciente estrictamente
+    anterior a `fecha` (hasta `lookback_days` dias atras) para calcular
+    deltas diarios (ayer vs hoy)."""
+    try:
+        d = dt.date.fromisoformat(fecha)
+        lo = (d - dt.timedelta(days=lookback_days)).isoformat()
+        con = connect(ranking_dir)
+        row = con.execute(
+            'SELECT MAX(fecha) FROM member_metrics'
+            ' WHERE fecha>=? AND fecha<?', (lo, fecha)).fetchone()
+        fbase = row[0] if row else None
+        if not fbase:
+            con.close()
+            return None, []
+        rows = con.execute(
+            'SELECT uid,nombre,rango,nivel,poder,matanzas,'
+            ' contrib_dia,contrib_sem,online,offline_ms,ts'
+            ' FROM member_metrics WHERE fecha=?', (fbase,)).fetchall()
+        con.close()
+    except Exception:
+        return None, []
+    return fbase, _rows_to_metrics(rows)
+
+
 def member_metrics_for_week(ranking_dir, semana):
     """-> (fecha, [dict(...)]) del ultimo snapshot dentro de la semana ISO
     'YYYY-Www'. Si esa semana no tiene snapshot propio, devuelve (None, [])."""

@@ -22,26 +22,37 @@ def _ov(a, b, c, d):
     return max(0.0, (min(b, d) - max(a, c)).total_seconds() / 60)
 
 
-def live_presence(ranking_dir, semana=None):
-    """-> {nombre: {estado,min_hoy,min_sem,sesiones,last,uid}} desde lastz.db
-    (SQLite) con fallback a presencia_log.csv.
+def live_presence(ranking_dir, semana=None, fecha=None):
+    """-> {nombre: {estado,min_hoy,min_sem,min_dia,sesiones,last,uid}} desde
+    lastz.db (SQLite) con fallback a presencia_log.csv.
 
     estado='on' si su ultima sesion sigue abierta. min_hoy = minutos
-    online hoy; min_sem = minutos en la semana ISO indicada (o actual);
-    sesiones = numero de sesiones que tocaron esa semana.
+    online hoy; min_sem = minutos en la ventana activa (la semana ISO
+    indicada, o el dia exacto `fecha` 'YYYY-MM-DD' si se especifica);
+    sesiones = numero de sesiones que tocaron esa ventana.
     """
     hoy = dt.date.today()
-    if semana:
+    day_mode = False
+    if fecha:
         try:
-            ini_sem = dt.datetime.fromisocalendar(
-                int(semana[:4]), int(semana[6:]), 1)
+            d_obj = dt.date.fromisoformat(fecha)
+            ini_sem = dt.datetime.combine(d_obj, dt.time.min)
+            fin_sem = ini_sem + dt.timedelta(days=1)
+            day_mode = True
         except Exception:
+            fecha = None
+    if not day_mode:
+        if semana:
+            try:
+                ini_sem = dt.datetime.fromisocalendar(
+                    int(semana[:4]), int(semana[6:]), 1)
+            except Exception:
+                iso = hoy.isocalendar()
+                ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
+        else:
             iso = hoy.isocalendar()
             ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
-    else:
-        iso = hoy.isocalendar()
-        ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
-    fin_sem = ini_sem + dt.timedelta(days=7)
+        fin_sem = ini_sem + dt.timedelta(days=7)
     ini_dia = dt.datetime.combine(hoy, dt.time.min)
     ahora = dt.datetime.now()
 
@@ -136,10 +147,155 @@ def live_presence(ranking_dir, semana=None):
         for a, b in segs_tot:
             mtot += max(0.0, (b - a).total_seconds() / 60.0)
         out[nombre] = dict(estado=estado, min_hoy=round(mh),
-                           min_sem=round(ms), min_total=round(mtot),
+                           min_sem=round(ms),
+                           min_dia=round(ms if day_mode else mh),
+                           min_total=round(mtot),
                            sesiones=ses, ses_total=len(segs_tot),
                            last=last_real, uid=uid)
     return out
+
+
+VS_DAY_SCHEDULE = {
+    'es': {
+        0: ('Lun', 'Día 1 · Vehículo', 'Vehículo', 'vehiculo'),
+        1: ('Mar', 'Día 2 · Edificios', 'Edificios', 'edificios'),
+        2: ('Mié', 'Día 3 · Ciencia', 'Ciencia', 'ciencia'),
+        3: ('Jue', 'Día 4 · Héroes', 'Héroes', 'heroes'),
+        4: ('Vie', 'Día 5 · Crecimiento', 'Crecimiento', 'crecimiento'),
+        5: ('Sáb', 'Día 6 · Combate', 'Combate', 'combate'),
+        6: ('Dom', 'Día 7 · Preparación', 'Preparación', 'prep'),
+    },
+    'en': {
+        0: ('Mon', 'Day 1 · Vehicle', 'Vehicle', 'vehiculo'),
+        1: ('Tue', 'Day 2 · Buildings', 'Buildings', 'edificios'),
+        2: ('Wed', 'Day 3 · Science', 'Science', 'ciencia'),
+        3: ('Thu', 'Day 4 · Heroes', 'Heroes', 'heroes'),
+        4: ('Fri', 'Day 5 · Growth', 'Growth', 'crecimiento'),
+        5: ('Sat', 'Day 6 · Combat', 'Combat', 'combate'),
+        6: ('Sun', 'Day 7 · Prep', 'Prep', 'prep'),
+    },
+}
+
+
+def day_activity_info(fecha, lang='es'):
+    """Metadata de actividad especifica del juego (Duelo VS / Preparacion)
+    para una fecha 'YYYY-MM-DD'."""
+    d = dt.date.fromisoformat(fecha)
+    wd = d.weekday()
+    tbl = VS_DAY_SCHEDULE.get('en' if lang == 'en' else 'es', VS_DAY_SCHEDULE['es'])
+    day_short, title, theme, slug = tbl[wd]
+    return dict(
+        fecha=fecha,
+        mmdd=fecha[5:],
+        weekday=wd,
+        day_short=day_short,
+        title=title,
+        theme=theme,
+        slug=slug,
+    )
+
+
+def week_days_schedule(ranking_dir, semana, lang='es'):
+    """Devuelve los 7 dias (Lun..Dom) de la semana ISO `semana` con su
+    actividad especifica y banderas reales de datos disponibles en DB/CSV."""
+    try:
+        ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
+    except Exception:
+        iso = dt.date.today().isocalendar()
+        ini = dt.date.fromisocalendar(iso[0], iso[1], 1)
+        semana = '%04d-W%02d' % (iso[0], iso[1])
+
+    db_days = {}
+    try:
+        import db as _db
+        db_days = _db.available_days_for_week(ranking_dir, semana)
+    except Exception:
+        db_days = {}
+
+    # Fallback CSVs si no estuvieran aun en SQLite
+    vdir = os.path.join(ranking_dir, 'vs', semana)
+    for f in glob.glob(os.path.join(vdir, '*.csv')):
+        bn = os.path.basename(f)
+        if bn == 'resumen.json':
+            continue
+        dia, _, tema = bn[:-4].partition('_')
+        if len(dia) == 10:
+            slot = db_days.setdefault(
+                dia, dict(vs=False, metrics=False, presence=False, tema=''))
+            slot['vs'] = True
+            if tema and not slot['tema']:
+                slot['tema'] = tema
+    for k in range(7):
+        fd = (ini + dt.timedelta(days=k)).isoformat()
+        hdir = os.path.join(ranking_dir, 'historial', fd)
+        if os.path.isdir(hdir) and any(
+                os.path.exists(os.path.join(hdir, fn))
+                for fn in ('poder.csv', 'matanzas.csv', 'diario.csv', 'semanal.csv')):
+            slot = db_days.setdefault(
+                fd, dict(vs=False, metrics=False, presence=False, tema=''))
+            slot['metrics'] = True
+
+    out = []
+    for k in range(7):
+        fd = (ini + dt.timedelta(days=k)).isoformat()
+        meta = day_activity_info(fd, lang=lang)
+        st = db_days.get(fd) or {}
+        has_vs = bool(st.get('vs'))
+        has_m = bool(st.get('metrics'))
+        has_p = bool(st.get('presence'))
+        has_data = has_vs or has_m or has_p
+        base_lbl = '%s %s · %s' % (meta['day_short'], meta['mmdd'], meta['theme'])
+        lbl = base_lbl if has_data else ('%s (—)' % base_lbl)
+        meta.update(
+            has_vs=has_vs,
+            has_metrics=has_m,
+            has_presence=has_p,
+            has_data=has_data,
+            db_tema=st.get('tema') or '',
+            label=lbl,
+        )
+        out.append(meta)
+    return out
+
+
+def live_vs_day(ranking_dir, fecha):
+    """-> ({nombre: score}, tema, mia_total, rival_total) para el dia exacto
+    `fecha` ('YYYY-MM-DD'). Fuente: lastz.db; fallback a ranking/vs/<sem>/*.csv."""
+    try:
+        import db as _db
+        sc, tema, mtot, rtot = _db.vs_scores_for_day(ranking_dir, fecha)
+        if sc or mtot or rtot:
+            return sc, tema, mtot, rtot
+    except Exception:
+        pass
+    try:
+        iso = dt.date.fromisoformat(fecha).isocalendar()
+        semana = '%04d-W%02d' % (iso[0], iso[1])
+    except Exception:
+        return {}, '', 0, 0
+    vdir = os.path.join(ranking_dir, 'vs', semana)
+    files = sorted(
+        f for f in glob.glob(os.path.join(vdir, '%s_*.csv' % fecha))
+        if os.path.basename(f) != 'resumen.json'
+    )
+    if not files:
+        return {}, '', 0, 0
+    fpath = files[-1]
+    _, _, tema = os.path.basename(fpath)[:-4].partition('_')
+    tot = {}
+    rtot = 0
+    try:
+        with open(fpath, encoding='utf-8-sig') as _f:
+            for r in csv.DictReader(_f):
+                al = (r.get('alianza') or '').strip().lower()
+                val = int(re.sub(r'\D', '', r.get('score') or '0') or 0)
+                if al == 'mia':
+                    tot[r['nombre']] = val
+                elif al == 'rival':
+                    rtot += val
+    except Exception:
+        return {}, '', 0, 0
+    return tot, tema, sum(tot.values()), rtot
 
 
 def live_vs(ranking_dir, semana=None):
@@ -356,27 +512,55 @@ def _estado_label(key):
     }.get(key, key or '—')
 
 
-def live_report(ranking_dir, semana=None):
-    """Reporte unificado de seguimiento general para la semana ISO indicada:
-    Antes vs Ahora (deltas de poder y matanzas), presencia (horas y sesiones),
-    contribucion, VS semanal/4sem, score general (0-100 ponderado por
-    actividad efectiva) y diagnostico automatico de estado.
+def live_report(ranking_dir, semana=None, fecha=None):
+    """Reporte unificado de seguimiento general para la semana ISO indicada
+    (consolidado semanal cuando `fecha` es None) o para un dia especifico de
+    la semana (`fecha='YYYY-MM-DD'`, con sus actividades VS, contribucion
+    diaria, presencia del dia y deltas vs dia anterior).
     Fuente: SQLite (member_metrics + vs_snapshots + presence_events),
     con fallback a ranking/historial/<fecha>/*.csv + miembros_todos.csv."""
+    day_mode = bool(fecha)
+    if day_mode:
+        try:
+            d_obj = dt.date.fromisoformat(fecha)
+            if not semana:
+                iso_d = d_obj.isocalendar()
+                semana = '%04d-W%02d' % (iso_d[0], iso_d[1])
+        except Exception:
+            day_mode = False
+            fecha = None
     if not semana:
         iso = dt.date.today().isocalendar()
         semana = '%04d-W%02d' % (iso[0], iso[1])
-    fecha, metrics = None, []
+
+    rep_fecha, metrics = None, []
     fecha_base, base_metrics = None, []
-    try:
-        import db as _db
-        fecha, metrics = _db.member_metrics_for_week(ranking_dir, semana)
-        if fecha:
-            fecha_base, base_metrics = _db.member_metrics_baseline_for_week(
-                ranking_dir, semana, fecha)
-    except Exception:
-        fecha, metrics = None, []
-        fecha_base, base_metrics = None, []
+    has_day_metrics = False
+    vs_day_map, vs_day_tema, vs_day_team, vs_day_rival = {}, '', 0, 0
+
+    if day_mode:
+        try:
+            import db as _db
+            rep_fecha, metrics = _db.member_metrics_for_day(ranking_dir, fecha)
+            if rep_fecha and metrics:
+                has_day_metrics = True
+                fecha_base, base_metrics = _db.member_metrics_baseline_for_day(
+                    ranking_dir, fecha)
+        except Exception:
+            rep_fecha, metrics = None, []
+            fecha_base, base_metrics = None, []
+        vs_day_map, vs_day_tema, vs_day_team, vs_day_rival = live_vs_day(
+            ranking_dir, fecha)
+    else:
+        try:
+            import db as _db
+            rep_fecha, metrics = _db.member_metrics_for_week(ranking_dir, semana)
+            if rep_fecha:
+                fecha_base, base_metrics = _db.member_metrics_baseline_for_week(
+                    ranking_dir, semana, rep_fecha)
+        except Exception:
+            rep_fecha, metrics = None, []
+            fecha_base, base_metrics = None, []
 
     base_by_uid = {}
     base_by_key = {}
@@ -387,7 +571,15 @@ def live_report(ranking_dir, semana=None):
         base_by_key[_norm_key(bm.get('nombre') or '')] = bm
     has_baseline = bool(base_metrics)
 
-    now_s = time.time()
+    today_iso = dt.date.today().isoformat()
+    if day_mode and fecha < today_iso:
+        try:
+            ref_s = dt.datetime.combine(
+                dt.date.fromisoformat(fecha), dt.time(23, 59, 59)).timestamp()
+        except Exception:
+            ref_s = time.time()
+    else:
+        ref_s = time.time()
     by_key = {}
 
     if metrics:
@@ -397,10 +589,16 @@ def live_report(ranking_dir, semana=None):
             kk = _norm_key(nm)
             on = bool(m.get('online'))
             off_ms = int(m.get('offline_ms') or 0)
+            m_ref_s = ref_s
+            if day_mode and fecha < today_iso and m.get('ts'):
+                try:
+                    m_ref_s = dt.datetime.fromisoformat(m['ts']).timestamp()
+                except Exception:
+                    pass
             if on:
                 doff = 0
             elif off_ms > 0:
-                doff = int(max(0, now_s - off_ms / 1000.0) // 86400)
+                doff = int(max(0, m_ref_s - off_ms / 1000.0) // 86400)
             else:
                 doff = 0
             bm = (base_by_uid.get(uid) if uid and not uid.startswith('csv:')
@@ -426,6 +624,7 @@ def live_report(ranking_dir, semana=None):
                 contrib_sem=int(m.get('contrib_sem') or 0),
                 contrib_dia=int(m.get('contrib_dia') or 0),
                 vs_sem=0,
+                vs_dia=0,
                 dias_off=doff,
                 online=on,
                 farm=_es_farm(nm),
@@ -433,6 +632,81 @@ def live_report(ranking_dir, semana=None):
                 has_baseline=has_baseline,
                 fecha_base=fecha_base or '',
             )
+    elif day_mode:
+        # Dia sin snapshot en SQLite: probar historial/<fecha>/ CSV primero
+        hdir = os.path.join(ranking_dir, 'historial', fecha)
+        if os.path.isdir(hdir):
+            def _csv_day(path):
+                out = {}
+                if not os.path.exists(path):
+                    return out
+                try:
+                    with open(path, encoding='utf-8-sig') as _f:
+                        for r in csv.DictReader(_f):
+                            nm = (r.get('nombre') or '').strip()
+                            if not nm:
+                                continue
+                            v = int(re.sub(r'\D', '', r.get('valor') or '0') or 0)
+                            out[_norm_key(nm)] = (nm, v)
+                except Exception:
+                    pass
+                return out
+
+            m_pow = _csv_day(os.path.join(hdir, 'poder.csv'))
+            m_kil = _csv_day(os.path.join(hdir, 'matanzas.csv'))
+            m_sem = _csv_day(os.path.join(hdir, 'semanal.csv'))
+            m_dia = _csv_day(os.path.join(hdir, 'diario.csv'))
+            if m_pow or m_kil or m_sem or m_dia:
+                rep_fecha = fecha
+                has_day_metrics = True
+                for src, field in ((m_pow, 'poder'), (m_kil, 'matanzas'),
+                                   (m_sem, 'contrib_sem'), (m_dia, 'contrib_dia')):
+                    for kk, (nm, val) in src.items():
+                        row = by_key.setdefault(kk, dict(
+                            uid='', nombre=nm, rango=0, nivel=0,
+                            poder=0, poder_antes=0, delta_poder=0,
+                            matanzas=0, kills_antes=0, delta_kills=0,
+                            contrib_sem=0, contrib_dia=0, vs_sem=0, vs_dia=0,
+                            dias_off=0, online=False, farm=_es_farm(nm),
+                            nuevo=False, has_baseline=False, fecha_base=''))
+                        row[field] = val
+        # Si el dia tiene VS o presencia pero no member_metrics propio, enriquecer
+        # solo identidad/roster (sin atribuir deltas ni contribucion de otro dia)
+        if not by_key:
+            pres_probe = live_presence(ranking_dir, semana, fecha=fecha)
+            has_day_pres = any(int(s.get('min_dia') or 0) > 0
+                               for s in pres_probe.values())
+            if not vs_day_map and not has_day_pres:
+                return fecha, []
+            ref_metrics = []
+            try:
+                import db as _db
+                _, ref_metrics = _db.member_metrics_baseline_for_day(
+                    ranking_dir, fecha, lookback_days=7)
+                if not ref_metrics:
+                    _, ref_metrics = _db.member_metrics_for_week(
+                        ranking_dir, semana)
+            except Exception:
+                ref_metrics = []
+            rep_fecha = fecha
+            for m in ref_metrics:
+                nm = m.get('nombre') or '?'
+                kk = _norm_key(nm)
+                by_key[kk] = dict(
+                    uid=str(m.get('uid') or ''),
+                    nombre=nm,
+                    rango=int(m.get('rango') or 0),
+                    nivel=int(m.get('nivel') or 0),
+                    poder=int(m.get('poder') or 0),
+                    poder_antes=0, delta_poder=0,
+                    matanzas=int(m.get('matanzas') or 0),
+                    kills_antes=0, delta_kills=0,
+                    contrib_sem=0, contrib_dia=0,
+                    vs_sem=0, vs_dia=0,
+                    dias_off=0, online=False,
+                    farm=_es_farm(nm), nuevo=False,
+                    has_baseline=False, fecha_base='',
+                )
     else:
         # fallback: leer historial/<fecha>/ dentro de la semana ISO elegida
         try:
@@ -452,7 +726,7 @@ def live_report(ranking_dir, semana=None):
                 hdirs.append(d)
         hdir = hdirs[-1] if hdirs else None
         if hdir:
-            fecha = os.path.basename(hdir)
+            rep_fecha = os.path.basename(hdir)
 
         def _csv_map(path):
             out = {}
@@ -504,7 +778,8 @@ def live_report(ranking_dir, semana=None):
                             kills_antes=0, delta_kills=0,
                             contrib_sem=m_sem.get(kk, (nm, 0))[1],
                             contrib_dia=m_dia.get(kk, (nm, 0))[1],
-                            vs_sem=0, dias_off=0 if on else _parse_off_days(conn),
+                            vs_sem=0, vs_dia=0,
+                            dias_off=0 if on else _parse_off_days(conn),
                             online=on, farm=_es_farm(nm), nuevo=False,
                             has_baseline=False, fecha_base='',
                         )
@@ -518,9 +793,9 @@ def live_report(ranking_dir, semana=None):
                     uid='', nombre=nm, rango=0, nivel=0,
                     poder=0, poder_antes=0, delta_poder=0,
                     matanzas=0, kills_antes=0, delta_kills=0,
-                    contrib_sem=0, contrib_dia=0, vs_sem=0, dias_off=0,
-                    online=False, farm=_es_farm(nm), nuevo=False,
-                    has_baseline=False, fecha_base=''))
+                    contrib_sem=0, contrib_dia=0, vs_sem=0, vs_dia=0,
+                    dias_off=0, online=False, farm=_es_farm(nm),
+                    nuevo=False, has_baseline=False, fecha_base=''))
                 row[field] = val
 
     has_roster = bool(by_key)
@@ -530,53 +805,86 @@ def live_report(ranking_dir, semana=None):
         row = by_key.get(kk)
         if row is not None:
             row['vs_sem'] = int(sc or 0)
-        elif not has_roster:
+        elif not has_roster and not day_mode:
             by_key[kk] = dict(
                 uid='', nombre=nm, rango=0, nivel=0,
                 poder=0, poder_antes=0, delta_poder=0,
                 matanzas=0, kills_antes=0, delta_kills=0,
                 contrib_sem=0, contrib_dia=0, vs_sem=int(sc or 0),
-                vs_4w=0, dias_off=0, online=False, farm=_es_farm(nm),
-                nuevo=False, has_baseline=False, fecha_base='',
+                vs_dia=0, vs_4w=0, dias_off=0, online=False,
+                farm=_es_farm(nm), nuevo=False,
+                has_baseline=False, fecha_base='',
             )
+
+    if day_mode:
+        for nm, sc in vs_day_map.items():
+            kk = _norm_key(nm)
+            row = by_key.get(kk)
+            if row is not None:
+                row['vs_dia'] = int(sc or 0)
+            elif not has_roster:
+                by_key[kk] = dict(
+                    uid='', nombre=nm, rango=0, nivel=0,
+                    poder=0, poder_antes=0, delta_poder=0,
+                    matanzas=0, kills_antes=0, delta_kills=0,
+                    contrib_sem=0, contrib_dia=0, vs_sem=0,
+                    vs_dia=int(sc or 0), vs_4w=0, dias_off=0,
+                    online=False, farm=_es_farm(nm), nuevo=False,
+                    has_baseline=False, fecha_base='',
+                )
 
     vs4, nw4 = live_vs_4w(ranking_dir, semana)
     for r in by_key.values():
         r.setdefault('vs_4w', 0)
+        r.setdefault('vs_dia', 0)
     for nm, sc in vs4.items():
         kk = _norm_key(nm)
         row = by_key.get(kk)
         if row is not None:
             row['vs_4w'] = int(sc or 0)
-        elif not has_roster:
+        elif not has_roster and not day_mode:
             by_key[kk] = dict(
                 uid='', nombre=nm, rango=0, nivel=0,
                 poder=0, poder_antes=0, delta_poder=0,
                 matanzas=0, kills_antes=0, delta_kills=0,
-                contrib_sem=0, contrib_dia=0, vs_sem=0,
+                contrib_sem=0, contrib_dia=0, vs_sem=0, vs_dia=0,
                 vs_4w=int(sc or 0), dias_off=0, online=False,
                 farm=_es_farm(nm), nuevo=False,
                 has_baseline=False, fecha_base='',
             )
 
-    # Cruce con presencia semanal (horas online + sesiones) por uid o nombre
-    pres = live_presence(ranking_dir, semana)
+    # Cruce con presencia del periodo (semana o dia exacto) por uid o nombre
+    pres = live_presence(ranking_dir, semana, fecha=fecha if day_mode else None)
     pres_by_uid = {str(s.get('uid') or ''): s for s in pres.values()
                    if s.get('uid')}
     pres_by_key = {_norm_key(nm): s for nm, s in pres.items()}
+    is_today_view = (not day_mode) or (fecha == today_iso)
     for r in by_key.values():
         ps = (pres_by_uid.get(str(r.get('uid') or ''))
               if r.get('uid') else None) or pres_by_key.get(_norm_key(r['nombre']))
         if ps:
-            r['min_sem'] = int(ps.get('min_sem') or 0)
+            m_win = int(ps.get('min_dia' if day_mode else 'min_sem') or 0)
+            r['min_sem'] = m_win
+            r['min_dia'] = m_win if day_mode else int(ps.get('min_hoy') or 0)
             r['sesiones'] = int(ps.get('sesiones') or 0)
-            if ps.get('estado') == 'on':
+            if is_today_view and ps.get('estado') == 'on':
                 r['online'] = True
+                r['dias_off'] = 0
+            elif day_mode and not is_today_view and m_win > 0:
                 r['dias_off'] = 0
         else:
             r['min_sem'] = 0
+            r['min_dia'] = 0
             r['sesiones'] = 0
         r['horas_sem'] = round(r['min_sem'] / 60.0, 1)
+        r['horas_dia'] = round(r['min_dia'] / 60.0, 1)
+        r['period_mode'] = 'day' if day_mode else 'week'
+        r['period_fecha'] = fecha if day_mode else (rep_fecha or '')
+        r['period_tema'] = vs_day_tema if day_mode else ''
+        r['period_vs_team'] = vs_day_team if day_mode else 0
+        r['period_vs_rival'] = vs_day_rival if day_mode else 0
+        r['contrib_view'] = r['contrib_dia'] if day_mode else r['contrib_sem']
+        r['vs_view'] = r['vs_dia'] if day_mode else r['vs_sem']
 
     rows = list(by_key.values())
 
@@ -607,13 +915,106 @@ def live_report(ranking_dir, semana=None):
 
     # 2) Formula Seguimiento General (0..100) — "te conectas, pero que hiciste?"
     #    Percentiles sobre principales (excluye granjas de la curva).
+    pool = [r for r in rows if not r['farm']] or rows
+    has_pres = any(r['min_sem'] > 0 for r in rows)
+
+    if day_mode:
+        # Modo diario: evalua exclusivamente el aporte del dia seleccionado
+        # (VS del dia 35 + Contribucion diaria 25 + dKills 15 + dPoder 10 = 85%)
+        # + Actividad efectiva del dia (15%).
+        has_vs_d = any(r['vs_dia'] > 0 for r in pool)
+        has_cdia = has_day_metrics and any(r['contrib_dia'] > 0 for r in pool)
+        use_dkills = has_day_metrics and has_baseline and any(
+            r['delta_kills'] > 0 for r in pool)
+        use_dpoder = has_day_metrics and has_baseline and any(
+            r['delta_poder'] != 0 for r in pool)
+
+        g_vs = _pct_against_pool(rows, pool, 'vs_dia') if has_vs_d else {}
+        g_cd = _pct_against_pool(rows, pool, 'contrib_dia') if has_cdia else {}
+        g_kl = _pct_against_pool(rows, pool, 'delta_kills') if use_dkills else {}
+        g_pw = _pct_against_pool(rows, pool, 'delta_poder') if use_dpoder else {}
+
+        w_prod_total = (
+            (35.0 if has_vs_d else 0.0)
+            + (25.0 if has_cdia else 0.0)
+            + (15.0 if use_dkills else 0.0)
+            + (10.0 if use_dpoder else 0.0)
+        )
+
+        for r in rows:
+            nm = r['nombre']
+            p_vs = g_vs.get(nm, 0.0)
+            p_cd = g_cd.get(nm, 0.0)
+            p_kl = g_kl.get(nm, 0.0)
+            p_pw = g_pw.get(nm, 0.0)
+            if use_dpoder and r['delta_poder'] < 0 and (
+                    r['delta_kills'] > 0 or p_vs >= 40.0 or p_cd >= 50.0):
+                p_pw = 50.0
+
+            prod_pts = (
+                (35.0 * p_vs / 100.0 if has_vs_d else 0.0)
+                + (25.0 * p_cd / 100.0 if has_cdia else 0.0)
+                + (15.0 * p_kl / 100.0 if use_dkills else 0.0)
+                + (10.0 * p_pw / 100.0 if use_dpoder else 0.0)
+            )
+            prod_100 = (prod_pts * 100.0 / w_prod_total) if w_prod_total > 0 else 0.0
+            r['prod'] = round(prod_100, 1)
+
+            doff = r['dias_off']
+            mdia = r['min_dia']
+            if (is_today_view and r['online']) or (has_pres and mdia >= 30):
+                act_raw = 100.0
+            elif (has_pres and (mdia >= 10 or r['sesiones'] >= 1)):
+                act_raw = 60.0
+            elif not has_pres:
+                act_raw = 100.0 if doff == 0 else (60.0 if doff == 1 else (25.0 if doff == 2 else 0.0))
+            else:
+                act_raw = 0.0
+            act_eff = act_raw * (prod_100 / 100.0)
+
+            sc_gen = round(prod_100 * 0.85 + act_eff * 0.15, 1)
+            r['score_gen'] = sc_gen
+            r['score'] = sc_gen
+
+            if has_day_metrics and has_baseline and not r['nuevo'] and r['delta_poder'] < 0:
+                r['motivo_poder'] = ('guerra' if (r['delta_kills'] > 0
+                                                  or prod_100 >= 30.0)
+                                     else 'abandono')
+            else:
+                r['motivo_poder'] = ''
+
+            connected = ((is_today_view and r['online']) or r['sesiones'] >= 1
+                         or mdia >= 10 or (not has_pres and doff == 0))
+            if r['farm']:
+                est = 'farm'
+            elif r['nuevo']:
+                est = 'nuevo'
+            elif has_day_metrics and (doff >= 3 or (prod_100 < 10.0 and mdia == 0 and doff >= 2)):
+                est = 'inactivo'
+            elif connected and w_prod_total > 0 and (
+                prod_100 < 25.0 and r['vs_dia'] < 50_000
+                and r['contrib_dia'] < 1_000 and r['delta_kills'] == 0
+            ):
+                est = 'sin_aporte'
+            elif sc_gen >= 75.0:
+                est = 'elite'
+            elif sc_gen >= 55.0 and 0 < mdia <= 60:
+                est = 'eficiente'
+            elif sc_gen >= 50.0:
+                est = 'activo'
+            else:
+                est = 'medio'
+            r['estado_key'] = est
+            r['estado_lbl'] = _estado_label(est)
+        return rep_fecha or fecha, rows
+
+    # Modo consolidado semanal (original):
     #    Bloques de produccion (85 pts):
     #      VS sem (25) + VS 4sem (5) + Contrib sem (22) + Contrib dia (8)
     #      + Combate dKills (15) + Progreso dPoder (10)
     #    Actividad efectiva (15 pts):
     #      presencia_0_100 * (produccion_0_100 / 100) -> conectarse SIN
     #      produccion suma 0 puntos.
-    pool = [r for r in rows if not r['farm']] or rows
     has_vs = any(r['vs_sem'] > 0 for r in pool)
     has_vs4 = any(r['vs_4w'] > 0 for r in pool)
     has_csem = any(r['contrib_sem'] > 0 for r in pool)
@@ -626,7 +1027,6 @@ def live_report(ranking_dir, semana=None):
                                and any(r['matanzas'] > 0 for r in pool))
     has_poder = use_dpoder or (not has_baseline
                                and any(r['poder'] > 0 for r in pool))
-    has_pres = any(r['min_sem'] > 0 for r in rows)
 
     g_vs = _pct_against_pool(rows, pool, 'vs_sem') if has_vs else {}
     g_vs4 = _pct_against_pool(rows, pool, 'vs_4w') if has_vs4 else {}
@@ -721,7 +1121,7 @@ def live_report(ranking_dir, semana=None):
         r['estado_key'] = est
         r['estado_lbl'] = _estado_label(est)
 
-    return fecha, rows
+    return rep_fecha, rows
 
 
 def former_members_report(ranking_dir):
@@ -837,20 +1237,25 @@ def player_detail(ranking_dir, row, lang='es'):
             pw_s += ' (%s)' % _short_delta(row['delta_poder'])
         if int(row.get('delta_kills') or 0) > 0:
             kl_s += ' (%s)' % _short_delta(row['delta_kills'])
-    ct_s = format(int(row.get('contrib_sem') or 0), ',') if row.get('contrib_sem', 0) > 0 else '0'
-    vs_s = format(int(row.get('vs_sem') or 0), ',') if row.get('vs_sem', 0) > 0 else '0'
+    is_day = (row.get('period_mode') == 'day')
+    ct_raw = row.get('contrib_view', row.get('contrib_dia' if is_day else 'contrib_sem', 0))
+    vs_raw = row.get('vs_view', row.get('vs_dia' if is_day else 'vs_sem', 0))
+    ct_s = format(int(ct_raw or 0), ',') if ct_raw else '0'
+    vs_s = format(int(vs_raw or 0), ',') if vs_raw else '0'
     sc_s = ('%.1f' % row.get('score', 0)) if (not is_ex and row.get('score', 0) > 0) else '—'
     hr_s = ('%.1fh' % row.get('horas_sem', 0.0)) if row.get('horas_sem', 0.0) > 0 else '—'
+    vs_lbl_en = 'VS day' if is_day else 'VS wk'
+    vs_lbl_es = 'VS día' if is_day else 'VS sem'
 
     if en:
         summary = (
             f"{nm} [{rg} · {hq}] {est} | Score {sc_s} | Hours {hr_s} | "
-            f"Power {pw_s} | Kills {kl_s} | Contrib {ct_s} | VS wk {vs_s}"
+            f"Power {pw_s} | Kills {kl_s} | Contrib {ct_s} | {vs_lbl_en} {vs_s}"
         )
     else:
         summary = (
             f"{nm} [{rg} · {hq}] {est} | Score {sc_s} | Horas {hr_s} | "
-            f"Poder {pw_s} | Matanzas {kl_s} | Contrib {ct_s} | VS sem {vs_s}"
+            f"Poder {pw_s} | Matanzas {kl_s} | Contrib {ct_s} | {vs_lbl_es} {vs_s}"
         )
     if real_uid:
         summary += f" | UID {real_uid}"
@@ -1140,6 +1545,57 @@ _MULTI_CMD_MAP = {
 }
 
 
+_WEEKDAY_ALIASES = {
+    'lun': 0, 'lunes': 0, 'mon': 0, 'monday': 0,
+    'vehiculo': 0, 'vehicle': 0, 'd1': 0, 'dia1': 0, 'day1': 0,
+    'mar': 1, 'martes': 1, 'tue': 1, 'tues': 1, 'tuesday': 1,
+    'edificio': 1, 'edificios': 1, 'building': 1, 'buildings': 1,
+    'd2': 1, 'dia2': 1, 'day2': 1,
+    'mie': 2, 'miercoles': 2, 'wed': 2, 'wednesday': 2,
+    'ciencia': 2, 'science': 2, 'badges': 2, 'insignias': 2,
+    'd3': 2, 'dia3': 2, 'day3': 2,
+    'jue': 3, 'jueves': 3, 'thu': 3, 'thur': 3, 'thurs': 3, 'thursday': 3,
+    'hero': 3, 'heroes': 3, 'd4': 3, 'dia4': 3, 'day4': 3,
+    'vie': 4, 'viernes': 4, 'fri': 4, 'friday': 4,
+    'crecimiento': 4, 'growth': 4, 'd5': 4, 'dia5': 4, 'day5': 4,
+    'sab': 5, 'sabado': 5, 'sat': 5, 'saturday': 5,
+    'combate': 5, 'combat': 5, 'guerra': 5, 'war': 5,
+    'd6': 5, 'dia6': 5, 'day6': 5,
+    'dom': 6, 'domingo': 6, 'sun': 6, 'sunday': 6,
+    'prep': 6, 'preparacion': 6, 'd7': 6, 'dia7': 6, 'day7': 6,
+}
+
+
+def _resolve_day_token(ranking_dir, token, semana=None):
+    """Resuelve un token de dia ('lunes', 'wed', 'ciencia', 'd3', '2026-12-23')
+    a una fecha ISO 'YYYY-MM-DD' dentro de `semana` (o semana mas reciente)."""
+    tok = (token or '').strip()
+    if not tok:
+        return None
+    if re.match(r'^\d{4}-\d{2}-\d{2}$', tok):
+        try:
+            dt.date.fromisoformat(tok)
+            return tok
+        except Exception:
+            return None
+    low = tok.lower().translate(_NAT_ASCII)
+    wd = _WEEKDAY_ALIASES.get(low)
+    if wd is None:
+        return None
+    sem = semana
+    if not sem:
+        wks = available_weeks(ranking_dir)
+        sem = wks[0] if wks else None
+    if not sem:
+        iso = dt.date.today().isocalendar()
+        sem = '%04d-W%02d' % (iso[0], iso[1])
+    try:
+        ini = dt.date.fromisocalendar(int(sem[:4]), int(sem[6:]), 1)
+        return (ini + dt.timedelta(days=wd)).isoformat()
+    except Exception:
+        return None
+
+
 def normalize_report_cmd(text, allow_bare=False):
     """Normaliza variantes humanas de comandos de reporte a su forma canonica
     con prefijo '!' (ej. '!reporte', '/reporte', 'Reporte!', '¡Reporte!',
@@ -1173,12 +1629,18 @@ def normalize_report_cmd(text, allow_bare=False):
             return cand + ' ' + rest
         if kind in ('top', 'vs', 'vs_today') and len(parts) <= 3:
             sub0 = parts[1].lower().translate(_NAT_ASCII)
-            if sub0.isdigit() or sub0 in (
+            if (sub0.isdigit() or sub0 in (
                     'hoy', 'today', 'daily', 'dia',
-                    'sem', 'semana', 'semanal', 'week', 'weekly'):
+                    'sem', 'semana', 'semanal', 'week', 'weekly')
+                    or sub0 in _WEEKDAY_ALIASES
+                    or re.match(r'^\d{4}-\d{2}-\d{2}$', sub0)):
                 return cand + ' ' + rest
-        if kind == 'reporte' and re.match(r'^\d{4}-W\d{2}$', rest, re.I):
-            return cand + ' ' + rest
+        if kind == 'reporte':
+            sub0 = parts[1].lower().translate(_NAT_ASCII)
+            if (re.match(r'^\d{4}-W\d{2}$', rest, re.I)
+                    or sub0 in _WEEKDAY_ALIASES
+                    or re.match(r'^\d{4}-\d{2}-\d{2}$', sub0)):
+                return cand + ' ' + rest
     return None
 
 
@@ -1360,8 +1822,9 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
             'Conectarse sin aportar suma 0 (Sin aporte). Bajar poder peleando en guerra no penaliza. !top=Score 0-100 | !vs=VS semanal | !duelo=VS de hoy.',
         ]
 
-    # Sub-modos de !vs: "!vs today [N]" / "!vs hoy [N]" -> vs_today;
+    # Sub-modos de !vs: "!vs today [N]" / "!vs hoy [N]" / "!vs <dia> [N]" -> vs_today;
     # "!vs week [N]" / "!vs sem [N]" -> semanal fijando idioma
+    vs_day_fecha = None
     if kind == 'vs' and arg:
         sub = arg.split()
         s0 = sub[0].lower().translate(_NAT_ASCII)
@@ -1378,13 +1841,44 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
             else:
                 lang, en = 'es', False
             arg = ' '.join(sub[1:]).strip()
+        else:
+            fd = _resolve_day_token(ranking_dir, sub[0])
+            if fd:
+                kind = 'vs_today'
+                vs_day_fecha = fd
+                if s0 in ('mon', 'monday', 'tue', 'tues', 'tuesday', 'wed',
+                          'wednesday', 'thu', 'thur', 'thurs', 'thursday',
+                          'fri', 'friday', 'sat', 'saturday', 'sun', 'sunday',
+                          'vehicle', 'building', 'buildings', 'science',
+                          'hero', 'growth', 'combat', 'war'):
+                    lang, en = 'en', True
+                elif s0 in ('lun', 'lunes', 'mar', 'martes', 'mie', 'miercoles',
+                            'jue', 'jueves', 'vie', 'viernes', 'sab', 'sabado',
+                            'dom', 'domingo', 'vehiculo', 'edificio', 'edificios',
+                            'ciencia', 'insignias', 'crecimiento', 'combate',
+                            'guerra', 'preparacion'):
+                    lang, en = 'es', False
+                arg = ' '.join(sub[1:]).strip()
 
     if kind == 'vs_today':
         n = 8
-        if arg.isdigit():
-            n = max(3, min(15, int(arg)))
-        vt = live_vs_today(ranking_dir)
+        if arg:
+            sub = arg.split()
+            if not vs_day_fecha:
+                fd = _resolve_day_token(ranking_dir, sub[0])
+                if fd:
+                    vs_day_fecha = fd
+                    sub = sub[1:]
+            if sub and sub[0].isdigit():
+                n = max(3, min(15, int(sub[0])))
+        vt = live_vs_today(ranking_dir, fecha=vs_day_fecha)
         if not vt or not vt.get('mia'):
+            if vs_day_fecha:
+                di = day_activity_info(vs_day_fecha, lang='en' if en else 'es')
+                return [('No VS data recorded for %s %s (%s).' % (
+                    di['day_short'], vs_day_fecha, di['theme'])) if en else
+                    ('Sin datos VS registrados para %s %s (%s).' % (
+                        di['day_short'], vs_day_fecha, di['theme']))]
             return ['No daily VS ranking captured yet.' if en
                     else 'Sin datos del ranking VS de hoy aún.']
         dia = vt.get('dia') or ''
@@ -1414,16 +1908,32 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
                  for i, (_, nm, sc) in enumerate(top_mia, 1)]
         return _pack_chunks(hdr, items, sep=' | ', max_len=255, max_msgs=3)
 
-    # Semana opcional: !reporte 2026-W52
+    # Semana o dia opcional: !reporte 2026-W52 | !reporte miercoles | !reporte 2026-12-23
     sem = None
-    if arg and re.match(r'^\d{4}-W\d{2}$', arg, re.I):
-        sem = arg.upper()
+    rep_day = None
+    if arg:
+        if re.match(r'^\d{4}-W\d{2}$', arg, re.I):
+            sem = arg.upper()
+        elif kind == 'reporte':
+            rep_day = _resolve_day_token(ranking_dir, arg.split()[0])
+            if rep_day:
+                try:
+                    iso_r = dt.date.fromisoformat(rep_day).isocalendar()
+                    sem = '%04d-W%02d' % (iso_r[0], iso_r[1])
+                except Exception:
+                    pass
     if not sem:
         wks = available_weeks(ranking_dir)
         sem = wks[0] if wks else None
 
-    fecha, rows = live_report(ranking_dir, sem)
+    fecha, rows = live_report(ranking_dir, sem, fecha=rep_day)
     if not rows:
+        if rep_day:
+            di = day_activity_info(rep_day, lang='en' if en else 'es')
+            return [('No report data for %s %s (%s).' % (
+                di['day_short'], rep_day, di['theme'])) if en else
+                ('Sin datos de reporte para %s %s (%s).' % (
+                    di['day_short'], rep_day, di['theme']))]
         return ['No report data yet.' if en else 'Sin datos de reporte aún.']
 
     est_map = _EST_LABEL_LANG[lang]
@@ -1436,16 +1946,21 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
                 else (' ' + fecha if fecha else ''))
         loss = [r for r in rows if r.get('has_baseline') and not r.get('nuevo')
                 and int(r.get('delta_poder') or 0) < 0]
+        if rep_day:
+            di = day_activity_info(rep_day, lang='en' if en else 'es')
+            per_hdr = '%s %s · %s' % (di['day_short'], rep_day, di['theme'])
+        else:
+            per_hdr = (sem or '') + dt_s
         if en:
-            m1 = ('[Report %s%s] %d members | Elite:%d Eff:%d Act:%d Mid:%d | '
+            m1 = ('[Report %s] %d members | Elite:%d Eff:%d Act:%d Mid:%d | '
                   'NoOut:%d Inact:%d | -Pwr:%d'
-                  % (sem or '', dt_s, len(rows), cnt['elite'], cnt['eficiente'],
+                  % (per_hdr, len(rows), cnt['elite'], cnt['eficiente'],
                      cnt['activo'], cnt['medio'], cnt['sin_aporte'],
                      cnt['inactivo'], len(loss)))
         else:
-            m1 = ('[Reporte %s%s] %d miembros | Élite:%d Efic:%d Act:%d Med:%d | '
+            m1 = ('[Reporte %s] %d miembros | Élite:%d Efic:%d Act:%d Med:%d | '
                   'SinAp:%d Inact:%d | -Pod:%d'
-                  % (sem or '', dt_s, len(rows), cnt['elite'], cnt['eficiente'],
+                  % (per_hdr, len(rows), cnt['elite'], cnt['eficiente'],
                      cnt['activo'], cnt['medio'], cnt['sin_aporte'],
                      cnt['inactivo'], len(loss)))
         top_sc = sorted(principals,
@@ -1454,12 +1969,13 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
         m2 = ('Top Score: ' + ' '.join(
             '%d.%s(%.1f)' % (i, r['nombre'], r.get('score', 0))
             for i, r in enumerate(top_sc, 1)))[:255]
+        vs_key = 'vs_dia' if rep_day else 'vs_sem'
         top_vs = sorted(principals,
-                        key=lambda r: (r.get('vs_sem', 0), r.get('score', 0)),
+                        key=lambda r: (r.get(vs_key, 0), r.get('score', 0)),
                         reverse=True)[:5]
-        if any(r.get('vs_sem', 0) > 0 for r in top_vs):
+        if any(r.get(vs_key, 0) > 0 for r in top_vs):
             m3 = ('Top VS: ' + ' '.join(
-                '%d.%s(%s)' % (i, r['nombre'], _short_num(r.get('vs_sem', 0)))
+                '%d.%s(%s)' % (i, r['nombre'], _short_num(r.get(vs_key, 0)))
                 for i, r in enumerate(top_vs, 1)))[:255]
             return [m1[:255], m2, m3]
         return [m1[:255], m2]
