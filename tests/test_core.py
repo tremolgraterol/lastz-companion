@@ -942,6 +942,41 @@ class TestDomainModules(unittest.TestCase):
             config._CFG_MTIMES = config._cfg_mtimes()
             shutil.rmtree(td, ignore_errors=True)
 
+    def test_sunday_vs_settlement_and_zero_score_rank(self):
+        import shutil
+        import reports
+        td = tempfile.mkdtemp(prefix='lastz_sun_')
+        try:
+            db.save_member_metrics(
+                td, '2026-12-27T06:00:00', '2026-12-27',
+                [('u1', 'Ace', 4, 27, 120_000_000, 200_000, 1000, 60000, 1, 0),
+                 ('u2', 'Hero', 3, 26, 90_000_000, 100_000, 500, 40000, 1, 0)])
+            # Lun ganado, Mar perdido, Dom prep 0 vs 0 (cierre semanal)
+            db.save_vs(td, '2026-12-21T20:00:00', '2026-12-21', 'vehiculo',
+                       [('mia', 1, 'Ace', 50_000_000), ('mia', 2, 'Hero', 30_000_000),
+                        ('rival', 1, 'Foe', 60_000_000)])
+            db.save_vs(td, '2026-12-22T20:00:00', '2026-12-22', 'edificios',
+                       [('mia', 1, 'Hero', 25_000_000), ('mia', 2, 'Ace', 15_000_000),
+                        ('rival', 1, 'Foe', 55_000_000)])
+            db.save_vs(td, '2026-12-27T06:00:00', '2026-12-27', 'prep',
+                       [('mia', 1, 'Ace', 0), ('mia', 2, 'Hero', 0),
+                        ('rival', 1, 'Foe', 0)])
+
+            pk = reports.player_kpis(td, 'Hero', semana='2026-W52')
+            self.assertEqual(pk['vs_today'], 0)
+            self.assertEqual(pk['vs_today_rank'], 0)  # nunca rango falso para 0
+            self.assertTrue(pk['vs_is_settlement'])
+            ws = pk['vs_week_summary']
+            self.assertIsNotNone(ws)
+            self.assertEqual(ws['days_won'], 1)
+            self.assertEqual(ws['days_lost'], 1)
+            self.assertEqual(ws['mia_total'], 120_000_000)
+            self.assertEqual(ws['rival_total'], 115_000_000)
+            self.assertEqual(ws['top5'][0][1], 'Ace')
+            self.assertEqual(ws['top5'][0][2], 65_000_000)
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

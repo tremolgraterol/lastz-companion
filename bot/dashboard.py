@@ -479,7 +479,7 @@ class App(tk.Tk):
         self.card_watch = self._card(cards, 0, 1, _('🤖 WATCH'), fsize=12)
         self.card_online = self._card(cards, 0, 2, _('👥 ONLINE'), fsize=12)
         self.card_last = self._card(cards, 0, 3, _('📋 ACTIVIDAD'), fsize=12)
-        self.card_ally = self._card(cards, 1, 0, _('🛡️ ALIANZA'), span=2, fsize=12)
+        self.card_ally = self._card(cards, 1, 0, _('ALIANZA'), span=2, fsize=12)
         self.card_me = self._card(cards, 1, 2, _('👤 JUGADOR'), span=2, fsize=12)
 
         # 6 KPIs compactos (no se estiran verticalmente) con badge #pos y barra
@@ -509,9 +509,9 @@ class App(tk.Tk):
         bottom.rowconfigure(0, weight=1)
 
         # --- Izquierda: Duelo VS de hoy (marcador visual + Top 5 alianza) ---
-        duel_box = ttk.LabelFrame(bottom, text=_('⚔ DUELO VS HOY (alianza)'))
-        duel_box.grid(row=0, column=0, sticky='nsew', padx=(0, 4))
-        duel_in = tk.Frame(duel_box, bg='#2c313a')
+        self.duel_box = ttk.LabelFrame(bottom, text=_('⚔ DUELO VS HOY (alianza)'))
+        self.duel_box.grid(row=0, column=0, sticky='nsew', padx=(0, 4))
+        duel_in = tk.Frame(self.duel_box, bg='#2c313a')
         duel_in.pack(fill='both', expand=True, padx=4, pady=4)
         self.lbl_duel_hdr = tk.Label(
             duel_in, text=_('Esperando snapshot del duelo de hoy…'),
@@ -526,10 +526,10 @@ class App(tk.Tk):
             duel_in, text='—', font=('Segoe UI', 9, 'bold'),
             bg='#2c313a', fg='#e5c07b', anchor='w')
         self.lbl_duel_score.pack(fill='x', padx=8, pady=(0, 6))
-        tk.Label(
+        self.lbl_duel_top_hdr = tk.Label(
             duel_in, text=_('Top 5 hoy en la alianza:'),
-            font=('Segoe UI', 8, 'bold'), bg='#2c313a', fg='#9aa2b1', anchor='w'
-        ).pack(fill='x', padx=8, pady=(2, 2))
+            font=('Segoe UI', 8, 'bold'), bg='#2c313a', fg='#9aa2b1', anchor='w')
+        self.lbl_duel_top_hdr.pack(fill='x', padx=8, pady=(2, 2))
         self.lbl_duel_top = tk.Label(
             duel_in, text='—', justify='left', anchor='nw',
             font=('Consolas', 9), bg='#21252b', fg='#dcdfe4',
@@ -716,9 +716,17 @@ class App(tk.Tk):
     def _update_recent_events(self):
         if not hasattr(self, 'txt_recent'):
             return
-        lines = [l for l in getattr(self, '_lines', [])
-                 if any(k in l for k in self.INTEREST)
-                 and not l.startswith('[watch] colas cobradas:')][-7:]
+        raw = [l for l in getattr(self, '_lines', [])
+               if any(k in l for k in self.INTEREST)
+               and not l.startswith('[watch] colas cobradas:')]
+        # Colapsar lineas consecutivas identicas para evitar spam (ej. radar guardado)
+        dedup = []
+        for l in raw:
+            if dedup and dedup[-1][0] == l:
+                dedup[-1][1] += 1
+            else:
+                dedup.append([l, 1])
+        lines = [('%s (x%d)' % (l, n)) if n > 1 else l for l, n in dedup[-7:]]
         self.txt_recent.configure(state='normal')
         self.txt_recent.delete('1.0', 'end')
         if not lines:
@@ -766,9 +774,11 @@ class App(tk.Tk):
             for ck, lv in self._status_health_widgets.items():
                 lv.config(text=str(cnt.get(ck, 0)))
 
-        # 1) VS hoy (en la alianza) — respetar reset diario del juego!
+        # 1) VS hoy (en la alianza) — respetar reset diario y cierre dominical
         vs_cur = getattr(self, '_vs', None)
         snap_vs = int(k.get('vs_today') or 0)
+        is_settle = bool(k.get('vs_is_settlement'))
+        wk_sum = k.get('vs_week_summary')
         day_reset = (vs_cur is not None and snap_vs > 0
                      and vs_cur < int(snap_vs * 0.8))
         if vs_cur is not None:
@@ -776,7 +786,17 @@ class App(tk.Tk):
         else:
             vs_live = snap_vs
 
-        if day_reset:
+        if is_settle and vs_live == 0:
+            bdg_s = ('%d–%d' % (wk_sum['days_won'], wk_sum['days_lost'])
+                     if wk_sum else '—')
+            self._set_kpi(
+                self.kpi_vs_day,
+                '0',
+                bdg_s,
+                _('Domingo · cierre semanal VS'),
+                pct=0.0,
+            )
+        elif day_reset:
             self._set_kpi(
                 self.kpi_vs_day,
                 format(vs_live, ',') if vs_live else '0',
@@ -785,7 +805,7 @@ class App(tk.Tk):
                 pct=0.0,
             )
         else:
-            rk_d = k.get('vs_today_rank', 0)
+            rk_d = k.get('vs_today_rank', 0) if vs_live > 0 else 0
             n_d = k.get('vs_today_n', 0)
             bdg_d = ('#%d / %d' % (rk_d, n_d)) if rk_d > 0 else '—'
             sub_d = ''
@@ -795,26 +815,51 @@ class App(tk.Tk):
                     self._short_k_val(k['vs_today_team']),
                     self._short_k_val(k['vs_today_rival']))
             elif not rk_d:
-                sub_d = _('esperando snapshot…')
+                sub_d = _('sin puntos aún') if (k.get('vs_today_dia')) else _('esperando snapshot…')
             self._set_kpi(
                 self.kpi_vs_day,
-                format(vs_live, ',') if vs_live else '—',
+                format(vs_live, ',') if vs_live else '0',
                 bdg_d, sub_d,
                 pct=self._rank_pct(rk_d, n_d),
             )
 
-        # Panel inferior izquierdo: Duelo VS de hoy (barra + Top 5 alianza)
+        # Panel inferior izquierdo: Duelo VS (hoy o cierre semanal en domingo)
         if hasattr(self, 'lbl_duel_hdr'):
             mt = int(k.get('vs_today_team') or 0)
             rt = int(k.get('vs_today_rival') or 0)
             dia = k.get('vs_today_dia') or ''
             tema = k.get('vs_today_tema') or ''
-            if mt > 0 or rt > 0:
-                hdr = _('Último corte: %s') % (
-                    ('%s · %s' % (dia, tema)) if (dia and tema) else (dia or tema or '—'))
-                if day_reset:
-                    hdr += '  (' + _('nuevo día · esperando snapshot VS') + ')'
+            top5 = k.get('vs_today_top5') or []
+            show_week = (is_settle and wk_sum is not None)
+            if show_week:
+                if hasattr(self, 'duel_box'):
+                    self.duel_box.config(text=_('⚔ CIERRE SEMANAL VS (alianza)'))
+                if hasattr(self, 'lbl_duel_top_hdr'):
+                    self.lbl_duel_top_hdr.config(
+                        text=_('Top 5 de la semana en la alianza:'))
+                mt = int(wk_sum.get('mia_total') or 0)
+                rt = int(wk_sum.get('rival_total') or 0)
+                top5 = wk_sum.get('top5') or []
+                hdr = _('Cierre %s · Días ganados: %d–%d (%d días)') % (
+                    wk_sum.get('semana', ''), wk_sum.get('days_won', 0),
+                    wk_sum.get('days_lost', 0), wk_sum.get('n_days', 0))
                 self.lbl_duel_hdr.config(text=hdr)
+            else:
+                if hasattr(self, 'duel_box'):
+                    self.duel_box.config(text=_('⚔ DUELO VS HOY (alianza)'))
+                if hasattr(self, 'lbl_duel_top_hdr'):
+                    self.lbl_duel_top_hdr.config(
+                        text=_('Top 5 hoy en la alianza:'))
+                if mt > 0 or rt > 0:
+                    hdr = _('Último corte: %s') % (
+                        ('%s · %s' % (dia, tema)) if (dia and tema) else (dia or tema or '—'))
+                    if day_reset:
+                        hdr += '  (' + _('nuevo día · esperando snapshot VS') + ')'
+                    self.lbl_duel_hdr.config(text=hdr)
+                elif is_settle:
+                    self.lbl_duel_hdr.config(
+                        text=_('Domingo · cierre semanal VS'))
+            if mt > 0 or rt > 0:
                 self._duel_ratio = (mt / float(mt + rt)) if (mt + rt) > 0 else 0.5
                 self._draw_duel_bar()
                 diff = mt - rt
@@ -834,7 +879,6 @@ class App(tk.Tk):
                         self._short_k_val(rt),
                         d_txt),
                     fg=d_col)
-            top5 = k.get('vs_today_top5') or []
             if top5:
                 lines_t = []
                 me_in = False
@@ -846,11 +890,14 @@ class App(tk.Tk):
                         mark = ''
                     lines_t.append('#%-2d %-18s %10s%s' % (
                         idx, nm[:18], self._short_k_val(sc), mark))
-                if not me_in and not day_reset and k.get('vs_today_rank', 0) > 5:
+                me_rk_extra = (k.get('vs_sem_rank', 0) if show_week
+                               else (0 if day_reset else k.get('vs_today_rank', 0)))
+                me_sc_extra = (k.get('vs_sem', 0) if show_week else vs_live)
+                if not me_in and me_rk_extra > 5 and me_sc_extra > 0:
                     lines_t.append('─' * 33)
                     lines_t.append('#%-2d %-18s %10s ◀ %s' % (
-                        k['vs_today_rank'], me_name[:18],
-                        self._short_k_val(vs_live), _('Tú')))
+                        me_rk_extra, me_name[:18],
+                        self._short_k_val(me_sc_extra), _('Tú')))
                 self.lbl_duel_top.config(text='\n'.join(lines_t))
             else:
                 self.lbl_duel_top.config(text=_('Esperando snapshot del duelo de hoy…'))

@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.32] - 2026-12-27
+### Fixed
+- **Sunday VS Settlement display & zero-score rank bug (`db.vs_week_duel_summary`, `reports.player_kpis`, `dashboard.py`):**
+  - Never assigns an arbitrary rank (e.g. `#40 / 98`) or filled progress bar when `VS Today == 0`.
+  - On Sunday settlement (`prep`, `0 vs 0`), the Status Duel panel automatically displays the closing week's full VS results (`days won–lost`, alliance vs rival weekly totals, tug-of-war bar, and weekly Top 5) instead of staying stuck on `"Waiting for today's duel snapshot..."`.
+- Deduplicated repeated `[watch] radar: N FINISHED guardados...` log lines in both `lastz_agent.py` and the Status live activity feed, and removed the broken shield glyph on the `ALLIANCE` card.
+
 ## [1.0.31] - 2026-12-27
 ### Fixed
 - **Clean Spanish & English Settings UI + live language switching (`bot/config_gui.py`, `bot/i18n.py`):** removed mixed English/Spanish jargon in Spanish mode (`briefing`, `speedups`, `cooldown`, `toast`, `poll`, `verify token`) and broken Tk shield emoji glyphs, added complete ES/EN translations, and wired the `Interface language` combobox to translate the Settings window immediately on selection.

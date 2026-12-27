@@ -373,6 +373,63 @@ def vs_scores(ranking_dir, semana):
     return tot
 
 
+def vs_week_duel_summary(ranking_dir, semana):
+    """Resumen semanal del Duelo VS ('YYYY-Www') sumando el ultimo snapshot de
+    cada dia con puntos > 0: mia_total, rival_total, days_won, days_lost,
+    days_tied, y top por jugador de nuestra alianza."""
+    try:
+        ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
+        fin = ini + dt.timedelta(days=7)
+        con = connect(ranking_dir)
+        rows = con.execute(
+            'SELECT dia,tema,ts,alianza,nombre,score FROM vs_snapshots'
+            ' WHERE dia>=? AND dia<?',
+            (ini.isoformat(), fin.isoformat())).fetchall()
+        con.close()
+    except Exception:
+        return None
+    if not rows:
+        return None
+    mejor = {}  # (dia, tema) -> (ts, {mia}, rival_tot)
+    for dia, tema, ts, al, nm, sc in rows:
+        k = (dia, tema or '')
+        val = int(sc or 0)
+        if k not in mejor or ts > mejor[k][0]:
+            mejor[k] = [ts, {}, 0]
+        if ts == mejor[k][0]:
+            if al == 'mia':
+                mejor[k][1][nm or '?'] = val
+            elif al == 'rival':
+                mejor[k][2] += val
+    # Consolidar por fecha (en caso de varios temas el mismo dia)
+    by_day = {}
+    players = {}
+    for (dia, _t), (_ts, m_map, r_tot) in mejor.items():
+        m_tot = sum(m_map.values())
+        if m_tot <= 0 and r_tot <= 0:
+            continue
+        dm, dr = by_day.get(dia, (0, 0))
+        by_day[dia] = (dm + m_tot, dr + r_tot)
+        for nm, val in m_map.items():
+            players[nm] = players.get(nm, 0) + val
+    if not by_day:
+        return None
+    won = sum(1 for m, r in by_day.values() if m > r)
+    lost = sum(1 for m, r in by_day.values() if m < r)
+    tied = sum(1 for m, r in by_day.values() if m == r)
+    ordered = sorted(players.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    return dict(
+        semana=semana,
+        mia_total=sum(m for m, _ in by_day.values()),
+        rival_total=sum(r for _, r in by_day.values()),
+        days_won=won,
+        days_lost=lost,
+        days_tied=tied,
+        n_days=len(by_day),
+        top5=[(i, nm, sc) for i, (nm, sc) in enumerate(ordered[:5], 1) if sc > 0],
+    )
+
+
 def vs_today(ranking_dir, fecha=None):
     """-> dict(dia, tema, ts, mia=[(pos,nombre,score)], rival=[(pos,nombre,score)],
     mia_total, rival_total) del snapshot mas reciente para `fecha` (default: hoy,

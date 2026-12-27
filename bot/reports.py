@@ -1408,6 +1408,8 @@ def player_kpis(ranking_dir, player_name, semana=None):
     vs_today_tema = ''
     vs_today_dia = ''
     vs_today_top5 = []
+    vs_is_settlement = False
+    vs_week_summary = None
     if vt and vt.get('mia'):
         mia = sorted(vt['mia'], key=lambda x: (-int(x[2] or 0), int(x[0] or 0)))
         vs_today_n = len(mia)
@@ -1420,12 +1422,38 @@ def player_kpis(ranking_dir, player_name, semana=None):
             for idx, (_p, nm, sc) in enumerate(mia[:5], 1)
             if int(sc or 0) > 0
         ]
+        # Domingo (prep) con 0 vs 0 = cierre/resultados de la semana (no hay duelo diario)
+        is_sun = False
+        if vs_today_dia:
+            try:
+                is_sun = (dt.date.fromisoformat(vs_today_dia).weekday() == 6)
+            except Exception:
+                is_sun = False
+        if vs_today_team == 0 and vs_today_rival == 0 and (
+                vs_today_tema.lower() == 'prep' or is_sun):
+            vs_is_settlement = True
         if tkey:
             for idx, (_p, nm, sc) in enumerate(mia, 1):
                 if _norm_key(nm) == tkey:
                     vs_today = int(sc or 0)
-                    vs_today_rank = idx
+                    # Nunca asignar posicion arbitraria (ej. #40/98) cuando score == 0
+                    vs_today_rank = idx if vs_today > 0 else 0
                     break
+
+    sem_eff = semana
+    if not sem_eff:
+        ref_d = vs_today_dia or fecha or dt.date.today().isoformat()
+        try:
+            iso_r = dt.date.fromisoformat(ref_d).isocalendar()
+            sem_eff = '%04d-W%02d' % (iso_r[0], iso_r[1])
+        except Exception:
+            sem_eff = None
+    if vs_is_settlement and sem_eff:
+        try:
+            import db as _db
+            vs_week_summary = _db.vs_week_duel_summary(ranking_dir, sem_eff)
+        except Exception:
+            vs_week_summary = None
 
     counts = report_kpi_counts(rows)
     if not me_row:
@@ -1435,6 +1463,8 @@ def player_kpis(ranking_dir, player_name, semana=None):
             vs_today_team=vs_today_team, vs_today_rival=vs_today_rival,
             vs_today_tema=vs_today_tema, vs_today_dia=vs_today_dia,
             vs_today_top5=vs_today_top5,
+            vs_is_settlement=vs_is_settlement,
+            vs_week_summary=vs_week_summary,
         )
 
     principals = [r for r in rows if not r.get('farm')] or rows
@@ -1466,6 +1496,8 @@ def player_kpis(ranking_dir, player_name, semana=None):
         vs_today_team=vs_today_team, vs_today_rival=vs_today_rival,
         vs_today_tema=vs_today_tema, vs_today_dia=vs_today_dia,
         vs_today_top5=vs_today_top5,
+        vs_is_settlement=vs_is_settlement,
+        vs_week_summary=vs_week_summary,
         vs_sem=int(me_row.get('vs_sem') or 0),
         vs_sem_rank=vs_sem_rk, vs_sem_n=vs_sem_n,
         score=float(me_row.get('score') or 0.0),

@@ -994,10 +994,15 @@ class LastZAgent(FridaTransport):
                     if kv.get('radar', '0') != '0':
                         print('[watch] radar: reclamando=%s' % kv['radar'],
                               flush=True)
-                    if kv.get('radarsaved', '0') != '0':
-                        print('[watch] radar: %s FINISHED guardados para '
-                              'el VS de manana' % kv['radarsaved'],
-                              flush=True)
+                    rsaved = kv.get('radarsaved', '0')
+                    if rsaved != '0':
+                        if state.get('_last_radarsaved') != rsaved:
+                            state['_last_radarsaved'] = rsaved
+                            print('[watch] radar: %s FINISHED guardados para '
+                                  'el VS de manana' % rsaved,
+                                  flush=True)
+                    else:
+                        state.pop('_last_radarsaved', None)
                     if kv.get('mail'):
                         print('[watch] mail: %s' % kv['mail'], flush=True)
                     if kv.get('gift', '0') != '0':

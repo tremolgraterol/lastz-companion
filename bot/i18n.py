@@ -70,7 +70,7 @@ EN = {
     '%s%d branches read (%s) · private only, never sent to chat',
     '  ℹ️ Acerca de  ': '  ℹ️ About  ',
     # --- tarjetas estado ---
-    '🎮 JUEGO': '🎮 GAME', '🛡️ ALIANZA': '🛡️ ALLIANCE',
+    '🎮 JUEGO': '🎮 GAME', 'ALIANZA': 'ALLIANCE', '🛡️ ALIANZA': '🛡️ ALLIANCE',
     '👤 JUGADOR': '👤 PLAYER', '👥 MIEMBROS ONLINE': '👥 MEMBERS ONLINE',
     '👥 ONLINE': '👥 ONLINE', '🤖 WATCH': '🤖 WATCH',
     '📋 ACTIVIDAD': '📋 ACTIVITY',
@@ -84,13 +84,19 @@ EN = {
     '💀 MATANZAS (alianza)': '💀 KILLS (alliance)',
     '🤝 CONTRIBUCIÓN (alianza)': '🤝 CONTRIBUTION (alliance)',
     'esperando snapshot…': 'waiting for snapshot…',
+    'sin puntos aún': 'no points yet',
+    'Domingo · cierre semanal VS': 'Sunday · weekly VS settlement',
     'nuevo día · esperando snapshot VS': 'new day · waiting for VS snapshot',
     '⚔ DUELO VS HOY (alianza)': '⚔ TODAY\'S VS DUEL (alliance)',
+    '⚔ CIERRE SEMANAL VS (alianza)': '⚔ WEEKLY VS RESULTS (alliance)',
+    'Cierre %s · Días ganados: %d–%d (%d días)':
+    'Settlement %s · Days won: %d–%d (%d days)',
     '📊 SALUD DE LA ALIANZA + ACTIVIDAD RECIENTE':
     '📊 ALLIANCE HEALTH + RECENT WATCH ACTIVITY',
     'Últimos eventos del bot (en vivo):': 'Recent bot events (live):',
     'Sin eventos recientes aún…': 'No recent events yet…',
     'Top 5 hoy en la alianza:': 'Alliance Top 5 today:',
+    'Top 5 de la semana en la alianza:': 'Alliance Top 5 this week:',
     'Esperando snapshot del duelo de hoy…': 'Waiting for today\'s duel snapshot…',
     'Ganando +%s': 'Leading +%s',
     'Abajo -%s': 'Behind -%s',
