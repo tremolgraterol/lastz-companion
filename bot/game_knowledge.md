@@ -109,12 +109,23 @@ cubierta o no es del juego, NO_RESPONDER.
 - Solo el MEJOR golpe cuenta para ranking: usar War Frenzy + faccion con bonus 50% del dia.
 - Hitos de dano dan diamantes (1M=1000, 100M=5000, 500M=10000).
 
-## SVS / Capital Clash
-- Bisemanal, 4 servidores, eliminatoria 2 rondas. Prep Dom-Vie define invasor (ventaja de tempo) vs defensor.
-- Objetivo personal: 9 cajas (2.25M pts) -> Valor Medals para equipo naranja.
-- Sabado Capital Clash: capturar capital enemiga 100%. Zonas: capital, 4 torretas, barro (HQs), ruinas, zonas verdes L6, zonas escudo.
-- Defender = contraataques + refuerzos; invadir = destruir HQs (~50k), TvT 30-60k, rallies 100k+.
-- Antes: escudo para dormir, tropas fuera en rallies/minas, max tropas, stock teleports.
+## SVS / Capital Clash / Conquista de Zonas (State Ruler)
+- Bisemanal, 4 servidores, eliminatoria 2 rondas. **Fase de disputa por el derecho de invasión (Prep Dom–Vie, hora Apocalipsis)**: la Zona de Guerra con **más puntos** gana el derecho de invasión el sábado; la de **menos puntos** defiende en casa.
+- **Fuentes exactas de puntos en Conquista de Zonas (Prep Dom–Vie):**
+  - **Victoria en Concurso de Daño Total de Zona [Jefe Furioso / Furylord]:** **100,000 pts**.
+  - **Victoria en Duelo de Alianzas / Alliance Duel (categoría Oro):** **60,000 pts** (cuenta para tu servidor **aunque la alianza rival del VS sea de otro servidor**).
+  - **1° puesto individual de daño al Jefe Furioso:** **50,000 pts**.
+  - **1° lugar en la Arena:** **50,000 pts**.
+  - **1° puesto diario en Duelo de Alianzas (categoría Oro):** **20,000 pts**.
+  - **1° lugar en Preparación Total (Full Preparedness):** **1,000 pts**.
+  - **Enviar 1 vez el camión:** **100 pts**.
+  - **Robo exitoso de camión del área enemiga (servidor rival) 1 vez:** **50 pts** (robar camiones de otros servidores distintos al rival suma **0 pts**).
+  - **Reclamar cofres/recompensas personales normales NO suma puntos** al marcador de invasión (solo cuentan las 8 fuentes anteriores).
+- **Si el objetivo es DEFENDER el sábado (quedar abajo en Prep):** evitar ganar días de VS, puestos #1 (Arena, Preparación Total, Jefe Furioso) y robos de camiones del servidor rival; sí se pueden hacer tareas diarias, reclamar cofres normales y robar camiones de otros servidores.
+- Objetivo personal sábado: 9 cajas (2.25M pts) -> Valor Medals para equipo naranja.
+- Sábado Lucha por la Capital (Capital Clash, máx. 4h): el invasor debe llevar la capital al 100%; si el defensor aguanta el reloj, gana el defensor. Zonas: capital (máx. 10 guarniciones), torretas (disparan a la capital si las controla el rival), barro (HQs, sin escudo y daño doble), ruinas, zonas verdes L6, zonas escudo.
+- **Regla de escudo en defensa:** atacar, hacer scout o entrar en rallies ofensivos rompe el escudo (10 min War Frenzy); **reforzar la capital, torretas o aliados NO rompe el escudo** y suma puntos defensivos dentro de la zona de capital.
+- Antes del sábado: hospital al 0%, bloquear el barro temprano con HQs fuertes (sacar débiles y granjas fuera del barro), escudo para dormir, tropas fuera en rallies/minas o muralla vacía si estás sin escudo, stock de teleports y speedups de curación.
 
 ## Radar
 - Revisar cada ~8h. Completar tareas dom/jue y NO reclamar cofres -> reclamar lun/vie para puntos Duel.
