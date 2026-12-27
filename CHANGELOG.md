@@ -4,6 +4,10 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.31] - 2026-12-27
+### Fixed
+- **Clean Spanish & English Settings UI + live language switching (`bot/config_gui.py`, `bot/i18n.py`):** removed mixed English/Spanish jargon in Spanish mode (`briefing`, `speedups`, `cooldown`, `toast`, `poll`, `verify token`) and broken Tk shield emoji glyphs, added complete ES/EN translations, and wired the `Interface language` combobox to translate the Settings window immediately on selection.
+
 ## [1.0.30] - 2026-12-27
 ### Added
 - **Live hot-reload of `config.json` / `config.local.json` (`config.reload_config_if_changed`):** the running watch detects config file changes every ~15s and applies them in place (chat mode, cooldowns, VS/SvS toggles, speedup hooks) with no recompiling or manual restart needed.

@@ -203,45 +203,49 @@ EN = {
     'sin imagen — genera el reporte': 'no image — generate the report',
     # --- config_gui ---
     'lastz-companion — Configuración': 'lastz-companion — Settings',
-    'suggest — sugiere en consola (no envia)':
-    'suggest — suggests in console (does not send)',
-    'auto — responde solo + briefing VS diario':
-    'auto — replies by itself + daily VS briefing',
-    'off — no lee ni responde chats': 'off — does not read or reply to chats',
-    'Modo chatbot:': 'Chatbot mode:',
-    'Cooldown auto (seg):': 'Auto cooldown (s):',
+    'LM Studio (lms.exe):': 'LM Studio (lms.exe):',
+    'Modelo de IA (LLM):': 'AI Model (LLM):',
+    'sugerir — solo muestra en consola (no envía)':
+    'suggest — console only (does not send)',
+    'auto — responde solo + aviso diario VS':
+    'auto — replies automatically + daily VS tip',
+    'apagado — no lee ni responde chats':
+    'off — does not read or reply to chats',
+    'Modo del chat:': 'Chatbot mode:',
+    'Espera entre respuestas (seg):': 'Auto-reply cooldown (sec):',
     'Salas de chat:': 'Chat rooms:',
-    'Idioma del bot (briefings/noticias):': 'Bot language (briefings/news):',
+    'Idioma del bot (avisos/noticias):': 'Bot language (tips/news):',
     'Idioma de la interfaz:': 'Interface language:',
     'Tope donación con diamantes/día:': 'Daily diamond donation cap:',
-    'LLM habilitado (responder preguntas)': 'LLM enabled (answer questions)',
-    '🛡️ Automatización VS / SvS (aplica en caliente)':
-    '🛡️ VS / SvS Automation (live hot-reload)',
-    '🛡️ Semana de ahorro / Defensa SvS (pausa briefings y speedups VS)':
-    '🛡️ SvS Save / Defense Week (pauses VS briefings & VS speedups)',
-    'Briefing diario del VS en el chat': 'Daily VS briefing in chat',
-    'Publicar briefing VS en tablón': 'Post VS briefing to Notice board',
-    'Speedups auto en días VS (Mié/Vie)': 'Auto speedups on VS days (Wed/Fri)',
-    'Acelerar curas del hospital con speedups':
-    'Speed up hospital heals with speedups',
+    'IA habilitada (responder preguntas)': 'AI enabled (answer questions)',
+    'Automatización VS / SvS (aplica en caliente)':
+    'VS / SvS Automation (live hot-reload)',
+    'Semana de ahorro / Defensa SvS (pausa avisos y aceleradores VS)':
+    'SvS Save / Defense Week (pauses VS tips & VS speedups)',
+    'Aviso diario del VS en el chat': 'Daily VS tip in alliance chat',
+    'Publicar aviso VS en el tablón': 'Post VS tip to Notice board',
+    'Aceleradores auto en días VS (Mié/Vie)':
+    'Auto speedups on VS days (Wed/Fri)',
+    'Acelerar curas del hospital': 'Speed up hospital heals',
     'Guardar radar en Jue/Dom (para Vie/Lun)':
     'Save radar on Thu/Sun (for Fri/Mon)',
-    'Alertas de ataque entrante (toast + sonido)':
-    'Incoming attack alerts (toast + sound)',
-    'Guardado — el watch aplica los cambios automáticamente (~15s).':
-    'Saved — watch applies changes automatically (~15s).',
-    'Ko-fi poll (seg):': 'Ko-fi poll (s):',
+    'Alertas de ataque entrante (aviso + sonido)':
+    'Incoming attack alerts (notification + sound)',
+    'Token Ko-fi (webhook.site):': 'Ko-fi token (webhook.site):',
+    'Token de verificación Ko-fi:': 'Ko-fi verify token:',
+    'Revisión Ko-fi (seg):': 'Ko-fi poll interval (sec):',
     'Agradecer donaciones Ko-fi en el chat': 'Thank Ko-fi donors in chat',
     'Guardar': 'Save', 'Descargar modelo': 'Download model',
-    'Probar LLM': 'Test LLM',
+    'Probar IA': 'Test AI',
+    'Abrir base de conocimiento': 'Open knowledge base',
     'Recursos generados': 'Generated resources',
-    'Exportar métricas (rank)': 'Export metrics (rank)',
+    'Exportar métricas (ranking)': 'Export metrics (ranking)',
     'Informe de presencia': 'Presence report',
     'Abrir carpeta de datos': 'Open data folder',
     'Ubica lms.exe': 'Locate lms.exe', 'Ejecutable': 'Executable',
-    'Guardado — reinicia el watch para aplicar.':
-    'Saved — restart the watch to apply.',
-    'No se encontro lms.exe — revisa la ruta.':
+    'Guardado — el bot aplica los cambios automáticamente (~15s).':
+    'Saved — bot applies changes automatically (~15s).',
+    'No se encontró lms.exe — revisa la ruta.':
     'lms.exe not found — check the path.',
     'Ejecutando...': 'Running...',
     'Descarga:': 'Download:', 'Prueba:': 'Test:',
@@ -290,6 +294,16 @@ ABOUT_EN = (
 
 
 def lang():
+    return _LANG
+
+
+def reload_ui_lang(override=None):
+    """Recarga el idioma activo de la UI en caliente ('es', 'en' o 'auto')."""
+    global _LANG
+    if override in ('es', 'en'):
+        _LANG = override
+    else:
+        _LANG = _load_ui_lang()
     return _LANG
 
 

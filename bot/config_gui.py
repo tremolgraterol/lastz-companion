@@ -9,6 +9,7 @@ Uso: python config_gui.py   (o doble click en config_gui.bat)
 import json, os, subprocess, sys, threading
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
+import i18n
 from i18n import _
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,12 +42,15 @@ _SYNC_LOCAL_KEYS = (
     'heal_speedup', 'radar_save_days', 'attack_alerts',
 )
 LANGS = ['auto', 'es', 'en', 'pt', 'vi', 'tr', 'ru', 'de', 'fr', 'id']
-MODE_LABELS = {
-    'suggest': _('suggest — sugiere en consola (no envia)'),
-    'auto': _('auto — responde solo + briefing VS diario'),
-    'off': _('off — no lee ni responde chats'),
-}
 UI_LANGS = ['auto', 'es', 'en']
+
+
+def _mode_labels():
+    return {
+        'suggest': _('sugerir — solo muestra en consola (no envía)'),
+        'auto': _('auto — responde solo + aviso diario VS'),
+        'off': _('apagado — no lee ni responde chats'),
+    }
 
 
 def load():
@@ -108,13 +112,29 @@ class App(tk.Tk):
         self.var_kofithanks = tk.BooleanVar(
             value=cfg.get('kofi_thanks', False))
         self.var_rooms = tk.StringVar(value=', '.join(cfg['chat_rooms']))
-        label_to_mode = {v: k for k, v in MODE_LABELS.items()}
-        cur = MODE_LABELS.get(cfg['chat_mode'], MODE_LABELS['suggest'])
-        self.var_mode = tk.StringVar(value=cur)
-        self._label_to_mode = label_to_mode
+        self.var_lang = tk.StringVar(value=cfg.get('lang', 'auto'))
+        self.var_uileg = tk.StringVar(value=cfg.get('ui_lang', 'auto'))
+        self._cur_mode_key = cfg.get('chat_mode', 'suggest')
+        self.var_mode = tk.StringVar()
+        self._label_to_mode = {}
+        self._status_text = ''
+        self._root_container = None
+        self._build_ui()
+
+    def _build_ui(self):
+        if self._root_container is not None:
+            self._root_container.destroy()
+        self.title(_('lastz-companion — Configuración'))
+        mode_labels = _mode_labels()
+        self._label_to_mode = {v: k for k, v in mode_labels.items()}
+        self.var_mode.set(mode_labels.get(self._cur_mode_key, mode_labels['suggest']))
+
+        root = ttk.Frame(self)
+        root.pack(fill='both', expand=True)
+        self._root_container = root
 
         pad = {'padx': 10, 'pady': 4}
-        f = ttk.Frame(self)
+        f = ttk.Frame(root)
         f.pack(fill='x', **pad)
 
         ttk.Label(f, text=_('LM Studio (lms.exe):')).grid(row=0, column=0, sticky='w')
@@ -122,85 +142,91 @@ class App(tk.Tk):
         ttk.Button(f, text='...', width=3,
                    command=self._browse).grid(row=0, column=2, padx=4)
 
-        ttk.Label(f, text=_('Modelo LLM:')).grid(row=1, column=0, sticky='w')
+        ttk.Label(f, text=_('Modelo de IA (LLM):')).grid(row=1, column=0, sticky='w')
         ttk.Entry(f, textvariable=self.var_model, width=42).grid(row=1, column=1)
 
-        ttk.Label(f, text=_('Modo chatbot:')).grid(row=2, column=0, sticky='w')
-        ttk.Combobox(f, textvariable=self.var_mode, width=40, state='readonly',
-                     values=list(MODE_LABELS.values())).grid(row=2, column=1, columnspan=2, sticky='w')
+        ttk.Label(f, text=_('Modo del chat:')).grid(row=2, column=0, sticky='w')
+        cmb_mode = ttk.Combobox(
+            f, textvariable=self.var_mode, width=42, state='readonly',
+            values=list(mode_labels.values()))
+        cmb_mode.grid(row=2, column=1, columnspan=2, sticky='w')
+        cmb_mode.bind(
+            '<<ComboboxSelected>>',
+            lambda _e: setattr(
+                self, '_cur_mode_key',
+                self._label_to_mode.get(self.var_mode.get(), 'suggest')))
 
-        ttk.Label(f, text=_('Cooldown auto (seg):')).grid(row=3, column=0, sticky='w')
+        ttk.Label(f, text=_('Espera entre respuestas (seg):')).grid(row=3, column=0, sticky='w')
         ttk.Spinbox(f, textvariable=self.var_cool, from_=30, to=3600,
                     width=8).grid(row=3, column=1, sticky='w')
 
         ttk.Label(f, text=_('Salas de chat:')).grid(row=4, column=0, sticky='w')
         ttk.Entry(f, textvariable=self.var_rooms, width=42).grid(row=4, column=1)
 
-        ttk.Label(f, text=_('Idioma del bot (briefings/noticias):')).grid(
+        ttk.Label(f, text=_('Idioma del bot (avisos/noticias):')).grid(
             row=5, column=0, sticky='w')
-        self.var_lang = tk.StringVar(value=cfg.get('lang', 'auto'))
         ttk.Combobox(f, textvariable=self.var_lang, width=8,
                      state='readonly', values=LANGS).grid(
                          row=5, column=1, sticky='w')
 
         ttk.Label(f, text=_('Idioma de la interfaz:')).grid(
             row=5, column=2, sticky='e', padx=(8, 0))
-        self.var_uileg = tk.StringVar(value=cfg.get('ui_lang', 'auto'))
-        ttk.Combobox(f, textvariable=self.var_uileg, width=6,
-                     state='readonly', values=UI_LANGS).grid(
-                         row=5, column=3, sticky='w')
+        cmb_ui = ttk.Combobox(f, textvariable=self.var_uileg, width=6,
+                              state='readonly', values=UI_LANGS)
+        cmb_ui.grid(row=5, column=3, sticky='w')
+        cmb_ui.bind('<<ComboboxSelected>>', self._on_ui_lang_change)
 
         ttk.Label(f, text=_('Tope donación con diamantes/día:')).grid(
             row=6, column=0, sticky='w')
         ttk.Spinbox(f, textvariable=self.var_goldcap, from_=0, to=100000,
                     increment=50, width=8).grid(row=6, column=1, sticky='w')
 
-        ttk.Checkbutton(f, text=_('LLM habilitado (responder preguntas)'),
+        ttk.Checkbutton(f, text=_('IA habilitada (responder preguntas)'),
                         variable=self.var_llm).grid(row=7, column=0, columnspan=4, sticky='w')
 
         # Seccion dedicada a VS / SvS y defensa (recarga en caliente sin recompilar)
-        svs = ttk.LabelFrame(self, text=_('🛡️ Automatización VS / SvS (aplica en caliente)'))
+        svs = ttk.LabelFrame(root, text=_('Automatización VS / SvS (aplica en caliente)'))
         svs.pack(fill='x', **pad)
         ttk.Checkbutton(
             svs,
-            text=_('🛡️ Semana de ahorro / Defensa SvS (pausa briefings y speedups VS)'),
+            text=_('Semana de ahorro / Defensa SvS (pausa avisos y aceleradores VS)'),
             variable=self.var_svs_save,
             command=self._sync_svs_state,
         ).grid(row=0, column=0, columnspan=2, sticky='w', padx=6, pady=(4, 2))
         self.chk_vs = ttk.Checkbutton(
-            svs, text=_('Briefing diario del VS en el chat'),
+            svs, text=_('Aviso diario del VS en el chat'),
             variable=self.var_vs)
         self.chk_vs.grid(row=1, column=0, sticky='w', padx=6, pady=2)
         self.chk_vs_ann = ttk.Checkbutton(
-            svs, text=_('Publicar briefing VS en tablón'),
+            svs, text=_('Publicar aviso VS en el tablón'),
             variable=self.var_vs_ann)
         self.chk_vs_ann.grid(row=1, column=1, sticky='w', padx=6, pady=2)
         self.chk_vs_su = ttk.Checkbutton(
-            svs, text=_('Speedups auto en días VS (Mié/Vie)'),
+            svs, text=_('Aceleradores auto en días VS (Mié/Vie)'),
             variable=self.var_vs_su)
         self.chk_vs_su.grid(row=2, column=0, sticky='w', padx=6, pady=2)
         ttk.Checkbutton(
-            svs, text=_('Acelerar curas del hospital con speedups'),
+            svs, text=_('Acelerar curas del hospital'),
             variable=self.var_healsu).grid(row=2, column=1, sticky='w', padx=6, pady=2)
         ttk.Checkbutton(
             svs, text=_('Guardar radar en Jue/Dom (para Vie/Lun)'),
             variable=self.var_radar_save).grid(row=3, column=0, sticky='w', padx=6, pady=(2, 4))
         ttk.Checkbutton(
-            svs, text=_('Alertas de ataque entrante (toast + sonido)'),
+            svs, text=_('Alertas de ataque entrante (aviso + sonido)'),
             variable=self.var_atk_alert).grid(row=3, column=1, sticky='w', padx=6, pady=(2, 4))
         self._sync_svs_state()
 
-        kf = ttk.Frame(self)
+        kf = ttk.Frame(root)
         kf.pack(fill='x', **pad)
-        ttk.Label(kf, text='Ko-fi token (webhook.site):').grid(
+        ttk.Label(kf, text=_('Token Ko-fi (webhook.site):')).grid(
             row=0, column=0, sticky='w')
         ttk.Entry(kf, textvariable=self.var_kofi, width=42).grid(
             row=0, column=1, columnspan=2, sticky='w')
-        ttk.Label(kf, text='Ko-fi verify token:').grid(
+        ttk.Label(kf, text=_('Token de verificación Ko-fi:')).grid(
             row=1, column=0, sticky='w')
         ttk.Entry(kf, textvariable=self.var_kofiv, width=42).grid(
             row=1, column=1, columnspan=2, sticky='w')
-        ttk.Label(kf, text=_('Ko-fi poll (seg):')).grid(
+        ttk.Label(kf, text=_('Revisión Ko-fi (seg):')).grid(
             row=2, column=0, sticky='w')
         ttk.Spinbox(kf, textvariable=self.var_kofipoll, from_=60, to=86400,
                     increment=60, width=8).grid(row=2, column=1, sticky='w')
@@ -208,20 +234,20 @@ class App(tk.Tk):
                         variable=self.var_kofithanks).grid(
             row=3, column=0, columnspan=3, sticky='w')
 
-        btns = ttk.Frame(self)
+        btns = ttk.Frame(root)
         btns.pack(fill='x', **pad)
         ttk.Button(btns, text=_('Guardar'), command=self._save).pack(side='left')
         ttk.Button(btns, text=_('Descargar modelo'),
                    command=self._download).pack(side='left', padx=6)
-        ttk.Button(btns, text=_('Probar LLM'),
+        ttk.Button(btns, text=_('Probar IA'),
                    command=self._test).pack(side='left')
-        ttk.Button(btns, text='Abrir game_knowledge.md',
+        ttk.Button(btns, text=_('Abrir base de conocimiento'),
                    command=lambda: os.startfile(os.path.join(
                        BASE_DIR, 'game_knowledge.md'))).pack(side='left', padx=6)
 
-        data = ttk.LabelFrame(self, text=_('Recursos generados'))
+        data = ttk.LabelFrame(root, text=_('Recursos generados'))
         data.pack(fill='x', **pad)
-        ttk.Button(data, text=_('Exportar métricas (rank)'),
+        ttk.Button(data, text=_('Exportar métricas (ranking)'),
                    command=self._export_rank).pack(side='left', padx=4, pady=4)
         ttk.Button(data, text=_('Informe de presencia'),
                    command=self._export_pres).pack(side='left', padx=4)
@@ -229,8 +255,16 @@ class App(tk.Tk):
             ttk.Button(data, text=_('Abrir carpeta de datos'),
                        command=self._open_data).pack(side='left', padx=4)
 
-        self.lbl = ttk.Label(self, text='', foreground='#555')
+        self.lbl = ttk.Label(root, text=self._status_text, foreground='#555')
         self.lbl.pack(fill='x', padx=10, pady=(0, 8))
+
+    def _on_ui_lang_change(self, _e=None):
+        """Traduce la ventana de Configuracion en vivo al elegir es/en/auto."""
+        self._cur_mode_key = self._label_to_mode.get(
+            self.var_mode.get(), self._cur_mode_key)
+        sel = self.var_uileg.get()
+        i18n.reload_ui_lang(sel if sel in ('es', 'en') else None)
+        self._build_ui()
 
     def _sync_svs_state(self):
         st = 'disabled' if self.var_svs_save.get() else 'normal'
@@ -300,8 +334,9 @@ class App(tk.Tk):
                         json.dump(loc, f, indent=2, ensure_ascii=False)
             except Exception:
                 pass
-        self.lbl.config(
-            text=_('Guardado — el watch aplica los cambios automáticamente (~15s).'))
+        self._status_text = _(
+            'Guardado — el bot aplica los cambios automáticamente (~15s).')
+        self.lbl.config(text=self._status_text)
 
     def _run_bg(self, cmd, done_msg):
         def work():
@@ -310,7 +345,7 @@ class App(tk.Tk):
                                    timeout=300, encoding='utf-8', errors='replace')
                 out = (p.stdout or p.stderr or '').strip()[-400:]
             except FileNotFoundError:
-                out = _('No se encontro lms.exe — revisa la ruta.')
+                out = _('No se encontró lms.exe — revisa la ruta.')
             except Exception as e:
                 out = str(e)
             self.after(0, lambda: self.lbl.config(
