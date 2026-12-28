@@ -1070,5 +1070,95 @@ class TestDomainModules(unittest.TestCase):
             shutil.rmtree(td, ignore_errors=True)
 
 
+class TestChatbotLiveContext(unittest.TestCase):
+    """Tests del skill de contexto pre-respuesta, filtro @mencion, gate
+    anti-alucinacion de estado/horario y limpieza de spinner LM Studio."""
+
+    def test_live_context_retrieves_older_tyrant_and_blocks_hallucination(self):
+        import chatbot
+        # 1) Sin evidencia en historial ni anuncios -> preguntas de estado/horario = silencio
+        empty_hist = [
+            ('PlayerA', 'hola gente', '08:10'),
+            ('PlayerB', 'todo bien', '08:12'),
+            ('PlayerC', 'ya fue el tirano? lo poneis a horas distintas?', '08:15'),
+        ]
+        called = []
+        mock_llm = lambda text, sender, context=None, live_context=None: (
+            called.append((text, live_context)) or 'RESPUESTA')
+        self.assertIsNone(chatbot.responder(
+            'ya fue el tirano? lo poneis a horas distintas?', 'PlayerC',
+            context=empty_hist, llm_fn=mock_llm))
+        self.assertEqual(called, [])
+
+        # 2) Con evidencia hace 20 mensajes (fuera de los ultimos 10) -> skill
+        #    recupera menciones previas con timestamp y dispara LLM con CONTEXTO EN VIVO
+        long_hist = [
+            ('Leader', '<color=#f88722>@All </color>30 seconds to Tyrant', '07:14'),
+            ('Leader', 'The golden number at Tyrant is 750mn, 38 got it this time.', '07:31'),
+        ] + [('Other%d' % i, 'charla de arena #%d' % i, '07:%02d' % (35 + i))
+             for i in range(18)] + [
+            ('PlayerC', 'ya fue el tirano? lo poneis a horas distintas?', '08:40'),
+        ]
+        ctx_txt, has_ev, stats = chatbot.build_live_context(
+            'ya fue el tirano? lo poneis a horas distintas?',
+            history=long_hist,
+            announcements=['Tyrant runs at 16:00 UTC every 2 days'],
+            game_now='Mon 2026-12-28 08:40 (UTC-2)',
+            sender='PlayerC',
+        )
+        self.assertTrue(has_ev)
+        self.assertGreaterEqual(stats['hits'], 2)
+        self.assertIn('[07:14] Leader: @All 30 seconds to Tyrant', ctx_txt)
+        self.assertIn('Tyrant runs at 16:00 UTC', ctx_txt)
+        ans = chatbot.responder(
+            'ya fue el tirano? lo poneis a horas distintas?', 'PlayerC',
+            context=long_hist, llm_fn=mock_llm,
+            live_context=ctx_txt, has_live_evidence=has_ev)
+        self.assertEqual(ans, 'RESPUESTA')
+        self.assertEqual(len(called), 1)
+        self.assertIn('CONTEXTO EN VIVO', called[0][1])
+
+        # 3) Repregunta corta ("cual es la hora normalmente?") sin evidencia -> silencio
+        called.clear()
+        followup_no_ev = [
+            ('PlayerC', 'el tirano ya paso', '08:41'),
+            ('PlayerC', 'cual es la hora normalmente? para estar atento', '08:42'),
+        ]
+        # El propio mensaje anterior de PlayerC sobre tirano cuenta solo si aporta dato,
+        # pero con historial vacio de anuncios y sin menciones de otro -> probar con otro tema sin evidencia:
+        self.assertIsNone(chatbot.responder(
+            'a que hora ponen el canyon hoy?', 'PlayerC',
+            context=[('PlayerA', 'buenos dias', '08:00')], llm_fn=mock_llm))
+        self.assertEqual(called, [])
+
+    def test_directed_mention_filter_and_lms_loader_cleanup(self):
+        import chatbot
+        # Mencion explicita a otro jugador -> ignorado
+        msg_other = (
+            '<color=#3982c6><link=eyJ1aWQiOiIxIn0=><u>@OtherUser</u></link> </color>'
+            'did you read the mail stated SvS: 792 ?')
+        self.assertTrue(chatbot._directed_to_other(msg_other, me='MyNick'))
+        self.assertIsNone(chatbot.responder(msg_other, 'Leader', me='MyNick'))
+        # @All NO se ignora
+        msg_all = '<color=#f88722>@All </color>como funciona el radar?'
+        self.assertFalse(chatbot._directed_to_other(msg_all, me='MyNick'))
+        self.assertIn('radar', chatbot.responder(msg_all, 'Leader', me='MyNick').lower())
+        # @MiNick NO se ignora
+        msg_me = '<color=#3982c6><link=eyJ1aWQiOiIyIn0=><u>@MyNick</u></link> </color>como funciona el radar?'
+        self.assertFalse(chatbot._directed_to_other(msg_me, me='MyNick'))
+        self.assertIn('radar', chatbot.responder(msg_me, 'Leader', me='MyNick').lower())
+
+        # Limpieza de spinner "Loading qwen/qwen3.5-9b 0% ⠋ ..."
+        noisy = (
+            '\x1b[2KLoading qwen/qwen3.5-9b 0% ⠋ '
+            'Loading qwen/qwen3.5-9b 52% ⠙ '
+            'Loading qwen/qwen3.5-9b 100% ⠹\n'
+            'Sí, el Tirano ya fue a las 07:14 hora del juego.'
+        )
+        self.assertEqual(
+            chatbot._clean_lms_output(noisy),
+            'Sí, el Tirano ya fue a las 07:14 hora del juego.')
+
+
 if __name__ == '__main__':
     unittest.main()

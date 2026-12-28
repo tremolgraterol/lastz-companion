@@ -68,8 +68,10 @@ from chatbot import (
     _kb_has_topic,
     _kb_select,
     _kb_tokens,
+    build_live_context,
     llm_answer,
     llm_do,
+    needs_answer,
 )
 from config import (
     AGENT_JS,
@@ -123,10 +125,12 @@ except Exception:
     pass
 
 
-def responder(text, sender, context=None, force=False):
+def responder(text, sender, context=None, force=False, me='',
+              live_context=None, has_live_evidence=None):
     """Wrapper compatible: respeta monkeypatch en lastz_agent.llm_answer."""
-    return _chatbot.responder(text, sender, context=context, force=force,
-                              llm_fn=llm_answer)
+    return _chatbot.responder(
+        text, sender, context=context, force=force, llm_fn=llm_answer,
+        me=me, live_context=live_context, has_live_evidence=has_live_evidence)
 
 
 class LastZAgent(FridaTransport):
@@ -391,6 +395,149 @@ class LastZAgent(FridaTransport):
                 if len(f) == 3:
                     msgs.append((f[1], f[2]))
         return new_seq, list(reversed(msgs))
+
+    def _fmt_game_hhmm(self, server_ts=0):
+        """Convierte serverTime (s o ms) a 'HH:MM' en hora del juego."""
+        try:
+            ts = float(server_ts or 0)
+            if ts > 1e11:
+                ts /= 1000.0
+            if ts > 1e9:
+                off = float(CFG.get('game_utc_offset', -2))
+                dt_g = datetime.datetime.fromtimestamp(
+                    ts, datetime.timezone.utc) + datetime.timedelta(hours=off)
+                return dt_g.strftime('%H:%M')
+        except Exception:
+            pass
+        return self._game_now().strftime('%H:%M')
+
+    def chat_seed_history(self, room='alliance', limit=150):
+        """Precarga hasta `limit` mensajes recientes de la sala en chunks
+        seguros (<5000B c/u) con hora de juego: [(sender, text, hhmm), ...]."""
+        out = []
+        chunk = 25
+        # Leer desde el final hacia atras en bloques pequenos
+        lua_len = (
+            "local rd=ChatInterface.getRoomData(%s) "
+            "return tostring(rd and rd.msgs and #rd.msgs or 0)"
+            % self._room_lua(room))
+        r_len = self.exec(lua_len)
+        try:
+            total = int(r_len)
+        except Exception:
+            return []
+        if total <= 0:
+            return []
+        start_idx = max(1, total - limit + 1)
+        pos = start_idx
+        while pos <= total:
+            end_i = min(total, pos + chunk - 1)
+            lua = (
+                "local rd=ChatInterface.getRoomData(%s) "
+                "if not rd or not rd.msgs then return '' end "
+                "local out={} local tot=0 "
+                "for i=%d,%d do local m=rd.msgs[i] "
+                "if m then "
+                "local txt=tostring(m.msg or ''):gsub('[\\r\\n\\t]+',' '):sub(1,180) "
+                "local sn=tostring(m.senderName or ''):gsub('[\\r\\n\\t]+',' ') "
+                "local st=tostring(m.serverTime or 0) "
+                "local row=st..'\\t'..sn..'\\t'..txt "
+                "if tot+#row>4800 then break end "
+                "out[#out+1]=row tot=tot+#row+1 end end "
+                "return table.concat(out,'\\n')"
+                % (self._room_lua(room), pos, end_i))
+            res = self.exec(lua)
+            if res and not res.startswith('ERR'):
+                for line in res.splitlines():
+                    f = line.split('\t')
+                    if len(f) == 3 and f[2].strip():
+                        out.append((f[1], f[2], self._fmt_game_hhmm(f[0])))
+            pos = end_i + 1
+        return out
+
+    def fetch_alliance_notices(self, ttl=120):
+        """Lee anuncios vigentes del tablon de la alianza (cacheado `ttl` s)."""
+        now_t = time.time()
+        cached = getattr(self, '_notices_cache', None)
+        if cached and (now_t - cached[0]) < ttl:
+            return cached[1]
+        lua = (
+            "local items={} local seen={} "
+            "local function add(s,ts) "
+            "if type(s)~='string' then return end "
+            "s=s:gsub('[\\r\\n\\t]+',' '):gsub('^%s+',''):gsub('%s+$','') "
+            "if #s<4 or seen[s] then return end "
+            "seen[s]=true items[#items+1]={ts=tonumber(ts) or 0, s=s:sub(1,240)} end "
+            "local function scan(t) "
+            "if type(t)~='table' then return end "
+            "for _,v in pairs(t) do "
+            "if type(v)=='table' then "
+            "local ts=v.updateTime or v.createTime or v.time or v.timestamp or 0 "
+            "add(v.content,ts) add(v.notice,ts) add(v.announcement,ts) add(v.title,ts) "
+            "end end end "
+            "pcall(function() "
+            "local am=DataCenter and DataCenter.AllianceAnnouncementManager "
+            "if am then "
+            "for _,k in ipairs({'allAnnouncement','noticeList','announcementList',"
+            "'allNotice','allianceNoticeList','allVoteAnnouncement'}) do "
+            "scan(am[k]) end "
+            "add(am.notice,0) add(am.content,0) "
+            "end end) "
+            "pcall(function() "
+            "local ad=DataCenter and DataCenter.AllianceDataManager "
+            "local info=ad and (ad.allianceInfo or ad.myAllianceInfo) "
+            "if info then add(info.announcement,0) add(info.notice,0) add(info.intro,0) end "
+            "end) "
+            "table.sort(items, function(a,b) return a.ts>b.ts end) "
+            "local out={} local tot=0 "
+            "for _,it in ipairs(items) do "
+            "if #out>=5 or tot+#it.s>1200 then break end "
+            "out[#out+1]=it.s tot=tot+#it.s end "
+            "return table.concat(out,'\\n')"
+        )
+        res = self.exec(lua)
+        notices = []
+        if res and not res.startswith('ERR'):
+            notices = [ln.strip() for ln in res.splitlines() if ln.strip()]
+        self._notices_cache = (now_t, notices)
+        return notices
+
+    def _gather_chat_context(self, room, question, sender, hist):
+        """Skill de contexto pre-respuesta: asegura historial largo, lee
+        anuncios vigentes, hora del juego y tema VS/SvS antes del LLM."""
+        if len(hist) < 30:
+            seeded = self.chat_seed_history(room, limit=150)
+            if seeded:
+                # Preservar orden cronologico sin duplicar los ultimos recibidos
+                tail = list(hist)
+                seen_tail = {(it[0], it[1]) for it in tail}
+                merged = [it for it in seeded if (it[0], it[1]) not in seen_tail]
+                merged.extend(tail)
+                hist.clear()
+                hist.extend(merged[-hist.maxlen:])
+        notices = self.fetch_alliance_notices()
+        gnow = self._game_now()
+        off = float(CFG.get('game_utc_offset', -2))
+        game_now_str = '%s (UTC%+.0f)' % (gnow.strftime('%a %Y-%m-%d %H:%M'), off)
+        extra_facts = []
+        tip = VS_TIPS.get(_bot_lang(), VS_TIPS['en']).get(gnow.weekday())
+        if tip:
+            extra_facts.append('Dia VS hoy: %s' % tip)
+        if CFG.get('svs_save_week', False):
+            extra_facts.append(
+                'Modo activo: SvS Save Week (semana de ahorro, no gastar items/camiones innecesarios).')
+        ctx_text, has_ev, stats = build_live_context(
+            question,
+            history=hist,
+            announcements=notices,
+            game_now=game_now_str,
+            extra_facts=extra_facts,
+            sender=sender,
+        )
+        print('[ctx@%s] tema=%s | hits=%d anuncios=%d evidencia=%s'
+              % (room, ','.join(stats['topics']) or '-', stats['hits'],
+                 stats['announcements'], has_ev), flush=True)
+        return ctx_text, has_ev
 
     def rank_export(self, outdir=None, quiet=False):
         """Las 4 tablas del ranking de alianza + roster, sin capturas;
@@ -820,7 +967,15 @@ class LastZAgent(FridaTransport):
             self._news_check(state, chat)
         if not state.get('tech_tabs'):
             self.science_snapshot(state)
-        history = {room: collections.deque(maxlen=12) for room in rooms}
+        history = {room: collections.deque(maxlen=250) for room in rooms}
+        seed_info = []
+        for room in rooms:
+            seeded = self.chat_seed_history(room, limit=150)
+            if seeded:
+                history[room].extend(seeded)
+            seed_info.append('%s=%d' % (room, len(history[room])))
+        print('[watch] contexto inicial: %s msgs' % ', '.join(seed_info),
+              flush=True)
         last_sent = {}
         last_rep = {}
         AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
@@ -851,7 +1006,8 @@ class LastZAgent(FridaTransport):
                     for sender, text in msgs:
                         if sender != me:
                             print('[%s] %s: %s' % (room, sender, text), flush=True)
-                        history[room].append((sender, text))
+                        hhmm = self._game_now().strftime('%H:%M')
+                        history[room].append((sender, text, hhmm))
                         # disparadores de reporte (!reporte, !top, !sinaporte, !bajas...)
                         if self._handle_report_cmd(
                                 room, sender, text, me, chat, last_rep):
@@ -861,8 +1017,16 @@ class LastZAgent(FridaTransport):
                         if (sender == me and not test_cmd) or chat == 'off':
                             continue
                         q = text[4:].strip() if test_cmd else text
+                        if not needs_answer(q, sender=sender, me=me,
+                                            force=test_cmd,
+                                            context=history[room]):
+                            continue
+                        live_ctx, has_ev = self._gather_chat_context(
+                            room, q, sender, history[room])
                         ans = responder(q, sender, context=history[room],
-                                        force=test_cmd)
+                                        force=test_cmd, me=me,
+                                        live_context=live_ctx,
+                                        has_live_evidence=has_ev)
                         if ans:
                             if chat == 'auto':
                                 if not test_cmd and \
@@ -875,7 +1039,7 @@ class LastZAgent(FridaTransport):
                                 print(' ', r, flush=True)
                                 if not r.startswith('ERR'):
                                     last_sent[room] = time.time()
-                                    history[room].append((me, ans))
+                                    history[room].append((me, ans, hhmm))
                             else:
                                 print('[sugerido@%s] %s' % (room, ans), flush=True)
                 # --- presencia: transiciones on/off ---

@@ -4,6 +4,14 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.38] - 2026-12-28
+### Added
+- **Live pre-response context skill (`chatbot.build_live_context`, `lastz_agent._gather_chat_context`):** seeds up to 150 timestamped chat messages per room (`deque(maxlen=250)`), fetches active alliance board announcements sorted by recency (`AllianceAnnouncementManager`), and injects game clock + VS day / SvS Save Week status + older topic-matching messages into the LLM prompt before answering.
+### Fixed
+- **Anti-hallucination gate for live event/schedule questions (`chatbot._LIVE_STATUS_Q`):** questions asking whether an alliance event already happened or what time the alliance runs it now require concrete evidence in prior chat history or alliance notices; otherwise the bot stays silent instead of guessing or reciting generic mechanics.
+- **Ignore `@mentions` directed to other players (`chatbot._directed_to_other`):** skips messages explicitly tagging another alliance member (while still answering `@All` and direct mentions of your own account).
+- **Clean LM Studio model-loading spinner (`chatbot._clean_lms_output`):** strips `Loading <model> 0% ⠋ ...` progress frames from `lms chat` stdout so valid answers aren't rejected by length checks.
+
 ## [1.0.37] - 2026-12-28
 ### Added
 - **Protected Backup & Restore controls in Settings (`config_gui.py`, `db.list_backups`, `db.restore_backup`):** keeps sensitive database recovery safely inside **Settings** (never on the main screen), with backup selector, **Backup now**, **Restore…** (SQLite integrity validation + warning confirmation + automatic `lastz_pre_restore_*.db` safety copy before restoring via atomic `.backup()`), and **Folder** shortcut.

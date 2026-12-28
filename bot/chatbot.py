@@ -232,6 +232,50 @@ def _kb_has_topic(kb, question):
     return bool(q & kb_domain)
 
 
+def _ctx_unpack(item):
+    """Soporta tuplas (sender, text) y (sender, text, ts_str)."""
+    if len(item) >= 3:
+        return item[0], item[1], item[2] or ''
+    return item[0], item[1], ''
+
+
+_LINK_MENTION_RE = _re.compile(r'<link=[^>]*><u>@([^<]+)</u></link>', _re.I)
+_PLAIN_MENTION_RE = _re.compile(r'^\s*@([^\s,:;!?]{2,24})')
+_BROADCAST_MENTIONS = frozenset((
+    'all', 'todos', 'everyone', 'here', 'alliance', 'alianza', 'r4', 'r5', 'bot',
+))
+
+
+def _strip_rich_tags(text):
+    """Elimina tags Unity (<color>, <link>, <u>) dejando texto limpio."""
+    if not text:
+        return ''
+    t = _re.sub(r'</?(?:color|link|u|b|i|size)(?:=[^>]*)?>', '', text, flags=_re.I)
+    return _re.sub(r'\s+', ' ', t).strip()
+
+
+def _directed_to_other(text, me=''):
+    """True si el mensaje va dirigido explicitamente con @Nombre a otro
+    jugador (y NO a @All ni a nuestra propia cuenta)."""
+    if not text:
+        return False
+    me_l = (me or '').strip().lower()
+    mentions = [m.strip() for m in _LINK_MENTION_RE.findall(text)]
+    if not mentions:
+        m = _PLAIN_MENTION_RE.match(_strip_rich_tags(text))
+        if m:
+            mentions = [m.group(1).strip()]
+    if not mentions:
+        return False
+    for target in mentions:
+        tl = target.lower()
+        if tl in _BROADCAST_MENTIONS:
+            return False
+        if me_l and (tl == me_l or tl in me_l or me_l in tl):
+            return False
+    return True
+
+
 def _kb_select(kb, question, context=None, budget=_KB_BUDGET):
     """Devuelve el header + las secciones '## ' que matchean la pregunta
     (titulo pesa x4) hasta el budget. KB chica = devuelve entera."""
@@ -241,7 +285,8 @@ def _kb_select(kb, question, context=None, budget=_KB_BUDGET):
     head, sections = parts[0], parts[1:]
     q = _kb_tokens(question)
     if context:
-        q |= _kb_tokens(' '.join(t for _, t in list(context)[-4:]))
+        q |= _kb_tokens(' '.join(
+            _strip_rich_tags(_ctx_unpack(it)[1]) for it in list(context)[-4:]))
     scored = []
     for i, sec in enumerate(sections):
         tt = _kb_tokens(sec.split('\n', 1)[0])
@@ -262,6 +307,144 @@ def _kb_select(kb, question, context=None, budget=_KB_BUDGET):
     return out
 
 
+_GENERIC_TOPIC_STOP = frozenset((
+    'hora', 'horas', 'horario', 'tiempo', 'hoy', 'ayer', 'manana', 'ahora',
+    'antes', 'despues', 'luego', 'siempre', 'normalmente', 'distintas',
+    'distinta', 'varias', 'veces', 'atento', 'atenta', 'cuando', 'cuanto',
+    'falta', 'queda', 'quedan', 'empieza', 'termino', 'acabo', 'hizo',
+    'hicieron', 'habeis', 'hecho', 'poner', 'ponen', 'poneis', 'toca',
+    'time', 'today', 'yesterday', 'tomorrow', 'already', 'done', 'over',
+    'start', 'started', 'finished', 'usually', 'normally', 'schedule',
+    'heure', 'heures', 'quand', 'deja', 'fini', 'commence', 'uhr', 'wann',
+    'schon', 'vorbei', 'normal', 'estoy', 'esta', 'fue', 'paso', 'sera',
+))
+
+# Preguntas sobre estado en tiempo real / horario interno de la alianza
+# (NO mecanicas generales del juego): requieren evidencia real del contexto
+# (mensajes previos o anuncios del tablon); si no hay evidencia -> NO_RESPONDER.
+_LIVE_STATUS_Q = _re.compile(
+    r"(\bya\s+(fue|pas[oó]|empez[oó]|termin[oó]|acab[oó]|lo\s+hic|hicieron|"
+    r"hab[eé]is\s+hecho|se\s+hizo|sal[ií]o)\b|"
+    r"\b(a\s+qu[eé]\s+hora|cu[aá]l\s+es\s+la\s+hora|qu[eé]\s+hora\s+(es|lo|se|ponen|pon[eé]is)|"
+    r"lo\s+pon[eé]is|lo\s+ponen|qu[eé]\s+horario|cu[aá]ndo\s+(es|empieza|toca|ponen|pon[eé]is|hacen)|"
+    r"hoy\s+hay\b|falta\s+mucho)\b|"
+    r"\b(did\s+we\s+(already\s+)?(do|run|finish|start|have)|already\s+(happened|started|finished|done|over)|"
+    r"did\s+i\s+miss|what\s+time\s+(is|do\s+we|does)|when\s+(is|does)\s+(the\s+)?(next\s+)?\w+|"
+    r"has\s+\w+\s+(started|finished|ended))\b|"
+    r"\b([aà]\s+quelle\s+heure|quelle\s+heure|d[eé]j[aà]\s+(fait|pass[eé]|fini)|c'est\s+quand)\b|"
+    r"\b(wann\s+ist|um\s+wieviel\s+uhr|welche\s+uhrzeit|schon\s+vorbei)\b|"
+    r"(во\s+сколько|уже\s+был|когда\s+будет))",
+    _re.I,
+)
+
+
+def _topic_tokens_strict(text):
+    """Tokens de tema real del juego/alianza (excluye palabras genericas de
+    tiempo/horario para buscar evidencia precisa en historial y anuncios)."""
+    raw = _kb_tokens(_strip_rich_tags(text))
+    return {w for w in raw if w not in _GENERIC_TOPIC_STOP and len(w) >= 3}
+
+
+def build_live_context(question, history=None, announcements=None,
+                       game_now=None, extra_facts=None, sender=None,
+                       max_recent=10, max_hits=8):
+    """Skill de contexto en vivo pre-respuesta:
+    - Busca en el historial largo (fuera de los ultimos max_recent) menciones
+      previas del tema preguntado (con timestamp de hora de juego si existe).
+    - Adjunta hora actual del juego, anuncios del tablon y estado VS/SvS.
+    Devuelve (ctx_text, has_topic_evidence, stats_dict).
+    """
+    q_clean = _strip_rich_tags(question)
+    hist = list(history or [])
+    # Quitar el propio mensaje actual si ya fue agregado al final del buffer
+    if hist:
+        ls, lt, _ = _ctx_unpack(hist[-1])
+        if _strip_rich_tags(lt) == q_clean and (not sender or ls == sender):
+            hist = hist[:-1]
+
+    q_toks = _topic_tokens_strict(q_clean)
+    # Si es repregunta corta ("cual es la hora normalmente?"), heredar tema
+    # de los ultimos 4 mensajes del historial inmediato.
+    if not q_toks and hist:
+        for item in reversed(hist[-4:]):
+            _, mt, _ = _ctx_unpack(item)
+            cand = _topic_tokens_strict(mt)
+            domain = set(_KB_ALIAS.keys()) | set(_KB_ALIAS.values())
+            if cand & domain:
+                q_toks = cand & domain
+                break
+
+    recent = hist[-max_recent:] if max_recent > 0 else []
+    older = hist[:-max_recent] if max_recent > 0 and len(hist) > max_recent else []
+
+    hits = []
+    if q_toks and older:
+        for item in older:
+            s, t, ts = _ctx_unpack(item)
+            clean_t = _strip_rich_tags(t)
+            if not clean_t or len(clean_t) < 4:
+                continue
+            mtoks = _topic_tokens_strict(clean_t)
+            if mtoks & q_toks:
+                prefix = '[%s] ' % ts if ts else ''
+                hits.append('%s%s: %s' % (prefix, s, clean_t[:180]))
+        if len(hits) > max_hits:
+            hits = hits[-max_hits:]
+
+    recent_ev = False
+    if q_toks and recent:
+        for item in recent:
+            s, t, _ = _ctx_unpack(item)
+            clean_t = _strip_rich_tags(t)
+            if not clean_t:
+                continue
+            # Ignorar otra pregunta del mismo usuario como "evidencia"
+            if sender and s == sender and '?' in clean_t:
+                continue
+            if _topic_tokens_strict(clean_t) & q_toks:
+                recent_ev = True
+                break
+
+    ann_list = []
+    ann_ev = False
+    for raw_a in (announcements or []):
+        a = _strip_rich_tags(str(raw_a or ''))
+        if not a:
+            continue
+        ann_list.append(a[:220])
+        if q_toks and (_topic_tokens_strict(a) & q_toks):
+            ann_ev = True
+        if len(ann_list) >= 4:
+            break
+
+    blocks = []
+    if game_now:
+        blocks.append('Hora actual del juego: %s' % game_now)
+    for fact in (extra_facts or []):
+        if fact:
+            blocks.append(str(fact))
+    if ann_list:
+        blocks.append('Anuncios actuales del tablon de la alianza:\n- '
+                      + '\n- '.join(ann_list))
+    if hits:
+        blocks.append('Menciones previas en el chat sobre este tema:\n'
+                      + '\n'.join(hits))
+
+    ctx_text = ''
+    if blocks:
+        ctx_text = 'CONTEXTO EN VIVO:\n' + '\n'.join(blocks)
+    has_evidence = bool(hits or recent_ev or ann_ev)
+    stats = {
+        'hits': len(hits),
+        'announcements': len(ann_list),
+        'recent_ev': recent_ev,
+        'ann_ev': ann_ev,
+        'evidence': has_evidence,
+        'topics': sorted(q_toks)[:6],
+    }
+    return ctx_text, has_evidence, stats
+
+
 LLM_SYSTEM_PRE = (
     "Eres un jugador veterano de Last Z: Survival Shooter en una alianza. "
     "Respondes preguntas del chat de alianza como un colega, NO como un asistente. "
@@ -271,12 +454,18 @@ LLM_SYSTEM_PRE = (
     "NUNCA inventes datos personales de tu cuenta (tu nivel, HQ, investigaciones, poder, "
     "tropas o progreso personal). Si preguntan en que nivel vas tu, como vas o tu progreso "
     "('vous en etes ou?', 'where are you at?', 'en que nivel vas?'), responde: NO_RESPONDER. "
+    "Si se incluye CONTEXTO EN VIVO (hora del juego, anuncios del tablon y menciones previas "
+    "del chat), USALO COMO FUENTE DE VERDAD por encima de cualquier guia general. "
     "Se te da el chat reciente como contexto: responde coherente con la "
     "conversacion en curso; si la pregunta ya fue respondida por otro, NO_RESPONDER. "
+    "Si preguntan si un evento de alianza YA FUE, cuando empieza o a que hora lo pone la "
+    "alianza, responde SOLO con lo que confirma el CONTEXTO EN VIVO (anuncios o mensajes "
+    "previos con timestamp); si no aparece esa informacion ahi, responde exactamente: "
+    "NO_RESPONDER — NUNCA adivines 'aun no' ni recites la guia generica de mecanicas. "
     "Si preguntan QUE ESTA PASANDO ahora (algo no funciona, no se puede, bug, "
     "evento en curso), responde solo con lo que el contexto ya explico; si nadie "
     "lo explico aun, NO_RESPONDER — nunca inventes la causa. "
-    "SOLO respondes usando el CONOCIMIENTO DEL JUEGO de abajo — se neutral: "
+    "SOLO respondes usando el CONTEXTO EN VIVO y el CONOCIMIENTO DEL JUEGO de abajo — "
     "si la respuesta no esta ahi, si el tema no es del juego, o si es "
     "politica/controversia/fuera de contexto, responde exactamente: NO_RESPONDER\n"
     "CONOCIMIENTO DEL JUEGO:\n"
@@ -349,18 +538,43 @@ def _lang_mismatch(expected, out):
     return _detect_lang(out) == 'espanol'
 
 
-def llm_answer(text, sender, context=None, timeout=60):
+def _clean_lms_output(raw):
+    """Limpia codigos ANSI, barras 'Loading model 0% ⠋' de LM Studio y <think>."""
+    if not raw:
+        return ''
+    out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', raw)
+    out = _re.sub(r'<think>.*?</think>', '', out, flags=_re.S)
+    out = _re.sub(r'Loading\s+[\w./:-]+\s+\d+%[\s\u2800-\u28ff]*', '', out)
+    out = _re.sub(r'(?:^|[\r\n])\s*Loading\s+\S+[^\r\n]*', '', out)
+    out = _re.sub(r'[\u2800-\u28ff]+', '', out)
+    out = out.strip().strip('"`\' ')
+    out = _re.sub(r'\s+', ' ', out)
+    return out
+
+
+def llm_answer(text, sender, context=None, timeout=60, live_context=None):
     """Consulta el LLM local (LM Studio via lms CLI). None si inseguro/error."""
-    ctx = ''
+    clean_text = _strip_rich_tags(text)
+    ctx_parts = []
+    if live_context:
+        ctx_parts.append(live_context.strip())
     if context:
-        lines = ['%s: %s' % (s, t) for s, t in list(context)[-10:]]
-        ctx = 'Chat reciente:\n%s\n\n' % '\n'.join(lines)
-    lang = _detect_lang(text)
+        lines = []
+        for item in list(context)[-10:]:
+            s, t, ts = _ctx_unpack(item)
+            ct = _strip_rich_tags(t)
+            if ct:
+                lines.append(('[%s] %s: %s' % (ts, s, ct)) if ts
+                             else ('%s: %s' % (s, ct)))
+        if lines:
+            ctx_parts.append('Chat reciente:\n%s' % '\n'.join(lines))
+    ctx = ('\n\n'.join(ctx_parts) + '\n\n') if ctx_parts else ''
+    lang = _detect_lang(clean_text)
     lang_rule = _LANG_HINT.get(lang, 'RESPONDE EN ESPANOL.')
     prompt = ('%s%s pregunta: %s\n%s'
-              % (ctx, sender, text, lang_rule))
+              % (ctx, sender, clean_text, lang_rule))
     system = (LLM_SYSTEM_PRE
-              + _kb_select(_load_game_knowledge(), text, context)
+              + _kb_select(_load_game_knowledge(), clean_text, context)
               + LLM_SYSTEM_POST)
     try:
         p = subprocess.run(
@@ -368,20 +582,17 @@ def llm_answer(text, sender, context=None, timeout=60):
              '--reasoning', 'off', '-y'],
             capture_output=True, text=True, timeout=timeout,
             encoding='utf-8', errors='replace', **_NO_WIN)
-        out = (p.stdout or '').strip()
+        raw = (p.stdout or '').strip()
     except Exception as e:
         print('[llm] error: %s' % e, flush=True)
         return None
+    out = _clean_lms_output(raw)
     if not out or _re.search(r'no[\s_]?respond', out.lower()):
-        print('[llm] NO_RESPONDER: "%s"' % text[:60], flush=True)
+        print('[llm] NO_RESPONDER: "%s"' % clean_text[:60], flush=True)
         return None
-    out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', out)
-    out = _re.sub(r'<think>.*?</think>', '', out, flags=_re.S).strip()
-    out = out.strip('"`\' ')
-    out = _re.sub(r'\s+', ' ', out)
-    if not out or len(out) < 5 or len(out) > 350:
+    if len(out) < 5 or len(out) > 350:
         print('[llm] len=%d rechazada: "%s" -> "%s"'
-              % (len(out), text[:40], out[:60]), flush=True)
+              % (len(out), clean_text[:40], out[:60]), flush=True)
         return None
     if any(b in out.lower() for b in ('soy un bot', 'como ia', 'soy una ia', 'no soy humano')):
         print('[llm] auto-delatada: "%s"' % out[:60], flush=True)
@@ -409,15 +620,18 @@ _PERSONAL_Q = _re.compile(
 )
 
 
-def responder(text, sender, context=None, force=False, llm_fn=None):
-    """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
-    _llm = llm_fn or llm_answer
-    t = text.lower().strip()
+def needs_answer(text, sender='', me='', force=False, context=None):
+    """Gate rapido previo al skill de contexto: True solo si el mensaje
+    parece una pregunta valida del dominio dirigida al chat (no a @Otro)."""
+    if not force and _directed_to_other(text, me=me):
+        return False
+    clean = _strip_rich_tags(text)
+    t = clean.lower().strip()
     if len(t) < 4 or _re.match(r'^[?\W_]+$', t):
-        return None
+        return False
     if not force and _PERSONAL_Q.search(t):
-        return None
-    is_q = (force or '?' in text or t.startswith((
+        return False
+    is_q = (force or '?' in clean or t.startswith((
         'como', 'que ', 'quien', 'donde', 'cuando', 'alguien', 'hay algun',
         'se puede', 'saben', 'existe',
         'how', 'what', 'who', 'where', 'when', 'anyone', 'anybody',
@@ -432,26 +646,77 @@ def responder(text, sender, context=None, force=False, llm_fn=None):
             r"quelqu'?un sait|je trouve pas|pas trouv[eé]|mais pas les)\b",
             t)))
     if not is_q:
+        return False
+    if force:
+        return True
+    kb = _load_game_knowledge()
+    if _kb_has_topic(kb, clean):
+        return True
+    # Permitir repreguntas de estado/horario ("cual es la hora normalmente?")
+    # solo si los ultimos 3 mensajes del contexto mencionaban un tema del juego.
+    if _LIVE_STATUS_Q.search(t) and context:
+        recent_txt = ' '.join(
+            _strip_rich_tags(_ctx_unpack(it)[1]) for it in list(context)[-4:])
+        if _kb_has_topic(kb, recent_txt):
+            return True
+    return False
+
+
+def _call_llm(_llm, text, sender, context=None, live_context=None):
+    if live_context:
+        try:
+            return _llm(text, sender, context=context, live_context=live_context)
+        except TypeError:
+            pass
+    return _llm(text, sender, context=context)
+
+
+def responder(text, sender, context=None, force=False, llm_fn=None,
+              me='', live_context=None, has_live_evidence=None):
+    """Devuelve respuesta si el mensaje es una pregunta clara del dominio; else None."""
+    _llm = llm_fn or llm_answer
+    if not needs_answer(text, sender=sender, me=me, force=force, context=context):
         return None
-    if not force and not _kb_has_topic(_load_game_knowledge(), text):
+    clean = _strip_rich_tags(text)
+    t = clean.lower().strip()
+    is_live_q = bool(_LIVE_STATUS_Q.search(t))
+
+    # Si no se paso contexto en vivo pre-construido, extraerlo automaticamente
+    # del historial disponible (busca menciones previas del mismo tema).
+    if live_context is None and context:
+        live_context, auto_ev, _ = build_live_context(
+            clean, history=context, sender=sender)
+        if has_live_evidence is None:
+            has_live_evidence = auto_ev
+
+    # Anti-alucinacion: preguntas de estado/horario interno ("ya fue el tirano?",
+    # "a que hora lo ponen?") SIN evidencia en historial/anuncios -> silencio.
+    if is_live_q and not force and not has_live_evidence:
+        print('[ctx] sin evidencia para estado/horario: "%s" -> silencio'
+              % clean[:60], flush=True)
         return None
+
     is_term = bool(_re.search(
         r"(que es|que son|que significa|significa|whats|what is|what s|"
         r"what are|was ist|c'est quoi|qu'est-ce que|sta je|mi az)", t))
     llm_tried = False
-    if is_term and CFG.get('llm_enabled', True):
+    if (is_term or is_live_q) and CFG.get('llm_enabled', True):
         llm_tried = True
-        ans = _llm(text, sender, context=context)
+        ans = _call_llm(_llm, clean, sender, context=context,
+                        live_context=live_context)
         if ans:
             return ans
+        if is_live_q:
+            return None
     problema = bool(_PROBLEM.search(t))
-    lang = _detect_lang(text)
+    lang = _detect_lang(clean)
     for pat, ans in KB:
-        if _re.search(pat, t) and not problema and lang == 'espanol':
+        if _re.search(pat, t) and not problema and not is_live_q and lang == 'espanol':
             return ans
     if not CFG.get('llm_enabled', True) or llm_tried:
         return None
-    return _llm(text, sender, context=context)
+    return _call_llm(_llm, clean, sender, context=context,
+                     live_context=live_context)
 
 
 DO_SYSTEM = (
