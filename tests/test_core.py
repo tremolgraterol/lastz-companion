@@ -989,6 +989,46 @@ class TestDomainModules(unittest.TestCase):
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
+    def test_week_rollover_no_ghost_members_and_roster_fallback(self):
+        """Al cruzar a una nueva semana ISO UTC (ej. W53) antes del primer
+        member_metrics de esa semana:
+          1) Se puebla el roster activo desde la ultima foto reciente (sin '—'
+             en rango/HQ/poder/matanzas).
+          2) vs_4w NO filtra ex-miembros de semanas anteriores en 'Todos'."""
+        import shutil
+        import reports
+        td = tempfile.mkdtemp(prefix='lastz_roll_')
+        try:
+            # Semana W51: habia un ex-miembro que puntuo en VS
+            db.save_vs(td, '2026-12-18T18:00:00', '2026-12-18', 'crecimiento',
+                       [('mia', 1, 'OldExMember', 40_000_000),
+                        ('mia', 2, 'ActiveA', 30_000_000)])
+            # Domingo W52 (2026-12-27): solo quedan ActiveA y ActiveB en la alianza
+            db.save_member_metrics(
+                td, '2026-12-27T22:45:00', '2026-12-27',
+                [('u1', 'ActiveA', 4, 28, 130_000_000, 400_000, 2000, 50000, 1, 0),
+                 ('u2', 'ActiveB', 3, 26, 95_000_000, 180_000, 1000, 30000, 0, 0)])
+            # Lunes W53 UTC (2026-12-28): ya llego VS de W53, aun no hay member_metrics en W53
+            db.save_vs(td, '2026-12-27T22:48:00', '2026-12-28', 'vehiculo',
+                       [('mia', 1, 'ActiveA', 2_700_000),
+                        ('mia', 2, 'ActiveB', 0)])
+
+            _, rows = reports.live_report(td, '2026-W53')
+            names = [r['nombre'] for r in rows]
+            self.assertEqual(len(rows), 2)
+            self.assertNotIn('OldExMember', names)
+            by_nm = {r['nombre']: r for r in rows}
+            self.assertEqual(by_nm['ActiveA']['rango'], 4)
+            self.assertEqual(by_nm['ActiveA']['nivel'], 28)
+            self.assertEqual(by_nm['ActiveA']['poder'], 130_000_000)
+            self.assertEqual(by_nm['ActiveA']['matanzas'], 400_000)
+            self.assertEqual(by_nm['ActiveA']['vs_sem'], 2_700_000)
+            self.assertEqual(by_nm['ActiveA']['vs_4w'], 32_700_000)
+            self.assertEqual(by_nm['ActiveA']['contrib_sem'], 0)
+            self.assertGreater(by_nm['ActiveA']['score'], by_nm['ActiveB']['score'])
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

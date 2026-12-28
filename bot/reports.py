@@ -536,6 +536,7 @@ def live_report(ranking_dir, semana=None, fecha=None):
     rep_fecha, metrics = None, []
     fecha_base, base_metrics = None, []
     has_day_metrics = False
+    roster_fallback = False
     vs_day_map, vs_day_tema, vs_day_team, vs_day_rival = {}, '', 0, 0
 
     if day_mode:
@@ -798,6 +799,50 @@ def live_report(ranking_dir, semana=None, fecha=None):
                     nuevo=False, has_baseline=False, fecha_base=''))
                 row[field] = val
 
+        # Si la nueva semana ISO acaba de arrancar (ej. cambio de semana UTC
+        # antes del primer rank_snapshot), poblar el roster activo desde el
+        # ultimo snapshot de los 7 dias previos para no mostrar '—' ni mezclar
+        # ex-miembros de vs_4w.
+        if not by_key and ini is not None:
+            ref_metrics = []
+            ref_fecha = None
+            try:
+                import db as _db
+                ref_fecha, ref_metrics = _db.member_metrics_baseline_for_day(
+                    ranking_dir, ini.isoformat(), lookback_days=7)
+            except Exception:
+                ref_metrics = []
+            if ref_metrics:
+                roster_fallback = True
+                rep_fecha = ref_fecha
+                for m in ref_metrics:
+                    nm = m.get('nombre') or '?'
+                    uid = str(m.get('uid') or '')
+                    kk = _norm_key(nm)
+                    on = bool(m.get('online'))
+                    off_ms = int(m.get('offline_ms') or 0)
+                    if on:
+                        doff = 0
+                    elif off_ms > 0:
+                        doff = int(max(0, ref_s - off_ms / 1000.0) // 86400)
+                    else:
+                        doff = 0
+                    by_key[kk] = dict(
+                        uid=uid,
+                        nombre=nm,
+                        rango=int(m.get('rango') or 0),
+                        nivel=int(m.get('nivel') or 0),
+                        poder=int(m.get('poder') or 0),
+                        poder_antes=0, delta_poder=0,
+                        matanzas=int(m.get('matanzas') or 0),
+                        kills_antes=0, delta_kills=0,
+                        contrib_sem=0, contrib_dia=0,
+                        vs_sem=0, vs_dia=0,
+                        dias_off=doff, online=on,
+                        farm=_es_farm(nm), nuevo=False,
+                        has_baseline=False, fecha_base='',
+                    )
+
     has_roster = bool(by_key)
     vs = live_vs(ranking_dir, semana)
     for nm, sc in vs.items():
@@ -837,21 +882,13 @@ def live_report(ranking_dir, semana=None, fecha=None):
     for r in by_key.values():
         r.setdefault('vs_4w', 0)
         r.setdefault('vs_dia', 0)
+    # vs_4w abarca 4 semanas (puede incluir ex-miembros): SOLO enriquecer
+    # filas existentes, nunca crear miembros activos fantasma.
     for nm, sc in vs4.items():
         kk = _norm_key(nm)
         row = by_key.get(kk)
         if row is not None:
             row['vs_4w'] = int(sc or 0)
-        elif not has_roster and not day_mode:
-            by_key[kk] = dict(
-                uid='', nombre=nm, rango=0, nivel=0,
-                poder=0, poder_antes=0, delta_poder=0,
-                matanzas=0, kills_antes=0, delta_kills=0,
-                contrib_sem=0, contrib_dia=0, vs_sem=0, vs_dia=0,
-                vs_4w=int(sc or 0), dias_off=0, online=False,
-                farm=_es_farm(nm), nuevo=False,
-                has_baseline=False, fecha_base='',
-            )
 
     # Cruce con presencia del periodo (semana o dia exacto) por uid o nombre
     pres = live_presence(ranking_dir, semana, fecha=fecha if day_mode else None)
@@ -1023,9 +1060,11 @@ def live_report(ranking_dir, semana=None, fecha=None):
     use_dpoder = has_baseline and any(r['delta_poder'] != 0 for r in pool)
     # Con baseline activo, si nadie hizo kills en el periodo (dias pacificos),
     # redistribuir ese peso a VS/Contrib/dPoder en vez de premiar kills viejos.
-    has_kills = use_dkills or (not has_baseline
+    # Si el roster viene de fallback de la semana previa (sin snapshot propio
+    # de la semana nueva), tampoco puntuar por poder/kills acumulados historicos.
+    has_kills = use_dkills or (not has_baseline and not roster_fallback
                                and any(r['matanzas'] > 0 for r in pool))
-    has_poder = use_dpoder or (not has_baseline
+    has_poder = use_dpoder or (not has_baseline and not roster_fallback
                                and any(r['poder'] > 0 for r in pool))
 
     g_vs = _pct_against_pool(rows, pool, 'vs_sem') if has_vs else {}

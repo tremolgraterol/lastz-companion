@@ -394,8 +394,12 @@ class LastZAgent(FridaTransport):
 
     def rank_export(self, outdir=None, quiet=False):
         """Las 4 tablas del ranking de alianza + roster, sin capturas;
-        persiste el snapshot completo en SQLite (member_metrics)."""
-        fecha = datetime.date.today().isoformat()
+        persiste el snapshot completo en SQLite (member_metrics) usando la
+        fecha del JUEGO (hora Apocalipsis ~UTC) para alinear con vs_snapshots."""
+        try:
+            fecha = self._game_now().date().isoformat()
+        except Exception:
+            fecha = datetime.date.today().isoformat()
         outdir = outdir or os.path.join(_RANK_DIR, 'historial', fecha)
         os.makedirs(outdir, exist_ok=True)
         roster_csv = os.path.join(_RANK_DIR, 'miembros_todos.csv')

@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.34] - 2026-12-27
+### Fixed
+- **Week-rollover Reports bug (`lastz_agent.rank_export` + `reports.live_report`):**
+  - `rank_export()` now timestamps `member_metrics.fecha` using **game/Apocalypse date** (`_game_now().date()`) instead of PC local date, keeping `member_metrics` and `vs_snapshots` aligned across UTC/game-time day and ISO-week rollovers.
+  - Added an active-roster fallback in weekly consolidated mode when a new ISO week has VS data before its first `member_metrics` snapshot arrives, so `Rank`, `HQ`, `Power`, and `Kills` never collapse to `—`.
+  - Stopped 4-week rolling VS (`vs_4w`) from spawning phantom active rows when a week has no roster snapshot yet, eliminating leaked former members from the `All` count.
+
 ## [1.0.33] - 2026-12-27
 ### Fixed
 - Deduplicated rival player rows per `(dia, tema, ts)` in `db.vs_week_duel_summary()` and `db.vs_scores_for_day()` (matching `mia` deduplication) so legacy snapshots with duplicate rows never double-count rival daily/weekly totals or flip won days.
