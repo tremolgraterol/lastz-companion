@@ -167,6 +167,26 @@ _KB_ALIAS = {
     'metodo': 'reportes', 'method': 'reportes', 'formula': 'reportes',
     'comandos': 'reportes', 'cmds': 'reportes', 'desempeno': 'reportes',
     'metricas': 'reportes', 'ranking': 'reportes',
+    # Temporada 2: Everfrost Era (ES/EN/FR/DE)
+    'everfrost': 'everfrost', 's2': 'everfrost', 'frostbane': 'everfrost',
+    'frostbanes': 'everfrost', 'leopard': 'everfrost', 'leopards': 'everfrost',
+    'icebloom': 'everfrost', 'greenhouse': 'everfrost', 'greenhouses': 'everfrost',
+    'invernadero': 'everfrost', 'invernaderos': 'everfrost', 'biolab': 'everfrost',
+    'proliferation': 'everfrost', 'arsenal': 'everfrost', 'fort': 'everfrost',
+    'mastery': 'everfrost', 'maestria': 'everfrost', 'harleyna': 'everfrost',
+    'wartime': 'everfrost', 'journey': 'everfrost', 'snowman': 'everfrost',
+    'muneco': 'everfrost', 'frozen': 'everfrost', 'rescue': 'everfrost',
+    'warthog': 'everfrost', 'jabali': 'everfrost', 'yeti': 'everfrost',
+    'yetis': 'everfrost', 'kong': 'everfrost', 'glacier': 'everfrost',
+    'pit': 'everfrost', 'pozo': 'everfrost', 'titan': 'everfrost',
+    'tundra': 'everfrost', 'fishing': 'everfrost', 'pesca': 'everfrost',
+    'pescar': 'everfrost', 'fish': 'everfrost', 'zazz': 'everfrost',
+    'spear': 'everfrost', 'lanza': 'everfrost', 'forging': 'everfrost',
+    'descent': 'everfrost', 'descenso': 'everfrost', 'warlord': 'everfrost',
+    'scorched': 'everfrost', 'clash': 'everfrost', 'gloria': 'everfrost',
+    'ac1': 'everfrost', 'ac2': 'everfrost', 'ac3': 'everfrost',
+    'saga': 'everfrost', 'anzuelos': 'everfrost', 'hooks': 'everfrost',
+    'virus': 'everfrost', 'resistencia': 'everfrost', 'resistance': 'everfrost',
 }
 
 

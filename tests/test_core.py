@@ -387,6 +387,17 @@ class TestChatbotFilters(unittest.TestCase):
             # Espanol claro del KB sigue respondiendo rapido
             r_es = la.responder("como funciona el radar?", 'User')
             self.assertIn('radar', r_es.lower())
+
+            # Temporada 2 Everfrost Era: RAG recupera las secciones verificadas de S2
+            kb_txt = _cb._load_game_knowledge()
+            sel_glory = _cb._kb_select(kb_txt, "como se gana gloria personal en season 2?")
+            self.assertIn('Everfrost Era', sel_glory)
+            self.assertIn('first kills', sel_glory)
+            sel_spear = _cb._kb_select(kb_txt, "how do I get Super Fuel in Spear Forging?")
+            self.assertIn('Super Fuel', sel_spear)
+            self.assertIn('saquear', sel_spear)
+            sel_ac = _cb._kb_select(kb_txt, "requisitos para AC2 en everfrost?")
+            self.assertIn('40 miembros', sel_ac)
         finally:
             la.llm_answer = orig_llm
 
