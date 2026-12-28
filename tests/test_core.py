@@ -1159,6 +1159,44 @@ class TestChatbotLiveContext(unittest.TestCase):
             chatbot._clean_lms_output(noisy),
             'Sí, el Tirano ya fue a las 07:14 hora del juego.')
 
+    def test_gift_code_extraction_and_news_seen_persistence(self):
+        import json
+        import alliance_data
+        import lastz_agent as la
+
+        # Formato nuevo oficial ("Código de canje: LOOTNOW")
+        msg_es = alliance_data._news_message(
+            {'title': 'Código especial del sitio web oficial'},
+            {'content': '¡Aquí tienes el Código del Martes!\n\n'
+                        'Código de canje: LOOTNOW\n'
+                        'Período de validez: 22 de diciembre, 00:00 - 29 de diciembre, 00:00'})
+        self.assertIn('Gift code: LOOTNOW', msg_es)
+        self.assertIn('exp 29 de diciembre', msg_es)
+
+        # Formato en ingles ("Redemption code: NEWYEAR26")
+        msg_en = alliance_data._news_message(
+            {'title': 'Official Special Code'},
+            {'content': 'Redemption code: NEWYEAR26\nValid: Dec 29 - Jan 5'})
+        self.assertIn('Gift code: NEWYEAR26', msg_en)
+        self.assertIn('exp Jan 5', msg_en)
+
+        # _watch_state_load preserva news_seen aunque cambie de dia
+        td = tempfile.mkdtemp()
+        try:
+            st_path = os.path.join(td, '.watch_state.json')
+            with open(st_path, 'w', encoding='utf-8') as f:
+                json.dump({'date': '2020-01-01', 'news_seen': ['id1', 'id2'],
+                           'vs_slots_done': ['2020-01-01:0'], 'vsme': 999}, f)
+            a = la.LastZAgent.__new__(la.LastZAgent)
+            a._WATCH_STATE = st_path
+            loaded = a._watch_state_load()
+            self.assertEqual(loaded.get('news_seen'), ['id1', 'id2'])
+            self.assertEqual(loaded.get('vs_slots_done'), ['2020-01-01:0'])
+            self.assertNotIn('vsme', loaded)
+        finally:
+            import shutil
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

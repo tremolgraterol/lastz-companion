@@ -179,10 +179,17 @@ def _news_message(item, detail):
     destacan el gift code + caducidad; el resto va con titulo."""
     title = (item.get('title') or '').strip()
     content = ((detail or {}).get('content') or '')
-    m = _re.search(r'c[oó]digo\s*:\s*([A-Za-z0-9]+)', content, _re.I)
+    m = _re.search(
+        r'(?:c[oó]digo(?:\s+de\s+(?:canje|regalo))?|'
+        r'(?:gift|redemption|redeem)\s*code|'
+        r'code\s+(?:cadeau|d[\'\u2019][eé]change)|'
+        r'einl[oö]secode|code)\s*[:：]\s*([A-Za-z0-9_-]{4,32})',
+        content, _re.I)
     if m:
         msg = 'Gift code: %s — last-z.com/giftCenter' % m.group(1)
-        exp = _re.search(r'-\s*(\d{1,2} de \w+)', content)
+        exp = _re.search(
+            r'[-–—]\s*(\d{1,2}\s+de\s+\w+|[A-Za-z]{3,9}\s+\d{1,2}|\d{4}-\d{2}-\d{2})',
+            content)
         if exp:
             msg += ' (exp %s)' % exp.group(1)
         return msg[:300]

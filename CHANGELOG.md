@@ -4,6 +4,11 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.39] - 2026-12-28
+### Fixed
+- **Gift code extraction from official news feed (`alliance_data._news_message`):** now matches `Código de canje:`, `Código de regalo:`, `Gift code:`, `Redemption code:`, and multilingual variants (fixing missed weekly codes when the official site switched from `Código:` to `Código de canje:`).
+- **Preserve `news_seen` across midnight restarts (`lastz_agent._watch_state_load`):** keeps `news_seen`, `vs_slots_done`, `alert_ts`, and `tech_*` when the calendar day rolls over so overnight news/gift codes are never silently swallowed by a fresh baseline.
+
 ## [1.0.38] - 2026-12-28
 ### Added
 - **Live pre-response context skill (`chatbot.build_live_context`, `lastz_agent._gather_chat_context`):** seeds up to 150 timestamped chat messages per room (`deque(maxlen=250)`), fetches active alliance board announcements sorted by recency (`AllianceAnnouncementManager`), and injects game clock + VS day / SvS Save Week status + older topic-matching messages into the LLM prompt before answering.

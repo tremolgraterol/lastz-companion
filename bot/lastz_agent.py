@@ -694,12 +694,17 @@ class LastZAgent(FridaTransport):
                 print('[presencia] log bloqueado (abierto en otro programa?)',
                       flush=True)
 
+    _WATCH_PERSIST_KEYS = (
+        'news_seen', 'vs_slots_done', 'alert_ts',
+        'tech_tabs', 'tech_hq', 'tech_cur', 'tech_ts',
+    )
+
     def _watch_state_load(self):
         try:
             with open(self._WATCH_STATE, encoding='utf-8') as f:
                 s = json.load(f)
             if s.get('date') != str(datetime.date.today()):
-                s = {}
+                s = {k: s[k] for k in self._WATCH_PERSIST_KEYS if k in s}
             return s
         except Exception:
             return {}
