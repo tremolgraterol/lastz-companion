@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.35] - 2026-12-27
+### Fixed
+- **Protected weekly & daily contribution from reset overwrites (`db.save_member_metrics` + `db.member_metrics_for_week`):**
+  - `save_member_metrics()` now preserves `MAX(contrib_dia)` and `MAX(contrib_sem)` within the same game day so a post-reset or empty response can never zero out accumulated donations.
+  - `member_metrics_for_week()` recovers each member's `MAX(contrib_sem)` across the ISO week (`Mon..Sun`), immediately restoring full `2026-W52` weekly contributions (`6.3M+`) even after Sunday's pre-fix overwrite.
+  - `member_metrics_baseline_for_week()` prefers real numeric UIDs from the start of the week over 100%-legacy OCR (`csv:`) snapshots from the previous week, eliminating false `New` labels caused by OCR name mismatches.
+
 ## [1.0.34] - 2026-12-27
 ### Fixed
 - **Week-rollover Reports bug (`lastz_agent.rank_export` + `reports.live_report`):**

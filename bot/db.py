@@ -125,20 +125,35 @@ def save_vs(ranking_dir, ts_iso, dia, tema, rows):
 def save_member_metrics(ranking_dir, ts_iso, fecha, rows):
     """Guarda snapshot diario de metricas de miembros:
     rows = [(uid, nombre, rango, nivel, poder, matanzas,
-             contrib_dia, contrib_sem, online, offline_ms)]."""
+             contrib_dia, contrib_sem, online, offline_ms)].
+    Preserva MAX(contrib_dia/contrib_sem) dentro de la misma fecha para evitar
+    que un reinicio nocturno o lista vacia sobreescriba el acumulado del dia."""
     try:
         con = connect(ranking_dir)
+        prev = {
+            str(u): (int(cd or 0), int(cs or 0))
+            for u, cd, cs in con.execute(
+                'SELECT uid, contrib_dia, contrib_sem FROM member_metrics'
+                ' WHERE fecha=?', (fecha,)).fetchall()
+        }
         con.execute('DELETE FROM member_metrics WHERE fecha=?', (fecha,))
+        merged = []
+        for (uid, nombre, rango, nivel, poder, matanzas,
+             cdia, csem, online, off_ms) in rows:
+            u = str(uid)
+            p_cd, p_cs = prev.get(u, (0, 0))
+            merged.append((
+                fecha, u, nombre, int(rango or 0), int(nivel or 0),
+                int(poder or 0), int(matanzas or 0),
+                max(int(cdia or 0), p_cd),
+                max(int(csem or 0), p_cs),
+                int(online or 0), int(off_ms or 0), ts_iso,
+            ))
         con.executemany(
             'INSERT OR REPLACE INTO member_metrics'
             '(fecha,uid,nombre,rango,nivel,poder,matanzas,'
             ' contrib_dia,contrib_sem,online,offline_ms,ts)'
-            ' VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-            [(fecha, str(uid), nombre, int(rango or 0), int(nivel or 0),
-              int(poder or 0), int(matanzas or 0), int(cdia or 0),
-              int(csem or 0), int(online or 0), int(off_ms or 0), ts_iso)
-             for (uid, nombre, rango, nivel, poder, matanzas,
-                  cdia, csem, online, off_ms) in rows])
+            ' VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', merged)
         con.commit(); con.close()
     except Exception:
         pass
@@ -699,15 +714,18 @@ def member_metrics_baseline_for_day(ranking_dir, fecha, lookback_days=7):
 
 def member_metrics_for_week(ranking_dir, semana):
     """-> (fecha, [dict(...)]) del ultimo snapshot dentro de la semana ISO
-    'YYYY-Www'. Si esa semana no tiene snapshot propio, devuelve (None, [])."""
+    'YYYY-Www'. Si esa semana no tiene snapshot propio, devuelve (None, []).
+    Conserva MAX(contrib_sem) de toda la semana por jugador para que un
+    reinicio del domingo noche nunca borre la contribucion semanal acumulada."""
     try:
         ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
         fin = ini + dt.timedelta(days=7)
+        ini_s, fin_s = ini.isoformat(), fin.isoformat()
         con = connect(ranking_dir)
         row = con.execute(
             'SELECT MAX(fecha) FROM member_metrics'
             ' WHERE fecha>=? AND fecha<?',
-            (ini.isoformat(), fin.isoformat())).fetchone()
+            (ini_s, fin_s)).fetchone()
         fecha = row[0] if row else None
         if not fecha:
             con.close()
@@ -716,16 +734,44 @@ def member_metrics_for_week(ranking_dir, semana):
             'SELECT uid,nombre,rango,nivel,poder,matanzas,'
             ' contrib_dia,contrib_sem,online,offline_ms,ts'
             ' FROM member_metrics WHERE fecha=?', (fecha,)).fetchall()
+        max_by_uid = {}
+        max_by_nm = {}
+        for u, nm, cs in con.execute(
+            'SELECT uid, nombre, MAX(contrib_sem) FROM member_metrics'
+            ' WHERE fecha>=? AND fecha<? GROUP BY uid, nombre',
+            (ini_s, fin_s)).fetchall():
+            v = int(cs or 0)
+            if v <= 0:
+                continue
+            us = str(u or '')
+            if us and not us.startswith('csv:'):
+                max_by_uid[us] = max(v, max_by_uid.get(us, 0))
+            nk = (nm or '').strip().lower()
+            if nk:
+                max_by_nm[nk] = max(v, max_by_nm.get(nk, 0))
         con.close()
     except Exception:
         return None, []
-    return fecha, _rows_to_metrics(rows)
+    out = _rows_to_metrics(rows)
+    for m in out:
+        u = str(m.get('uid') or '')
+        nk = (m.get('nombre') or '').strip().lower()
+        best = max(
+            m['contrib_sem'],
+            max_by_uid.get(u, 0) if u and not u.startswith('csv:') else 0,
+            max_by_nm.get(nk, 0),
+        )
+        m['contrib_sem'] = best
+    return fecha, out
 
 
 def member_metrics_baseline_for_week(ranking_dir, semana, fecha_fin=None):
     """-> (fecha_base, [dict(...)]) para calcular deltas (antes vs ahora)
     de la semana ISO 'YYYY-Www':
       1) Ultimo snapshot de la semana anterior (en los 14 dias previos al lunes),
+         excepto si ese snapshot previo es 100% OCR legacy ('csv:') mientras
+         la semana actual ya tiene UIDs reales (en ese caso usa el primer dia
+         con UIDs reales de la propia semana para evitar falsos 'Nuevo').
       2) Si no hay previo, el snapshot mas antiguo dentro de la misma semana
          estrictamente anterior a `fecha_fin`.
     Devuelve (None, []) si solo existe un snapshot (o ninguno)."""
@@ -738,6 +784,22 @@ def member_metrics_baseline_for_week(ranking_dir, semana, fecha_fin=None):
             ' WHERE fecha>=? AND fecha<?',
             (prev_min.isoformat(), ini.isoformat())).fetchone()
         fecha = row[0] if row else None
+        if fecha and fecha_fin:
+            n_prev_real = con.execute(
+                "SELECT COUNT(*) FROM member_metrics"
+                " WHERE fecha=? AND uid NOT LIKE 'csv:%'",
+                (fecha,)).fetchone()[0]
+            n_fin_real = con.execute(
+                "SELECT COUNT(*) FROM member_metrics"
+                " WHERE fecha=? AND uid NOT LIKE 'csv:%'",
+                (fecha_fin,)).fetchone()[0]
+            if n_prev_real == 0 and n_fin_real > 0:
+                alt = con.execute(
+                    "SELECT MIN(fecha) FROM member_metrics"
+                    " WHERE fecha>=? AND fecha<? AND uid NOT LIKE 'csv:%'",
+                    (ini.isoformat(), fecha_fin)).fetchone()
+                if alt and alt[0]:
+                    fecha = alt[0]
         if not fecha and fecha_fin:
             row = con.execute(
                 'SELECT MIN(fecha) FROM member_metrics'

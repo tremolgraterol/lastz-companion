@@ -1026,6 +1026,24 @@ class TestDomainModules(unittest.TestCase):
             self.assertEqual(by_nm['ActiveA']['vs_4w'], 32_700_000)
             self.assertEqual(by_nm['ActiveA']['contrib_sem'], 0)
             self.assertGreater(by_nm['ActiveA']['score'], by_nm['ActiveB']['score'])
+
+            # Proteccion contra reset domingo noche: MAX(contrib_sem) semanal +
+            # preservacion dentro del mismo dia en save_member_metrics
+            db.save_member_metrics(
+                td, '2026-12-26T20:00:00', '2026-12-26',
+                [('u1', 'ActiveA', 4, 28, 129_000_000, 395_000, 3000, 95_000, 1, 0),
+                 ('u2', 'ActiveB', 3, 26, 94_000_000, 179_000, 1500, 62_000, 0, 0)])
+            # Simula sobrescritura tardia del domingo con 0 tras reset semanal
+            db.save_member_metrics(
+                td, '2026-12-27T23:15:00', '2026-12-27',
+                [('u1', 'ActiveA', 4, 28, 130_000_000, 400_000, 0, 0, 1, 0),
+                 ('u2', 'ActiveB', 3, 26, 95_000_000, 180_000, 0, 0, 0, 0)])
+            _, w52 = db.member_metrics_for_week(td, '2026-W52')
+            by52 = {m['uid']: m for m in w52}
+            self.assertEqual(by52['u1']['contrib_sem'], 95_000)
+            self.assertEqual(by52['u2']['contrib_sem'], 62_000)
+            # En el mismo dia 2026-12-27, save_member_metrics tampoco bajo de 2000->0
+            self.assertEqual(by52['u1']['contrib_dia'], 2000)
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
