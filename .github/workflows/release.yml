@@ -6,8 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de version (ej. v1.0.0)'
+        description: 'Tag de version (ej. v1.0.37)'
         required: true
+      sign_installer:
+        description: 'Firmar tambien setup.exe (~55 MB de cuota SignPath)'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   build:
@@ -28,7 +33,7 @@ jobs:
         shell: cmd
         run: build_exe.bat
 
-      # --- firma con SignPath via REST API (sin trusted build system) ---
+      # --- firma con SignPath via REST API (tolerante a cuota agotada) ---
       - name: Empaquetar exe para firma
         shell: pwsh
         run: |
@@ -36,6 +41,8 @@ jobs:
             -DestinationPath unsigned-input.zip -Force
 
       - name: Firmar con SignPath
+        id: sign_exe
+        continue-on-error: true
         shell: pwsh
         env:
           SP_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
@@ -68,7 +75,11 @@ jobs:
             "/DSRC_DIR=$src" "/DOUT_FILE=$out" "/DICON_FILE=$PWD\img\lastz-companion.ico" `
             build_setup\lastz_setup.nsi
 
+      # Firmar el instalador completo (~55 MB) consume 95% de la cuota anual OSS de SignPath;
+      # solo se ejecuta bajo demanda (workflow_dispatch con sign_installer=true).
       - name: Firmar instalador con SignPath
+        id: sign_setup
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_installer == true }}
         continue-on-error: true
         shell: pwsh
         env:
@@ -80,26 +91,58 @@ jobs:
           Install-Module -Name SignPath -Force -Scope CurrentUser
           # El artifact config exige que el PE dentro del zip se llame lastz-companion.exe
           Copy-Item dist/lastz-companion-setup.exe dist/lastz-companion.exe -Force
-          Compress-Archive -Path dist/lastz-companion.exe -DestinationPath setup-unsigned.zip -Force
-          Submit-SigningRequest `
-            -InputArtifactPath setup-unsigned.zip `
-            -ProjectSlug $env:SP_PROJECT `
-            -SigningPolicySlug $env:SP_POLICY `
-            -OrganizationId $env:SP_ORG `
-            -ApiToken $env:SP_TOKEN `
-            -WaitForCompletion `
-            -WaitForCompletionTimeoutInSeconds 600 `
-            -OutputArtifactPath setup-signed.zip
-          Expand-Archive setup-signed.zip -DestinationPath setup-signed -Force
-          Move-Item setup-signed/lastz-companion.exe dist/lastz-companion-setup.exe -Force
+          try {
+            Compress-Archive -Path dist/lastz-companion.exe -DestinationPath setup-unsigned.zip -Force
+            Submit-SigningRequest `
+              -InputArtifactPath setup-unsigned.zip `
+              -ProjectSlug $env:SP_PROJECT `
+              -SigningPolicySlug $env:SP_POLICY `
+              -OrganizationId $env:SP_ORG `
+              -ApiToken $env:SP_TOKEN `
+              -WaitForCompletion `
+              -WaitForCompletionTimeoutInSeconds 600 `
+              -OutputArtifactPath setup-signed.zip
+            Expand-Archive setup-signed.zip -DestinationPath setup-signed -Force
+            Move-Item setup-signed/lastz-companion.exe dist/lastz-companion-setup.exe -Force
+          } finally {
+            Remove-Item dist/lastz-companion.exe -ErrorAction SilentlyContinue
+          }
+
+      - name: Generar SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $files = @(
+            'dist/lastz-companion-setup.exe',
+            'dist/lastz-companion.zip',
+            'dist/lastz-companion/lastz-companion.exe'
+          )
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash -Path $f -Algorithm SHA256).Hash.ToLower()
+            "$h  $(Split-Path $f -Leaf)"
+          }
+          $lines | Set-Content -Path dist/SHA256SUMS.txt -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Preparar nota de firma
+        id: sign_note
+        shell: pwsh
+        run: |
+          if ('${{ steps.sign_exe.outcome }}' -eq 'success') {
+            $note = ''
+          } else {
+            $note = '> **Note:** Code signing via SignPath was skipped on this release (yearly OSS artifact quota temporarily reached). Verify binary integrity using `SHA256SUMS.txt`.'
+          }
+          "body=$note" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: lastz-companion ${{ inputs.tag || github.ref_name }}
+          body: ${{ steps.sign_note.outputs.body }}
           files: |
             dist/lastz-companion-setup.exe
             dist/lastz-companion.zip
             dist/lastz-companion/lastz-companion.exe
+            dist/SHA256SUMS.txt
           generate_release_notes: true
