@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import i18n
 from i18n import _
+import db as _db
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FROZEN = getattr(sys, 'frozen', False)
@@ -255,6 +256,28 @@ class App(tk.Tk):
             ttk.Button(data, text=_('Abrir carpeta de datos'),
                        command=self._open_data).pack(side='left', padx=4)
 
+        bkp = ttk.LabelFrame(root, text=_('Base de datos y respaldos (automático semanal)'))
+        bkp.pack(fill='x', padx=10, pady=4)
+        ttk.Label(
+            bkp,
+            text=_('El bot guarda respaldos semanales automáticos cada 6h en ranking/backups/.'),
+            foreground='#555'
+        ).pack(anchor='w', padx=6, pady=(2, 4))
+        b_row = ttk.Frame(bkp)
+        b_row.pack(fill='x', padx=4, pady=(0, 6))
+        self._bkp_map = {}
+        self.var_bkp = tk.StringVar()
+        self.cmb_bkp = ttk.Combobox(b_row, textvariable=self.var_bkp,
+                                    width=36, state='readonly')
+        self.cmb_bkp.pack(side='left', fill='x', expand=True, padx=(2, 6))
+        ttk.Button(b_row, text=_('Respaldar ahora'),
+                   command=self._backup_now).pack(side='left', padx=2)
+        ttk.Button(b_row, text=_('Restaurar…'),
+                   command=self._restore_backup).pack(side='left', padx=2)
+        ttk.Button(b_row, text=_('Carpeta'),
+                   command=self._open_backups).pack(side='left', padx=2)
+        self._refresh_backups()
+
         self.lbl = ttk.Label(root, text=self._status_text, foreground='#555')
         self.lbl.pack(fill='x', padx=10, pady=(0, 8))
 
@@ -371,10 +394,72 @@ class App(tk.Tk):
                 os.path.join(HERE, 'lastz_agent.py')] + list(args)
 
     def _data_dir(self):
-        return os.path.join(BASE_DIR, 'ranking')
+        if FROZEN:
+            return os.path.join(BASE_DIR, 'ranking')
+        return os.path.join(os.path.dirname(HERE), 'ranking')
 
     def _open_data(self):
         os.startfile(os.path.abspath(self._data_dir()))
+
+    def _open_backups(self):
+        bdir = os.path.join(self._data_dir(), 'backups')
+        os.makedirs(bdir, exist_ok=True)
+        os.startfile(os.path.abspath(bdir))
+
+    def _refresh_backups(self):
+        items = _db.list_backups(self._data_dir())
+        self._bkp_map = {}
+        labels = []
+        for fn, path, sz, mt in items:
+            mb = sz / (1024 * 1024)
+            sz_s = ('%.2f MB' % mb) if mb >= 1.0 else ('%d KB' % max(1, sz // 1024))
+            lbl = '%s  (%s · %s)' % (fn, sz_s, mt)
+            self._bkp_map[lbl] = path
+            labels.append(lbl)
+        if not labels:
+            labels = [_('Sin respaldos aún')]
+        self.cmb_bkp['values'] = labels
+        self.var_bkp.set(labels[0])
+
+    def _backup_now(self):
+        bp = _db.backup_weekly(self._data_dir(), min_interval_sec=0)
+        self._refresh_backups()
+        if bp:
+            self._status_text = _('Respaldo creado: %s') % os.path.basename(bp)
+        else:
+            self._status_text = _('No se encontró la base de datos para respaldar.')
+        self.lbl.config(text=self._status_text)
+
+    def _restore_backup(self):
+        sel = self.var_bkp.get()
+        path = self._bkp_map.get(sel)
+        if not path:
+            messagebox.showinfo(_('Restaurar respaldo'),
+                                _('No hay ningún respaldo seleccionado.'))
+            return
+        fn = os.path.basename(path)
+        ok_go = messagebox.askyesno(
+            _('Confirmar restauración'),
+            _('¿Restaurar la base de datos desde "%s"?\n\n'
+              'Se guardará primero una copia de seguridad automática de tu base actual '
+              '(lastz_pre_restore_*.db) antes de aplicar el cambio.') % fn,
+            icon='warning',
+        )
+        if not ok_go:
+            return
+        ok, info = _db.restore_backup(self._data_dir(), path)
+        self._refresh_backups()
+        if ok:
+            self._status_text = _(
+                'Base restaurada desde %s — pulsa Actualizar en Informes.') % fn
+            self.lbl.config(text=self._status_text)
+            messagebox.showinfo(
+                _('Restauración completa'),
+                _('Se restauró "%s" correctamente.\nPulsa "Actualizar" en Informes o reinicia la app.') % fn)
+        else:
+            self._status_text = _('Error al restaurar: %s') % info
+            self.lbl.config(text=self._status_text)
+            messagebox.showerror(_('Error al restaurar'), str(info))
 
     def _export_rank(self):
         self._run_bg(self._agent_cmd('rank'), 'Rank:')

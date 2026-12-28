@@ -1060,3 +1060,90 @@ def backup_weekly(ranking_dir, semana=None, min_interval_sec=21600, keep=16):
     except Exception:
         pass
     return dst_path
+
+
+def list_backups(ranking_dir):
+    """-> [(filename, abs_path, size_bytes, mtime_str)] de respaldos en
+    `<ranking_dir>/backups/lastz_*.db`, ordenados mas reciente primero."""
+    bdir = os.path.join(ranking_dir, 'backups')
+    if not os.path.isdir(bdir):
+        return []
+    items = []
+    for p in glob.glob(os.path.join(bdir, 'lastz_*.db')):
+        try:
+            st = os.stat(p)
+            mt = dt.datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M')
+            items.append((st.st_mtime, os.path.basename(p), p, st.st_size, mt))
+        except Exception:
+            continue
+    items.sort(key=lambda x: x[0], reverse=True)
+    return [(fn, p, sz, mt) for _, fn, p, sz, mt in items]
+
+
+def restore_backup(ranking_dir, backup_path):
+    """Restaura `backup_path` sobre `<ranking_dir>/lastz.db` de forma atomica
+    via SQLite `.backup()` (seguro incluso con WAL activo).
+    Primero valida que el archivo sea una BD valida de lastz y guarda un
+    respaldo de seguridad `lastz_pre_restore_<ts>.db`.
+    Devuelve (True, safety_backup_path) o (False, error_msg)."""
+    if not backup_path or not os.path.isfile(backup_path):
+        return False, 'Backup file not found'
+    # Validar que el backup es SQLite integro con tabla member_metrics
+    chk = None
+    try:
+        chk = sqlite3.connect(backup_path)
+        has_tbl = chk.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='member_metrics'").fetchone()
+        chk.close(); chk = None
+        if not has_tbl:
+            return False, 'Invalid backup: missing member_metrics table'
+    except Exception as e:
+        if chk:
+            try:
+                chk.close()
+            except Exception:
+                pass
+        return False, 'Invalid SQLite backup: %s' % e
+
+    # Guardar respaldo de seguridad previo antes de sobreescribir
+    safety_path = None
+    cur_path = _db_path(ranking_dir)
+    if os.path.exists(cur_path):
+        bdir = os.path.join(ranking_dir, 'backups')
+        os.makedirs(bdir, exist_ok=True)
+        tag = dt.datetime.now().strftime('%Y%m%d_%H%M%S')
+        safety_path = os.path.join(bdir, 'lastz_pre_restore_%s.db' % tag)
+        s_src = s_dst = None
+        try:
+            s_src = connect(ranking_dir)
+            s_dst = sqlite3.connect(safety_path)
+            s_src.backup(s_dst)
+            s_dst.close(); s_dst = None
+            s_src.close(); s_src = None
+        except Exception:
+            for c in (s_dst, s_src):
+                if c:
+                    try:
+                        c.close()
+                    except Exception:
+                        pass
+            safety_path = None
+
+    # Restaurar atomicamente via SQLite .backup() sobre la BD destino
+    src = dst = None
+    try:
+        src = sqlite3.connect(backup_path)
+        dst = connect(ranking_dir)
+        src.backup(dst)
+        dst.close(); dst = None
+        src.close(); src = None
+        return True, safety_path or ''
+    except Exception as e:
+        for c in (dst, src):
+            if c:
+                try:
+                    c.close()
+                except Exception:
+                    pass
+        return False, str(e)

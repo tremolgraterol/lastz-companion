@@ -248,6 +248,33 @@ EN = {
     'Exportar métricas (ranking)': 'Export metrics (ranking)',
     'Informe de presencia': 'Presence report',
     'Abrir carpeta de datos': 'Open data folder',
+    'Base de datos y respaldos (automático semanal)':
+    'Database & backups (automatic weekly)',
+    'El bot guarda respaldos semanales automáticos cada 6h en ranking/backups/.':
+    'The bot saves automatic weekly backups every 6h in ranking/backups/.',
+    'Respaldar ahora': 'Backup now',
+    'Restaurar…': 'Restore…',
+    'Carpeta': 'Folder',
+    'Sin respaldos aún': 'No backups yet',
+    'Respaldo creado: %s': 'Backup created: %s',
+    'No se encontró la base de datos para respaldar.':
+    'Database not found to back up.',
+    'Restaurar respaldo': 'Restore backup',
+    'No hay ningún respaldo seleccionado.': 'No backup selected.',
+    'Confirmar restauración': 'Confirm restore',
+    '¿Restaurar la base de datos desde "%s"?\n\n'
+    'Se guardará primero una copia de seguridad automática de tu base actual '
+    '(lastz_pre_restore_*.db) antes de aplicar el cambio.':
+    'Restore the database from "%s"?\n\n'
+    'An automatic safety copy of your current database '
+    '(lastz_pre_restore_*.db) will be saved first before applying changes.',
+    'Base restaurada desde %s — pulsa Actualizar en Informes.':
+    'Database restored from %s — click Refresh in Reports.',
+    'Restauración completa': 'Restore complete',
+    'Se restauró "%s" correctamente.\nPulsa "Actualizar" en Informes o reinicia la app.':
+    'Restored "%s" successfully.\nClick "Refresh" in Reports or restart the app.',
+    'Error al restaurar: %s': 'Restore error: %s',
+    'Error al restaurar': 'Restore error',
     'Ubica lms.exe': 'Locate lms.exe', 'Ejecutable': 'Executable',
     'Guardado — el bot aplica los cambios automáticamente (~15s).':
     'Saved — bot applies changes automatically (~15s).',

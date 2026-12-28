@@ -4,6 +4,10 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.37] - 2026-12-28
+### Added
+- **Protected Backup & Restore controls in Settings (`config_gui.py`, `db.list_backups`, `db.restore_backup`):** keeps sensitive database recovery safely inside **Settings** (never on the main screen), with backup selector, **Backup now**, **Restore…** (SQLite integrity validation + warning confirmation + automatic `lastz_pre_restore_*.db` safety copy before restoring via atomic `.backup()`), and **Folder** shortcut.
+
 ## [1.0.36] - 2026-12-27
 ### Fixed
 - **Aligned connection-time (`Hours`) windows to game time (UTC / Apocalypse):** `reports.live_presence()` now converts UTC day and ISO-week boundaries to local time, fixing `Hours = —` (0 min) during Sunday evening game-week rollovers (`20:00–23:59` UTC-4) so online hours immediately feed into **Reports** and the **15% Effective Activity** block of the Score formula.

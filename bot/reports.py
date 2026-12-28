@@ -1670,6 +1670,29 @@ def _resolve_day_token(ranking_dir, token, semana=None):
     sem = semana
     if not sem:
         wks = available_weeks(ranking_dir)
+        # Preferir la semana mas reciente donde ese dia de la semana ya
+        # ocurrio (<= hoy en UTC/local) y/o tiene datos en DB, evitando
+        # resolver 'miercoles' a un miercoles futuro sin datos.
+        hoy_ref = max(dt.date.today(), dt.datetime.now(dt.timezone.utc).date())
+        first_valid = None
+        for w in wks:
+            try:
+                ini = dt.date.fromisocalendar(int(w[:4]), int(w[6:]), 1)
+                cand = ini + dt.timedelta(days=wd)
+            except Exception:
+                continue
+            if first_valid is None:
+                first_valid = cand.isoformat()
+            if cand <= hoy_ref:
+                try:
+                    import db as _db
+                    dm = _db.available_days_for_week(ranking_dir, w)
+                    if dm:
+                        return cand.isoformat()
+                except Exception:
+                    return cand.isoformat()
+        if first_valid:
+            return first_valid
         sem = wks[0] if wks else None
     if not sem:
         iso = dt.date.today().isocalendar()
@@ -2009,7 +2032,18 @@ def format_chat_report(ranking_dir, text, default_lang='es'):
                     pass
     if not sem:
         wks = available_weeks(ranking_dir)
-        sem = wks[0] if wks else None
+        # Si la semana calendario recien arranco sin datos propios aun,
+        # usar la semana mas reciente que si tenga snapshots reales.
+        for w in wks:
+            try:
+                import db as _db
+                if _db.available_days_for_week(ranking_dir, w):
+                    sem = w
+                    break
+            except Exception:
+                break
+        if not sem:
+            sem = wks[0] if wks else None
 
     fecha, rows = live_report(ranking_dir, sem, fecha=rep_day)
     if not rows:

@@ -1049,11 +1049,23 @@ class TestDomainModules(unittest.TestCase):
             bp = db.backup_weekly(td, semana='2026-W52', min_interval_sec=0)
             self.assertIsNotNone(bp)
             self.assertTrue(os.path.exists(bp))
-            import sqlite3
-            bc = sqlite3.connect(bp)
-            cnt = bc.execute('SELECT COUNT(*) FROM member_metrics').fetchone()[0]
-            bc.close()
-            self.assertGreater(cnt, 0)
+            bkps = db.list_backups(td)
+            self.assertTrue(any(fn == 'lastz_2026-W52.db' for fn, _, _, _ in bkps))
+            # Mutar la BD y restaurar desde el respaldo -> crea safety backup y recupera datos
+            db.save_member_metrics(
+                td, '2026-12-26T22:00:00', '2026-12-26',
+                [('u9', 'MutatedOnly', 1, 10, 1_000_000, 0, 0, 0, 0, 0)])
+            ok_r, safety_p = db.restore_backup(td, bp)
+            self.assertTrue(ok_r)
+            self.assertTrue(os.path.exists(safety_p))
+            _, restored = db.member_metrics_for_day(td, '2026-12-26')
+            self.assertEqual({m['uid'] for m in restored}, {'u1', 'u2'})
+            # Archivo invalido es rechazado limpiamente
+            bad_f = os.path.join(td, 'not_a_db.db')
+            with open(bad_f, 'w', encoding='utf-8') as f:
+                f.write('corrupt')
+            ok_bad, _ = db.restore_backup(td, bad_f)
+            self.assertFalse(ok_bad)
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
