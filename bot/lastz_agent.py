@@ -506,6 +506,16 @@ class LastZAgent(FridaTransport):
             self._watch_state_save(state)
             print('[watch] rank snapshot: %d miembros (poder/matanzas/contrib)'
                   % n, flush=True)
+            if _db:
+                try:
+                    iso = self._game_now().date().isocalendar()
+                    wk = '%04d-W%02d' % (iso[0], iso[1])
+                    bp = _db.backup_weekly(_RANK_DIR, semana=wk)
+                    if bp:
+                        print('[watch] respaldo semanal DB: %s'
+                              % os.path.basename(bp), flush=True)
+                except Exception:
+                    pass
         sc = self.science_snapshot(state)
         if sc:
             print('[watch] tech snapshot: %d ramas (privado)'

@@ -1044,6 +1044,16 @@ class TestDomainModules(unittest.TestCase):
             self.assertEqual(by52['u2']['contrib_sem'], 62_000)
             # En el mismo dia 2026-12-27, save_member_metrics tampoco bajo de 2000->0
             self.assertEqual(by52['u1']['contrib_dia'], 2000)
+
+            # Respaldo semanal atomico de SQLite (ranking/backups/lastz_YYYY-Www.db)
+            bp = db.backup_weekly(td, semana='2026-W52', min_interval_sec=0)
+            self.assertIsNotNone(bp)
+            self.assertTrue(os.path.exists(bp))
+            import sqlite3
+            bc = sqlite3.connect(bp)
+            cnt = bc.execute('SELECT COUNT(*) FROM member_metrics').fetchone()[0]
+            bc.close()
+            self.assertGreater(cnt, 0)
         finally:
             shutil.rmtree(td, ignore_errors=True)
 

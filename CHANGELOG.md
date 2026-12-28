@@ -4,6 +4,12 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.36] - 2026-12-27
+### Fixed
+- **Aligned connection-time (`Hours`) windows to game time (UTC / Apocalypse):** `reports.live_presence()` now converts UTC day and ISO-week boundaries to local time, fixing `Hours = —` (0 min) during Sunday evening game-week rollovers (`20:00–23:59` UTC-4) so online hours immediately feed into **Reports** and the **15% Effective Activity** block of the Score formula.
+### Added
+- **Automatic weekly SQLite backups (`db.backup_weekly`):** saves atomic WAL-safe snapshots per ISO week into `ranking/backups/lastz_<YYYY-Www>.db` (refreshed every 6h, retaining the last 16 weeks).
+
 ## [1.0.35] - 2026-12-27
 ### Fixed
 - **Protected weekly & daily contribution from reset overwrites (`db.save_member_metrics` + `db.member_metrics_for_week`):**

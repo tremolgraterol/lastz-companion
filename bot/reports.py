@@ -22,21 +22,33 @@ def _ov(a, b, c, d):
     return max(0.0, (min(b, d) - max(a, c)).total_seconds() / 60)
 
 
+def _local_utc_offset():
+    """Desplazamiento actual local - UTC (ej. -4h en UTC-4) para alinear
+    timestamps locales de presence_events con el reloj UTC/Apocalipsis del juego."""
+    try:
+        off = dt.datetime.now().astimezone().utcoffset()
+        return off if off is not None else dt.timedelta(0)
+    except Exception:
+        return dt.timedelta(0)
+
+
 def live_presence(ranking_dir, semana=None, fecha=None):
     """-> {nombre: {estado,min_hoy,min_sem,min_dia,sesiones,last,uid}} desde
     lastz.db (SQLite) con fallback a presencia_log.csv.
 
     estado='on' si su ultima sesion sigue abierta. min_hoy = minutos
-    online hoy; min_sem = minutos en la ventana activa (la semana ISO
-    indicada, o el dia exacto `fecha` 'YYYY-MM-DD' si se especifica);
-    sesiones = numero de sesiones que tocaron esa ventana.
+    online hoy (dia del juego UTC); min_sem = minutos en la ventana activa
+    (la semana ISO del juego indicada, o el dia exacto `fecha` 'YYYY-MM-DD'
+    en hora del juego convertida a hora local); sesiones = numero de sesiones
+    que tocaron esa ventana.
     """
-    hoy = dt.date.today()
+    local_off = _local_utc_offset()
+    hoy = dt.datetime.now(dt.timezone.utc).date()
     day_mode = False
     if fecha:
         try:
             d_obj = dt.date.fromisoformat(fecha)
-            ini_sem = dt.datetime.combine(d_obj, dt.time.min)
+            ini_sem = dt.datetime.combine(d_obj, dt.time.min) + local_off
             fin_sem = ini_sem + dt.timedelta(days=1)
             day_mode = True
         except Exception:
@@ -45,15 +57,17 @@ def live_presence(ranking_dir, semana=None, fecha=None):
         if semana:
             try:
                 ini_sem = dt.datetime.fromisocalendar(
-                    int(semana[:4]), int(semana[6:]), 1)
+                    int(semana[:4]), int(semana[6:]), 1) + local_off
             except Exception:
                 iso = hoy.isocalendar()
-                ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
+                ini_sem = dt.datetime.fromisocalendar(
+                    iso[0], iso[1], 1) + local_off
         else:
             iso = hoy.isocalendar()
-            ini_sem = dt.datetime.fromisocalendar(iso[0], iso[1], 1)
+            ini_sem = dt.datetime.fromisocalendar(
+                iso[0], iso[1], 1) + local_off
         fin_sem = ini_sem + dt.timedelta(days=7)
-    ini_dia = dt.datetime.combine(hoy, dt.time.min)
+    ini_dia = dt.datetime.combine(hoy, dt.time.min) + local_off
     ahora = dt.datetime.now()
 
     por_uid = None

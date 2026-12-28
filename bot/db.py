@@ -1004,3 +1004,59 @@ def former_locations(ranking_dir):
             poder=int(pw or 0), matanzas=int(kl or 0),
             server_id=int(srv or 0), ban_type=int(ban or 0), ts=ts or '')
     return out
+
+
+def backup_weekly(ranking_dir, semana=None, min_interval_sec=21600, keep=16):
+    """Crea/actualiza un respaldo atomico SQLite por semana ISO en
+    `<ranking_dir>/backups/lastz_<YYYY-Www>.db` (seguro en WAL via .backup()).
+    Respeta `min_interval_sec` para no escribir en cada tick; conserva las
+    ultimas `keep` semanas."""
+    src_path = _db_path(ranking_dir)
+    if not os.path.exists(src_path):
+        return None
+    if not semana:
+        iso = dt.datetime.now(dt.timezone.utc).date().isocalendar()
+        semana = '%04d-W%02d' % (iso[0], iso[1])
+    bdir = os.path.join(ranking_dir, 'backups')
+    os.makedirs(bdir, exist_ok=True)
+    dst_path = os.path.join(bdir, 'lastz_%s.db' % semana)
+    if min_interval_sec > 0 and os.path.exists(dst_path):
+        try:
+            age = dt.datetime.now().timestamp() - os.path.getmtime(dst_path)
+            if age < min_interval_sec:
+                return None
+        except Exception:
+            pass
+    tmp_path = dst_path + '.tmp'
+    src = dst = None
+    try:
+        src = connect(ranking_dir)
+        dst = sqlite3.connect(tmp_path)
+        src.backup(dst)
+        dst.close(); dst = None
+        src.close(); src = None
+        os.replace(tmp_path, dst_path)
+    except Exception:
+        for c in (dst, src):
+            try:
+                if c:
+                    c.close()
+            except Exception:
+                pass
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+        return None
+    try:
+        files = sorted(glob.glob(os.path.join(bdir, 'lastz_*-W*.db')),
+                       reverse=True)
+        for old in files[keep:]:
+            try:
+                os.remove(old)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return dst_path
