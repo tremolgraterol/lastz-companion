@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.40] - 2026-12-28
+### Changed
+- **Balanced, lag-free snapshot cadence (`lastz_agent.py`):**
+  - `vs_snap_secs` default lowered to **5 min (`300s`)** (0 network packets — reads client RAM only).
+  - `rank_snap_secs` default lowered to **10 min (`600s`)** (2 light ranking requests every 10 min) + automatic event-driven refresh right after a tech donation (with 2-min anti-spam cooldown) so contribution updates almost immediately.
+  - Decoupled personal tech-tree scan (`science_snapshot`) onto its own **30 min (`1800s`)** `tech_snap_secs` timer to keep Unity main-thread load minimal.
+
 ## [1.0.39] - 2026-12-28
 ### Fixed
 - **Gift code extraction from official news feed (`alliance_data._news_message`):** now matches `Código de canje:`, `Código de regalo:`, `Gift code:`, `Redemption code:`, and multilingual variants (fixing missed weekly codes when the official site switched from `Código:` to `Código de canje:`).

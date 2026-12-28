@@ -1197,6 +1197,37 @@ class TestChatbotLiveContext(unittest.TestCase):
             import shutil
             shutil.rmtree(td, ignore_errors=True)
 
+    def test_snapshot_cadence_and_post_donate_force_cooldown(self):
+        import time as _time
+        import lastz_agent as la
+
+        a = la.LastZAgent.__new__(la.LastZAgent)
+        calls = {'rank': 0, 'sci': 0}
+        a.rank_export = lambda quiet=True: (calls.__setitem__('rank', calls['rank'] + 1) or 10)
+        a.science_snapshot = lambda st=None: (calls.__setitem__('sci', calls['sci'] + 1) or {'tabs': {}})
+        a._watch_state_save = lambda st: None
+        a._game_now = lambda: __import__('datetime').datetime(2026, 12, 28, 12, 0)
+
+        now = _time.time()
+        # Reciente (<10min) sin force -> no corre
+        st = {'rank_snap_ts': now - 300, 'tech_ts': now - 300}
+        a._rank_snapshot(st, force=False)
+        self.assertEqual(calls, {'rank': 0, 'sci': 0})
+
+        # Con force tras donar (>2min desde ultimo) -> refresca rank, NO tech (<30min)
+        a._rank_snapshot(st, force=True)
+        self.assertEqual(calls, {'rank': 1, 'sci': 0})
+
+        # Segundo force inmediato (<2min cooldown anti-spam) -> bloqueado
+        a._rank_snapshot(st, force=True)
+        self.assertEqual(calls, {'rank': 1, 'sci': 0})
+
+        # Tras >10min en rank y >30min en tech -> corren ambos
+        st['rank_snap_ts'] = now - 650
+        st['tech_ts'] = now - 1900
+        a._rank_snapshot(st, force=False)
+        self.assertEqual(calls, {'rank': 2, 'sci': 1})
+
 
 if __name__ == '__main__':
     unittest.main()

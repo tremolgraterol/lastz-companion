@@ -156,10 +156,10 @@ class LastZAgent(FridaTransport):
             'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
 
     def _vs_snapshot(self, state, now):
-        """Cada ~30min vuelca el ranking VS del dia (ambas alianzas, por
-        jugador) a ranking/vs/<YYYY-Www>/<fecha>_<tema>.csv y a SQLite."""
+        """Cada ~5min vuelca el ranking VS del dia (solo lectura en RAM local,
+        0 paquetes al servidor) a ranking/vs/<YYYY-Www>/<fecha>_<tema>.csv y SQLite."""
         if time.time() - float(state.get('vs_snap_ts', 0)) \
-                < float(CFG.get('vs_snap_secs', 1800)):
+                < float(CFG.get('vs_snap_secs', 300)):
             return
         r = self.exec(LUA_VS_DUMP) or ''
         if '||' not in r:
@@ -641,11 +641,14 @@ class LastZAgent(FridaTransport):
             self._watch_state_save(state)
         return parsed
 
-    def _rank_snapshot(self, state):
-        """Cada ~30min exporta poder/matanzas/contribucion diaria+semanal
-        y refresca el arbol personal privado de tecnologia."""
-        if time.time() - float(state.get('rank_snap_ts', 0)) \
-                < float(CFG.get('rank_snap_secs', 1800)):
+    def _rank_snapshot(self, state, force=False):
+        """Cada ~10min (o tras donar tech con cooldown min 2min) exporta
+        poder/matanzas/contribucion diaria+semanal. El arbol personal de
+        tecnologia va desacoplado cada ~30min (solo RAM local)."""
+        now_t = time.time()
+        age = now_t - float(state.get('rank_snap_ts', 0))
+        min_gap = 120.0 if force else float(CFG.get('rank_snap_secs', 600))
+        if age < min_gap:
             return
         n = self.rank_export(quiet=True)
         if n > 0:
@@ -663,10 +666,12 @@ class LastZAgent(FridaTransport):
                               % os.path.basename(bp), flush=True)
                 except Exception:
                     pass
-        sc = self.science_snapshot(state)
-        if sc:
-            print('[watch] tech snapshot: %d ramas (privado)'
-                  % len(sc['tabs']), flush=True)
+        tech_age = time.time() - float(state.get('tech_ts', 0))
+        if tech_age >= float(CFG.get('tech_snap_secs', 1800)):
+            sc = self.science_snapshot(state)
+            if sc:
+                print('[watch] tech snapshot: %d ramas (privado)'
+                      % len(sc['tabs']), flush=True)
 
     def _presence_snapshot(self):
         """-> {uid: (name, online_bool)}"""
@@ -1157,7 +1162,9 @@ class LastZAgent(FridaTransport):
                                 acc, (' (+%d)' % (int(acc) - prev))
                                 if isinstance(prev, int) else ''), flush=True)
                     don = kv.get('donate')
+                    rank_force = False
                     if don:
+                        rank_force = True
                         tid = kv.get('tech', '')
                         tname = _tech_names().get(tid)
                         tag = tname or ('id nuevo — dime el nombre'
@@ -1249,7 +1256,9 @@ class LastZAgent(FridaTransport):
                     except Exception as e:
                         print('[watch] vs_snapshot err: %s' % e, flush=True)
                     try:
-                        self._rank_snapshot(state)
+                        if rank_force:
+                            time.sleep(1.5)
+                        self._rank_snapshot(state, force=rank_force)
                     except Exception as e:
                         print('[watch] rank_snapshot err: %s' % e, flush=True)
                     try:
