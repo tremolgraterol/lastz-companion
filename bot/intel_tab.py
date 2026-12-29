@@ -162,6 +162,7 @@ class IntelTab(ttk.Frame):
             self.tv.heading(c, text=hdrs[c],
                             command=lambda col=c: self._sort_by(col))
             self.tv.column(c, width=wids[c], anchor=anc[c], stretch=(c == 'name'))
+        self._main_hdrs = hdrs
         sb_y = ttk.Scrollbar(wrap, orient='vertical', command=self.tv.yview)
         self.tv.configure(yscrollcommand=sb_y.set)
         sb_y.pack(side='right', fill='y')
@@ -334,6 +335,10 @@ class IntelTab(ttk.Frame):
         rows.sort(key=key_map.get(self._sort_col, key_map['power']),
                   reverse=self._sort_rev)
         self._rows = rows
+
+        for c, base_lbl in self._main_hdrs.items():
+            arrow = (' ▼' if self._sort_rev else ' ▲') if c == self._sort_col else ''
+            self.tv.heading(c, text=base_lbl + arrow)
 
         self.tv.delete(*self.tv.get_children())
         for i, a in enumerate(rows, 1):
@@ -766,9 +771,35 @@ class IntelTab(ttk.Frame):
         act.pack(fill='x', padx=8, pady=4)
         lbl_d = ttk.Label(act, text='', foreground='#7f848e')
 
+        # Barra de filtro local en el Dossier (nombre, rango, HQ minimo)
+        dflt = ttk.Frame(win)
+        dflt.pack(fill='x', padx=8, pady=(0, 4))
+        ttk.Label(dflt, text=_('Buscar jugador:')).pack(side='left')
+        v_search = tk.StringVar()
+        ttk.Entry(dflt, textvariable=v_search, width=22).pack(
+            side='left', padx=(4, 10))
+
+        ttk.Label(dflt, text=_('Rango:')).pack(side='left')
+        v_rank = tk.StringVar(value=_('Todos'))
+        cmb_rk = ttk.Combobox(
+            dflt, textvariable=v_rank, width=7, state='readonly',
+            values=[_('Todos'), 'R5', 'R4', 'R3', 'R2', 'R1'])
+        cmb_rk.pack(side='left', padx=(4, 10))
+
+        ttk.Label(dflt, text=_('HQ:')).pack(side='left')
+        v_hq = tk.StringVar(value=_('Todos'))
+        cmb_hq = ttk.Combobox(
+            dflt, textvariable=v_hq, width=8, state='readonly',
+            values=[_('Todos'), 'HQ30+', 'HQ28+', 'HQ27+', 'HQ25+', '≤24'])
+        cmb_hq.pack(side='left', padx=(4, 10))
+
+        lbl_d_cnt = ttk.Label(dflt, text='', foreground='#7f848e')
+        lbl_d_cnt.pack(side='left', padx=4)
+
         uids = [str(m.get('uid') or '') for m in members if m.get('uid')]
         mem_by_uid = {str(m.get('uid') or ''): m for m in members if m.get('uid')}
         enriched = {'map': self.cache.get_players_map(uids)}
+        sort_st = {'col': 'power', 'rev': True}
 
         cols = ('pos', 'name', 'rank', 'hq', 'power', 'kills', 'sq1', 'troops', 'shield', 'loc')
         hdrs = {
@@ -777,13 +808,22 @@ class IntelTab(ttk.Frame):
             'sq1': _('Esc. #1'), 'troops': _('Tropas / Facción (Esc. #1)'),
             'shield': _('Escudo'), 'loc': _('Coords / Mapa'),
         }
-        wids = {'pos': 32, 'name': 140, 'rank': 44, 'hq': 40, 'power': 76,
-                'kills': 76, 'sq1': 70, 'troops': 185, 'shield': 62, 'loc': 118}
+        wids = {'pos': 34, 'name': 142, 'rank': 58, 'hq': 46, 'power': 78,
+                'kills': 78, 'sq1': 72, 'troops': 185, 'shield': 66, 'loc': 116}
         wrap = ttk.Frame(win)
         wrap.pack(fill='both', expand=True, padx=8, pady=4)
         tv = ttk.Treeview(wrap, columns=cols, show='headings', selectmode='browse')
+
+        def sort_roster(col):
+            if sort_st['col'] == col:
+                sort_st['rev'] = not sort_st['rev']
+            else:
+                sort_st['col'] = col
+                sort_st['rev'] = col not in ('name', 'troops', 'loc')
+            render_roster()
+
         for c in cols:
-            tv.heading(c, text=hdrs[c])
+            tv.heading(c, text=hdrs[c], command=lambda col=c: sort_roster(col))
             tv.column(c, width=wids[c],
                       anchor=('e' if c in ('power', 'kills', 'sq1')
                               else 'w' if c in ('name', 'troops') else 'center'),
@@ -793,35 +833,100 @@ class IntelTab(ttk.Frame):
         sb.pack(side='right', fill='y')
         tv.pack(side='left', fill='both', expand=True)
 
-        def render_roster():
-            tv.delete(*tv.get_children())
+        def render_roster(*_args):
             emap = enriched['map']
-            for i, m in enumerate(members, 1):
+            q_txt = v_search.get().strip().lower()
+            rk_f = v_rank.get()
+            hq_f = v_hq.get()
+
+            enriched_rows = []
+            for m in members:
                 uid = str(m.get('uid') or '')
                 ep = emap.get(uid) or {}
                 ss = ep.get('squad_summary') or ir.summarize_player_squads(ep)
-                top_sq = ss.get('sq1_power', 0)
+                top_sq = int(ss.get('sq1_power') or 0)
                 troops_txt = ss.get('short_label') or (
                     _('sin escuadrones') if ep else _('— (doble clic)'))
+                sh_val = 2 if ep.get('shield_active') else (1 if ep else 0)
                 sh_txt = '🛡 ON' if ep.get('shield_active') else ('off' if ep else '—')
                 loc_obj = m.get('location') if isinstance(m.get('location'), dict) else {}
                 if ep.get('visiting') or loc_obj.get('visiting'):
                     loc_txt = '✈ Srv #%s' % (ep.get('loc_server') or loc_obj.get('server') or '?')
+                    loc_key = (0, 0)
                 elif m.get('x') is not None:
                     loc_txt = ir.format_game_coords(m.get('x'), m.get('y'))
+                    loc_key = (int(m.get('x') or 0), int(m.get('y') or 0))
                 else:
                     loc_txt = '—'
+                    loc_key = (9999, 9999)
+
+                nm = str(m.get('name') or '?')
+                rk_n = int(m.get('rank') or 0)
+                hq_n = int(m.get('hq_level') or 0)
+                pwr_n = int(m.get('power') or 0)
+                kil_n = int(m.get('kills') or 0)
+
+                if q_txt and (q_txt not in nm.lower() and q_txt not in troops_txt.lower()):
+                    continue
+                if rk_f.startswith('R') and rk_f[1:].isdigit() and rk_n != int(rk_f[1:]):
+                    continue
+                if hq_f == 'HQ30+' and hq_n < 30:
+                    continue
+                elif hq_f == 'HQ28+' and hq_n < 28:
+                    continue
+                elif hq_f == 'HQ27+' and hq_n < 27:
+                    continue
+                elif hq_f == 'HQ25+' and hq_n < 25:
+                    continue
+                elif hq_f == '≤24' and hq_n > 24:
+                    continue
+
+                enriched_rows.append({
+                    'uid': uid, 'name': nm, 'rank': rk_n, 'hq': hq_n,
+                    'power': pwr_n, 'kills': kil_n, 'sq1': top_sq,
+                    'troops': troops_txt, 'troops_sort': ss.get('short_label', '').lower(),
+                    'shield_val': sh_val, 'shield_txt': sh_txt,
+                    'loc_txt': loc_txt, 'loc_key': loc_key,
+                })
+
+            s_keys = {
+                'pos': lambda r: r['power'],
+                'name': lambda r: r['name'].lower(),
+                'rank': lambda r: (r['rank'], r['power']),
+                'hq': lambda r: (r['hq'], r['power']),
+                'power': lambda r: r['power'],
+                'kills': lambda r: r['kills'],
+                'sq1': lambda r: (r['sq1'], r['power']),
+                'troops': lambda r: (r['troops_sort'] or 'zzz', r['sq1']),
+                'shield': lambda r: (r['shield_val'], r['power']),
+                'loc': lambda r: r['loc_key'],
+            }
+            enriched_rows.sort(
+                key=s_keys.get(sort_st['col'], s_keys['power']),
+                reverse=sort_st['rev'],
+            )
+            for c, base_lbl in hdrs.items():
+                arrow = (' ▼' if sort_st['rev'] else ' ▲') if c == sort_st['col'] else ''
+                tv.heading(c, text=base_lbl + arrow)
+
+            tv.delete(*tv.get_children())
+            for i, r in enumerate(enriched_rows, 1):
                 tv.insert(
-                    '', 'end', iid=uid or ('row_%d' % i),
+                    '', 'end', iid=r['uid'] or ('row_%d' % i),
                     values=(
-                        i, m.get('name', '?'), 'R%s' % m.get('rank', ''),
-                        m.get('hq_level', ''), ir.fmt_power(m.get('power', 0)),
-                        ir.fmt_power(m.get('kills', 0)),
-                        ir.fmt_power(top_sq) if top_sq else '—',
-                        troops_txt, sh_txt, loc_txt,
+                        i, r['name'], 'R%d' % r['rank'] if r['rank'] else '—',
+                        r['hq'] or '—', ir.fmt_power(r['power']),
+                        ir.fmt_power(r['kills']),
+                        ir.fmt_power(r['sq1']) if r['sq1'] else '—',
+                        r['troops'], r['shield_txt'], r['loc_txt'],
                     ),
                 )
+            lbl_d_cnt.config(
+                text=_('Mostrando %d / %d') % (len(enriched_rows), len(members)))
 
+        v_search.trace_add('write', render_roster)
+        cmb_rk.bind('<<ComboboxSelected>>', render_roster)
+        cmb_hq.bind('<<ComboboxSelected>>', render_roster)
         render_roster()
 
         def enrich(n):

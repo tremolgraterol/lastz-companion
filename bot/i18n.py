@@ -455,6 +455,8 @@ EN = {
     'Escuadrones, Tipo de Tropas y Héroes (hasta 4):':
     'Squads, Troop Types & Heroes (up to 4):',
     '📍 Copiar %s': '📍 Copy %s', '🗺 Ver en Mapa ↗': '🗺 Open Map ↗',
+    'Buscar jugador:': 'Search player:', 'Rango:': 'Rank:', 'HQ:': 'HQ:',
+    'Mostrando %d / %d': 'Showing %d / %d',
 }
 
 ABOUT_EN = (

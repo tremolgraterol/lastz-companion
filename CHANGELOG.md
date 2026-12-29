@@ -4,6 +4,12 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.49] - 2026-12-29
+### Improved
+- **Sortable columns (`▲/▼`) & live player filters in Intel Alliance Dossier (`bot/intel_tab.py`):**
+  - Click any column header (`Player`, `Rank`, `HQ`, `Power`, `Kills`, `Sq #1`, `Troops / Faction`, `Shield`, `Coords`) to sort ascending/descending using true numeric/text values, with `▲/▼` indicators on both the main Intel table and the Alliance Dossier.
+  - Added live player-name / troop search box plus `Rank` (`R5–R1`) and `HQ` (`HQ30+`, `HQ28+`, `HQ27+`, `HQ25+`, `≤24`) filters with `Showing X / N` counter, and widened the `Rank` column header so it never clips.
+
 ## [1.0.48] - 2026-12-29
 ### Improved
 - **Full HQ distribution, official server rank & real Radar freshness (`bot/intel_radar.py`, `bot/intel_tab.py`):**
