@@ -505,6 +505,7 @@ EN = {
     'Verificar pendientes': 'Screen pending',
     '📋 Copiar informe R4/R5': '📋 Copy R4/R5 report',
     '🔍 Ficha + 4 Escuadrones': '🔍 Full Profile + 4 Squads',
+    'Alianza:': 'Alliance:', 'Jugador:': 'Player:',
 }
 
 ABOUT_EN = (

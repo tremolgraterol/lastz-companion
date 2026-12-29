@@ -4,6 +4,10 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.51] - 2026-12-29
+### Fixed
+- **Intel toolbar horizontal overflow (`bot/intel_tab.py`):** added compact `Intel.TButton` padding and rebalanced buttons across Rows 1 & 2 so **`🧾 Solicitudes`** and the daily quota badge are always clearly visible inside 960px without clipping.
+
 ## [1.0.50] - 2026-12-29
 ### Added
 - **3-Way Applicant Background Screening (`bot/lua_scripts.py`, `bot/lastz_agent.py`, `bot/intel_radar.py`, `bot/intel_tab.py`):**

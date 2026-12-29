@@ -37,70 +37,79 @@ class IntelTab(ttk.Frame):
 
     # ---------------- Construccion UI ----------------
     def _build_ui(self):
-        # Fila 1: Servidores + escaneo + cuota + accesos web (SvS/Estados/Comparar)
+        # Estilo compacto para botones de barra Intel (evita desborde a 960px)
+        try:
+            st = ttk.Style(self)
+            st.configure('Intel.TButton', padding=(8, 4))
+        except Exception:
+            pass
+
+        # Fila 1: Servidores + escaneo + cuota + API key + Solicitudes + badge cuota
         top = ttk.Frame(self)
         top.pack(fill='x', padx=8, pady=(8, 4))
 
         ttk.Label(top, text=_('Servidores:')).pack(side='left')
         self.var_servers = tk.StringVar()
-        ent_s = ttk.Entry(top, textvariable=self.var_servers, width=13)
+        ent_s = ttk.Entry(top, textvariable=self.var_servers, width=12)
         ent_s.pack(side='left', padx=(4, 4))
         ent_s.bind('<Return>', lambda _e: self._start_scan())
 
         self.btn_scan = ttk.Button(
-            top, text=_('Escanear'), command=self._start_scan)
+            top, text=_('Escanear'), style='Intel.TButton',
+            command=self._start_scan)
         self.btn_scan.pack(side='left', padx=2)
         self.btn_stop = ttk.Button(
-            top, text=_('Detener'), command=self._stop_scan, state='disabled')
+            top, text=_('Detener'), style='Intel.TButton',
+            command=self._stop_scan, state='disabled')
         self.btn_stop.pack(side='left', padx=2)
-
-        ttk.Button(top, text=_('Cuota'), command=self._check_quota).pack(
-            side='left', padx=(6, 2))
-        ttk.Button(top, text=_('🔑 Key'), command=self._open_key_dialog).pack(
-            side='left', padx=2)
-        ttk.Button(top, text=_('🌐 SvS'), command=self._open_svs).pack(
-            side='left', padx=(6, 2))
-        ttk.Button(top, text=_('🌎 Estados'),
-                   command=self._open_all_states).pack(side='left', padx=2)
-        ttk.Button(top, text=_('⚖ Comparar'),
-                   command=lambda: webbrowser.open(ir.compare_web_url())
-                   ).pack(side='left', padx=2)
+        ttk.Button(top, text=_('Cuota'), style='Intel.TButton',
+                   command=self._check_quota).pack(side='left', padx=(6, 2))
+        ttk.Button(top, text=_('🔑 Key'), style='Intel.TButton',
+                   command=self._open_key_dialog).pack(side='left', padx=2)
         self.btn_applies = ttk.Button(
-            top, text=_('🧾 Solicitudes'), command=self._open_applicants_window)
-        self.btn_applies.pack(side='left', padx=(6, 2))
+            top, text=_('🧾 Solicitudes'), style='Intel.TButton',
+            command=self._open_applicants_window)
+        self.btn_applies.pack(side='left', padx=(8, 2))
 
         self.lbl_quota = tk.Label(
             top, text=_('Sin API key'), bg='#21252b', fg='#e5c07b',
             font=('Segoe UI', 9, 'bold'), padx=8, pady=3)
         self.lbl_quota.pack(side='right', padx=(4, 0))
 
-        # Fila 2: Busquedas rapidas (1 req) + exportar
+        # Fila 2: Busquedas rapidas (1 req) + accesos web (SvS/Estados/Comparar) + exportar
         bar2 = ttk.Frame(self)
         bar2.pack(fill='x', padx=8, pady=(2, 4))
 
-        ttk.Label(bar2, text=_('Alianza (1 req):')).pack(side='left')
+        ttk.Label(bar2, text=_('Alianza:')).pack(side='left')
         self.var_q_srv = tk.StringVar()
         ttk.Entry(bar2, textvariable=self.var_q_srv, width=5).pack(
-            side='left', padx=(4, 2))
+            side='left', padx=(3, 2))
         self.var_q_ally = tk.StringVar()
-        e_al = ttk.Entry(bar2, textvariable=self.var_q_ally, width=12)
+        e_al = ttk.Entry(bar2, textvariable=self.var_q_ally, width=10)
         e_al.pack(side='left', padx=(0, 3))
         e_al.bind('<Return>', lambda _e: self._lookup_alliance())
-        ttk.Button(bar2, text=_('Buscar'), command=self._lookup_alliance).pack(
-            side='left', padx=(0, 10))
+        ttk.Button(bar2, text=_('Buscar'), style='Intel.TButton',
+                   command=self._lookup_alliance).pack(side='left', padx=(0, 8))
 
-        ttk.Label(bar2, text=_('Jugador (1 req):')).pack(side='left')
+        ttk.Label(bar2, text=_('Jugador:')).pack(side='left')
         self.var_q_plr = tk.StringVar()
-        e_pl = ttk.Entry(bar2, textvariable=self.var_q_plr, width=13)
-        e_pl.pack(side='left', padx=(4, 3))
+        e_pl = ttk.Entry(bar2, textvariable=self.var_q_plr, width=12)
+        e_pl.pack(side='left', padx=(3, 3))
         e_pl.bind('<Return>', lambda _e: self._lookup_player())
-        ttk.Button(bar2, text=_('Buscar'), command=self._lookup_player).pack(
-            side='left', padx=(0, 8))
+        ttk.Button(bar2, text=_('Buscar'), style='Intel.TButton',
+                   command=self._lookup_player).pack(side='left', padx=(0, 6))
 
-        ttk.Button(bar2, text=_('Exportar HTML'),
+        ttk.Button(bar2, text='HTML', style='Intel.TButton',
                    command=self._export_html).pack(side='right', padx=2)
-        ttk.Button(bar2, text=_('Exportar CSV'),
+        ttk.Button(bar2, text='CSV', style='Intel.TButton',
                    command=self._export_csv).pack(side='right', padx=2)
+        ttk.Button(bar2, text=_('⚖ Comparar'), style='Intel.TButton',
+                   command=lambda: webbrowser.open(ir.compare_web_url())
+                   ).pack(side='right', padx=2)
+        ttk.Button(bar2, text=_('🌎 Estados'), style='Intel.TButton',
+                   command=self._open_all_states).pack(side='right', padx=2)
+        ttk.Button(bar2, text=_('🌐 SvS'), style='Intel.TButton',
+                   command=self._open_svs).pack(side='right', padx=2)
 
         # Fila 3: Franja de servidores (incluye indexados con 0 alianzas + clic derecho)
         self.srv_strip = tk.Frame(self, bg='#282c34')
