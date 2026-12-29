@@ -399,6 +399,62 @@ EN = {
     'Sin escuadrones registrados en Last Z Radar para este comandante.\n':
     'No squads recorded on Last Z Radar for this commander.\n',
     'Cerrar': 'Close',
+    'Escanear': 'Scan', '🔑 Key': '🔑 Key', '🌐 SvS': '🌐 SvS',
+    '🌎 Estados': '🌎 States', '⚖ Comparar': '⚖ Compare',
+    'Ver srv:': 'Server:',
+    'Solo competitivas (≥1B / ≥25m)': 'Active only (≥1B / ≥25m)',
+    'HQ: 30+·27-29·24-26·≤23': 'HQ: 30+·27-29·24-26·≤23',
+    'HQ Ø/Mx': 'HQ Avg/Mx', 'Dist. HQ': 'HQ Dist', 'Top': 'Top', 'Radar': 'Radar',
+    'Listo · Doble clic en alianza -> Dossier + Tropas + Coords · Clic derecho en servidor para escanear solo ese':
+    'Ready · Double-click alliance -> Dossier + Troops + Coords · Right-click server card to scan just that server',
+    'Sin servidores indexados aún — pulsa Escanear (o busca 1 alianza) para empezar.':
+    'No indexed servers yet — click Scan (or look up 1 alliance) to begin.',
+    '▶ Escanear solo servidor #%d': '▶ Scan server #%d only',
+    '🌐 Ver Estado #%d (web) ↗': '🌐 State #%d (web) ↗',
+    '🌐 SvS / Emparejamiento #%d ↗': '🌐 SvS / Matchups #%d ↗',
+    '🗺 Mapa en vivo #%d ↗': '🗺 Live Map #%d ↗',
+    '%d alianzas (%d srvs)': '%d alliances (%d srvs)',
+    ' · %d pequeñas ocultas': ' · %d small hidden',
+    'Catálogo global LastZRadar: %d servidores activos (#%d – #%d) · abierto en navegador':
+    'LastZRadar global catalog: %d active servers (#%d – #%d) · opened in browser',
+    'Confirmar escaneo de %d servidores': 'Confirm scanning %d servers',
+    'Escanear %d servidores completos consume aprox. ~%d peticiones '
+    '(te quedan ~%d hoy; se detendrá automáticamente al llegar a 25 de reserva).\n\n'
+    'Consejo: para comparar 2 servidores específicos (ej. el tuyo y un rival), '
+    'escribe solo esos 2 números o haz clic derecho en una tarjeta de servidor.\n\n'
+    '¿Continuar con el escaneo de los %d servidores?':
+    'Scanning %d full servers uses ~%d requests '
+    '(~%d remaining today; auto-stops at 25 reserve).\n\n'
+    'Tip: to compare 2 specific servers, enter just those 2 numbers '
+    'or right-click a single server card.\n\n'
+    'Continue scanning all %d servers?',
+    '📍 Copiar Hive (%s)': '📍 Copy Hive (%s)',
+    'Hive copiado: %s': 'Hive copied: %s',
+    '🗺 Ver Hive en Mapa ↗': '🗺 View Hive on Map ↗',
+    'Poder: %s  |  Miembros: %d/%d  |  Matanzas: %s  |  Líder: %s%s':
+    'Power: %s  |  Members: %d/%d  |  Kills: %s  |  Leader: %s%s',
+    'Distribución HQ (Prom %.1f · Máx %d):  %s':
+    'HQ Breakdown (Avg %.1f · Max %d):  %s',
+    'Esc. #1': 'Sq #1', 'Tropas / Facción (Esc. #1)': 'Troops / Faction (Sq #1)',
+    'Coords / Mapa': 'Coords / Map',
+    'sin escuadrones': 'no squads', '— (doble clic)': '— (double-click)',
+    'Cargando tropas y escuadrones del Top %d...': 'Loading Top %d troops & squads...',
+    'Top %d enriquecido (doble clic en un jugador para ver 4 escuadrones).':
+    'Top %d enriched (double-click a player to inspect all 4 squads).',
+    'Cargando ficha, tropas y escuadrones (1 req)...':
+    'Loading profile, troops & squads (1 req)...',
+    '🔍 Ver Ficha + Tropas / 4 Escuadrones': '🔍 Open Profile + Troops / 4 Squads',
+    '📍 Copiar coords (%s)': '📍 Copy coords (%s)',
+    '📍 Copiar con servidor (%s)': '📍 Copy with server (%s)',
+    'Copiado: %s': 'Copied: %s',
+    '🗺 Abrir ubicación en Mapa ↗': '🗺 Open location on Map ↗',
+    '🌐 Perfil LastZRadar ↗': '🌐 LastZRadar Profile ↗',
+    '🗺 Hive': '🗺 Hive',
+    'Clic derecho en cualquier miembro -> copiar coordenadas para el juego o abrir en mapa · Doble clic -> ver tropas y 4 escuadrones.':
+    'Right-click any member -> copy in-game coords or open map · Double-click -> inspect troops & all 4 squads.',
+    'Escuadrones, Tipo de Tropas y Héroes (hasta 4):':
+    'Squads, Troop Types & Heroes (up to 4):',
+    '📍 Copiar %s': '📍 Copy %s', '🗺 Ver en Mapa ↗': '🗺 Open Map ↗',
 }
 
 ABOUT_EN = (

@@ -8,6 +8,7 @@ no competir por locks ni gastar cuota diaria repetidamente.
 API key: se lee SOLO desde config.local.json ('lastzradar_api_key') o variable
 de entorno LASTZRADAR_API_KEY. Nunca se guarda en config.json ni se imprime.
 """
+import collections
 import csv
 import datetime as dt
 import gzip
@@ -16,6 +17,7 @@ import json
 import os
 import re
 import sqlite3
+import statistics
 import time
 import urllib.error
 import urllib.parse
@@ -50,7 +52,16 @@ CREATE TABLE IF NOT EXISTS alliances (
     top_power INTEGER NOT NULL DEFAULT 0,
     roster_complete INTEGER NOT NULL DEFAULT 0,
     fetched_at INTEGER NOT NULL DEFAULT 0,
-    raw_json TEXT NOT NULL DEFAULT '{}'
+    raw_json TEXT NOT NULL DEFAULT '{}',
+    srv_rank INTEGER NOT NULL DEFAULT 0,
+    radar_updated_at INTEGER NOT NULL DEFAULT 0,
+    hq_max INTEGER NOT NULL DEFAULT 0,
+    hq_avg REAL NOT NULL DEFAULT 0,
+    hq_27_29 INTEGER NOT NULL DEFAULT 0,
+    hq_24_26 INTEGER NOT NULL DEFAULT 0,
+    hq_le_23 INTEGER NOT NULL DEFAULT 0,
+    hive_x INTEGER,
+    hive_y INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_alliances_srv_pwr
     ON alliances(server, power DESC);
@@ -80,7 +91,10 @@ CREATE TABLE IF NOT EXISTS players (
     squads_json TEXT NOT NULL DEFAULT '[]',
     prev_names_json TEXT NOT NULL DEFAULT '[]',
     fetched_at INTEGER NOT NULL DEFAULT 0,
-    raw_json TEXT NOT NULL DEFAULT '{}'
+    raw_json TEXT NOT NULL DEFAULT '{}',
+    pos_x INTEGER,
+    pos_y INTEGER,
+    radar_updated_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_players_alliance
     ON players(alliance_id, power DESC);
@@ -89,6 +103,30 @@ CREATE TABLE IF NOT EXISTS meta (
     v TEXT NOT NULL DEFAULT ''
 );
 """
+
+_ALLIANCE_EXTRA_COLS = (
+    ('srv_rank', 'INTEGER NOT NULL DEFAULT 0'),
+    ('radar_updated_at', 'INTEGER NOT NULL DEFAULT 0'),
+    ('hq_max', 'INTEGER NOT NULL DEFAULT 0'),
+    ('hq_avg', 'REAL NOT NULL DEFAULT 0'),
+    ('hq_27_29', 'INTEGER NOT NULL DEFAULT 0'),
+    ('hq_24_26', 'INTEGER NOT NULL DEFAULT 0'),
+    ('hq_le_23', 'INTEGER NOT NULL DEFAULT 0'),
+    ('hive_x', 'INTEGER'),
+    ('hive_y', 'INTEGER'),
+)
+
+_PLAYER_EXTRA_COLS = (
+    ('pos_x', 'INTEGER'),
+    ('pos_y', 'INTEGER'),
+    ('radar_updated_at', 'INTEGER NOT NULL DEFAULT 0'),
+)
+
+_FACTION_SHORT = {
+    'Wings of Dawn': 'WoD',
+    'Blood Rose': 'BR',
+    'Guard of Order': 'GoO',
+}
 
 
 class RadarError(Exception):
@@ -171,6 +209,149 @@ def fmt_age(ts):
     return '%.1fd' % (sec / 86400.0)
 
 
+def format_game_coords(x, y, server=None):
+    """Formato de coordenadas legible/copiable para Last Z."""
+    if x is None or y is None:
+        return '—'
+    try:
+        xi, yi = int(x), int(y)
+    except (TypeError, ValueError):
+        return '—'
+    if server:
+        return 'S:%d X:%d Y:%d' % (int(server), xi, yi)
+    return 'X:%d Y:%d' % (xi, yi)
+
+
+def hq_distribution(members):
+    """Distribucion completa de niveles HQ de una lista de miembros."""
+    lvs = []
+    exact = collections.Counter()
+    b30 = b28p = b27_29 = b24_26 = b_le23 = 0
+    for m in (members or []):
+        if not isinstance(m, dict):
+            continue
+        hq = int(m.get('hq_level') or 0)
+        if hq <= 0:
+            continue
+        lvs.append(hq)
+        exact[hq] += 1
+        if hq >= 30:
+            b30 += 1
+        elif hq >= 27:
+            b27_29 += 1
+        elif hq >= 24:
+            b24_26 += 1
+        else:
+            b_le23 += 1
+        if hq >= 28:
+            b28p += 1
+    hq_max = max(lvs) if lvs else 0
+    hq_avg = round(sum(lvs) / float(len(lvs)), 1) if lvs else 0.0
+
+    # Resumen nivel por nivel para Dossier
+    parts = []
+    if b30:
+        parts.append('HQ30+: %d' % b30)
+    for lv in (29, 28, 27, 26, 25, 24):
+        if exact.get(lv):
+            parts.append('HQ%d: %d' % (lv, exact[lv]))
+    if b_le23:
+        parts.append('≤23: %d' % b_le23)
+    detail = ' | '.join(parts) if parts else '—'
+    compact = '%d·%d·%d·%d' % (b30, b27_29, b24_26, b_le23)
+    return {
+        'max': hq_max,
+        'avg': hq_avg,
+        'b30': b30,
+        'b28_plus': b28p,
+        'b27_29': b27_29,
+        'b24_26': b24_26,
+        'b_le23': b_le23,
+        'exact': dict(exact),
+        'compact': compact,
+        'detail': detail,
+    }
+
+
+def alliance_hive_coords(members):
+    """Calcula la posicion mediana (Hive) de los miembros con coordenadas."""
+    xs, ys = [], []
+    for m in (members or []):
+        if not isinstance(m, dict):
+            continue
+        x, y = m.get('x'), m.get('y')
+        if x is not None and y is not None:
+            try:
+                xs.append(int(x))
+                ys.append(int(y))
+            except (TypeError, ValueError):
+                pass
+    if not xs:
+        return None, None
+    return int(round(statistics.median(xs))), int(round(statistics.median(ys)))
+
+
+def extract_alliance_power_rank(raw):
+    """Extrae el puesto oficial del servidor desde raw['ranks']."""
+    if not isinstance(raw, dict):
+        return 0
+    for r in (raw.get('ranks') or []):
+        if isinstance(r, dict) and r.get('board') == 'alliance_power':
+            try:
+                return int(r.get('pos') or 0)
+            except (TypeError, ValueError):
+                pass
+    return 0
+
+
+def summarize_player_squads(player):
+    """Resume el escuadron principal: poder, tipo/tier de tropa y faccion."""
+    squads = (player.get('squads') if isinstance(player, dict) else None) or []
+    valid = [s for s in squads if isinstance(s, dict)]
+    if not valid:
+        return {
+            'sq1_power': 0,
+            'troop_label': '',
+            'faction_label': '',
+            'short_label': '',
+            'squad_count': 0,
+        }
+    valid.sort(key=lambda s: int(s.get('power') or 0), reverse=True)
+    s1 = valid[0]
+    sq1_pwr = int(s1.get('power') or 0)
+
+    # Tropas del escuadron principal (tier + nombre exacto)
+    tts = [t for t in (s1.get('troop_types') or []) if isinstance(t, dict)]
+    tts.sort(key=lambda t: (int(t.get('tier') or 0), int(t.get('count') or 0)), reverse=True)
+    troop_lbl = ''
+    if tts:
+        t0 = tts[0]
+        tier = t0.get('tier')
+        nm = str(t0.get('name') or '').strip()
+        troop_lbl = ('T%s %s' % (tier, nm)).strip() if tier else nm
+
+    # Faccion dominante de los 5 heroes del escuadron #1
+    fac_cnt = collections.Counter()
+    for h in (s1.get('heroes') or []):
+        if isinstance(h, dict) and h.get('faction'):
+            fac_cnt[str(h['faction'])] += 1
+    fac_lbl = ''
+    fac_short = ''
+    if fac_cnt:
+        top_fac, cnt = fac_cnt.most_common(1)[0]
+        fac_lbl = '%d× %s' % (cnt, top_fac)
+        fac_short = '%d×%s' % (cnt, _FACTION_SHORT.get(top_fac, top_fac[:4]))
+
+    parts = [x for x in (troop_lbl, fac_short) if x]
+    return {
+        'sq1_power': sq1_pwr,
+        'troop_label': troop_lbl,
+        'faction_label': fac_lbl,
+        'short_label': ' · '.join(parts),
+        'squad_count': len(valid),
+    }
+
+
 def _local_cfg_path(base_dir):
     return os.path.join(base_dir, 'config.local.json')
 
@@ -226,6 +407,8 @@ class IntelCache:
         os.makedirs(rank_dir, exist_ok=True)
         with self._conn() as con:
             con.executescript(CACHE_SCHEMA)
+            self._migrate(con)
+            self._backfill_derived(con)
 
     def _conn(self):
         con = sqlite3.connect(self.db_path, timeout=15)
@@ -236,6 +419,60 @@ class IntelCache:
         except Exception:
             pass
         return con
+
+    @staticmethod
+    def _migrate(con):
+        for tbl, extras in (('alliances', _ALLIANCE_EXTRA_COLS),
+                            ('players', _PLAYER_EXTRA_COLS)):
+            cols = {r['name'] for r in con.execute('PRAGMA table_info(%s)' % tbl)}
+            for col, decl in extras:
+                if col not in cols:
+                    con.execute('ALTER TABLE %s ADD COLUMN %s %s' % (tbl, col, decl))
+
+    @staticmethod
+    def _backfill_derived(con):
+        """Rellena columnas nuevas (hq_avg, srv_rank, radar_updated_at, hive_x/y)
+        para filas cacheadas en versiones anteriores sin gastar cuota API."""
+        rows = con.execute(
+            "SELECT alliance_id, raw_json FROM alliances "
+            "WHERE (hq_avg = 0 OR radar_updated_at = 0) AND raw_json != '{}'"
+        ).fetchall()
+        for r in rows:
+            try:
+                raw = json.loads(r['raw_json'])
+            except Exception:
+                continue
+            members = raw.get('members') or []
+            hd = hq_distribution(members)
+            hx, hy = alliance_hive_coords(members)
+            rk = extract_alliance_power_rank(raw)
+            rup = int(raw.get('updated_at') or 0)
+            con.execute(
+                """UPDATE alliances
+                   SET srv_rank=?, radar_updated_at=?, hq_max=?, hq_avg=?,
+                       hq30_count=?, hq28_plus=?, hq_27_29=?, hq_24_26=?,
+                       hq_le_23=?, hive_x=?, hive_y=?
+                   WHERE alliance_id=?""",
+                (rk, rup, hd['max'], hd['avg'], hd['b30'], hd['b28_plus'],
+                 hd['b27_29'], hd['b24_26'], hd['b_le23'], hx, hy, r['alliance_id']),
+            )
+        prows = con.execute(
+            "SELECT uid, raw_json FROM players "
+            "WHERE radar_updated_at = 0 AND raw_json != '{}'"
+        ).fetchall()
+        for r in prows:
+            try:
+                raw = json.loads(r['raw_json'])
+            except Exception:
+                continue
+            loc = raw.get('location') if isinstance(raw.get('location'), dict) else {}
+            px = raw.get('x') if raw.get('x') is not None else loc.get('x')
+            py = raw.get('y') if raw.get('y') is not None else loc.get('y')
+            rup = int(raw.get('updated_at') or 0)
+            con.execute(
+                'UPDATE players SET pos_x=?, pos_y=?, radar_updated_at=? WHERE uid=?',
+                (px, py, rup, r['uid']),
+            )
 
     def set_meta(self, k, v):
         val = json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v
@@ -300,18 +537,15 @@ class IntelCache:
         gift = int(data.get('gift_level') or 0)
         lang_v = str(data.get('language') or '')
         members = data.get('members') or []
-        hq30 = 0
-        hq28 = 0
+        hd = hq_distribution(members)
+        hx, hy = alliance_hive_coords(members)
+        srv_rk = extract_alliance_power_rank(data)
+        rup = int(data.get('updated_at') or 0)
         tot_kills = 0
         top_pwr = 0
         for m in members:
             if not isinstance(m, dict):
                 continue
-            hq = int(m.get('hq_level') or 0)
-            if hq >= 30:
-                hq30 += 1
-            if hq >= 28:
-                hq28 += 1
             tot_kills += int(m.get('kills') or 0)
             mp = int(m.get('power') or 0)
             if mp > top_pwr:
@@ -329,10 +563,15 @@ class IntelCache:
                 """INSERT OR REPLACE INTO alliances
                    (alliance_id, server, tag, name, power, member_count, max_members,
                     leader, gift_level, language, hq30_count, hq28_plus, total_kills,
-                    top_power, roster_complete, fetched_at, raw_json)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    top_power, roster_complete, fetched_at, raw_json,
+                    srv_rank, radar_updated_at, hq_max, hq_avg,
+                    hq_27_29, hq_24_26, hq_le_23, hive_x, hive_y)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                           ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (aid, srv, tag, name, power, m_cnt, max_m, leader, gift, lang_v,
-                 hq30, hq28, tot_kills, top_pwr, rc, now, raw),
+                 hd['b30'], hd['b28_plus'], tot_kills, top_pwr, rc, now, raw,
+                 srv_rk, rup, hd['max'], hd['avg'],
+                 hd['b27_29'], hd['b24_26'], hd['b_le23'], hx, hy),
             )
         return aid
 
@@ -359,13 +598,17 @@ class IntelCache:
             return None
         return self._row_to_alliance(row, include_raw=True)
 
-    def list_alliances(self, servers=None, search='', limit=500):
+    def list_alliances(self, servers=None, search='', limit=500,
+                       min_power=0, min_members=0):
         sql = 'SELECT * FROM alliances WHERE 1=1'
         params = []
         if servers:
             ph = ','.join('?' for _ in servers)
             sql += ' AND server IN (%s)' % ph
             params.extend(int(s) for s in servers)
+        if min_power > 0 or min_members > 0:
+            sql += ' AND (power >= ? OR member_count >= ?)'
+            params.extend([int(min_power or 10**18), int(min_members or 10**9)])
         if search:
             q = '%%%s%%' % search.strip().lower()
             sql += ' AND (LOWER(tag) LIKE ? OR LOWER(name) LIKE ? OR LOWER(leader) LIKE ?)'
@@ -376,8 +619,18 @@ class IntelCache:
             rows = con.execute(sql, params).fetchall()
         return [self._row_to_alliance(r, include_raw=False) for r in rows]
 
-    def server_summaries(self, servers=None):
-        """Resumen agregado por servidor de lo que esta en cache."""
+    def count_alliances(self, servers=None):
+        sql = 'SELECT COUNT(*) FROM alliances'
+        params = []
+        if servers:
+            ph = ','.join('?' for _ in servers)
+            sql += ' WHERE server IN (%s)' % ph
+            params.extend(int(s) for s in servers)
+        with self._conn() as con:
+            return int(con.execute(sql, params).fetchone()[0])
+
+    def server_summaries(self, servers=None, include_indexed=True):
+        """Resumen agregado por servidor (incluye servidores indexados con 0 alianzas)."""
         sql = """
             SELECT server,
                    COUNT(*) AS cached_alliances,
@@ -385,6 +638,7 @@ class IntelCache:
                    MAX(power) AS top_alliance_power,
                    SUM(hq30_count) AS hq30_total,
                    SUM(hq28_plus) AS hq28_total,
+                   SUM(hq_27_29) AS hq27_29_total,
                    SUM(total_kills) AS kills_total,
                    MAX(fetched_at) AS last_fetch
             FROM alliances
@@ -398,22 +652,32 @@ class IntelCache:
         with self._conn() as con:
             rows = con.execute(sql, params).fetchall()
             idx_rows = con.execute('SELECT * FROM server_index').fetchall()
+        ally_map = {int(r['server']): dict(r) for r in rows}
         idx_map = {int(r['server']): dict(r) for r in idx_rows}
+
+        srv_set = set(ally_map.keys())
+        if include_indexed:
+            if servers:
+                srv_set.update(int(s) for s in servers if int(s) in idx_map)
+            else:
+                srv_set.update(idx_map.keys())
+
         out = []
-        for r in rows:
-            s = int(r['server'])
+        for s in sorted(srv_set):
+            r = ally_map.get(s, {})
             ix = idx_map.get(s, {})
             out.append({
                 'server': s,
-                'cached_alliances': int(r['cached_alliances'] or 0),
+                'cached_alliances': int(r.get('cached_alliances') or 0),
                 'known_alliances': int(ix.get('alliance_count') or 0),
                 'known_players': int(ix.get('player_count') or 0),
-                'total_power': int(r['total_power'] or 0),
-                'top_alliance_power': int(r['top_alliance_power'] or 0),
-                'hq30_total': int(r['hq30_total'] or 0),
-                'hq28_total': int(r['hq28_total'] or 0),
-                'kills_total': int(r['kills_total'] or 0),
-                'last_fetch': int(r['last_fetch'] or 0),
+                'total_power': int(r.get('total_power') or 0),
+                'top_alliance_power': int(r.get('top_alliance_power') or 0),
+                'hq30_total': int(r.get('hq30_total') or 0),
+                'hq28_total': int(r.get('hq28_total') or 0),
+                'hq27_29_total': int(r.get('hq27_29_total') or 0),
+                'kills_total': int(r.get('kills_total') or 0),
+                'last_fetch': int(r.get('last_fetch') or ix.get('fetched_at') or 0),
             })
         return out
 
@@ -429,6 +693,9 @@ class IntelCache:
         sh = data.get('shield') if isinstance(data.get('shield'), dict) else {}
         squads = data.get('squads') if isinstance(data.get('squads'), list) else []
         prev = data.get('previous_names') if isinstance(data.get('previous_names'), list) else []
+        px = data.get('x') if data.get('x') is not None else loc.get('x')
+        py = data.get('y') if data.get('y') is not None else loc.get('y')
+        rup = int(data.get('updated_at') or 0)
         with self._conn() as con:
             con.execute(
                 """INSERT OR REPLACE INTO players
@@ -436,8 +703,9 @@ class IntelCache:
                     kills, hq_level, vip, army_power, hero_power, vehicle_power,
                     science_power, building_power, troops_lost, battles_won, battles_lost,
                     visiting, loc_server, shield_active, shield_ends_at,
-                    squads_json, prev_names_json, fetched_at, raw_json)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    squads_json, prev_names_json, fetched_at, raw_json,
+                    pos_x, pos_y, radar_updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     uid, srv, str(data.get('name') or ''),
                     str(ally.get('id') or ''), str(ally.get('tag') or ''),
@@ -457,6 +725,7 @@ class IntelCache:
                     json.dumps(squads, ensure_ascii=False),
                     json.dumps(prev, ensure_ascii=False),
                     now, json.dumps(data, ensure_ascii=False),
+                    px, py, rup,
                 ),
             )
         return uid
@@ -489,9 +758,14 @@ class IntelCache:
 
     @staticmethod
     def _row_to_alliance(row, include_raw=False):
+        b30 = int(row['hq30_count'] or 0)
+        b27 = int(row['hq_27_29'] or 0)
+        b24 = int(row['hq_24_26'] or 0)
+        ble = int(row['hq_le_23'] or 0)
         d = {
             'id': row['alliance_id'],
             'server': int(row['server']),
+            'srv_rank': int(row['srv_rank'] or 0),
             'tag': row['tag'],
             'name': row['name'],
             'power': int(row['power']),
@@ -500,12 +774,21 @@ class IntelCache:
             'leader': row['leader'],
             'gift_level': int(row['gift_level']),
             'language': row['language'],
-            'hq30_count': int(row['hq30_count']),
-            'hq28_plus': int(row['hq28_plus']),
+            'hq30_count': b30,
+            'hq28_plus': int(row['hq28_plus'] or 0),
+            'hq_max': int(row['hq_max'] or 0),
+            'hq_avg': float(row['hq_avg'] or 0.0),
+            'hq_27_29': b27,
+            'hq_24_26': b24,
+            'hq_le_23': ble,
+            'hq_compact': '%d·%d·%d·%d' % (b30, b27, b24, ble),
+            'hive_x': row['hive_x'],
+            'hive_y': row['hive_y'],
             'total_kills': int(row['total_kills']),
             'top_power': int(row['top_power']),
             'roster_complete': bool(row['roster_complete']),
             'fetched_at': int(row['fetched_at']),
+            'radar_updated_at': int(row['radar_updated_at'] or 0),
         }
         if include_raw:
             try:
@@ -515,9 +798,11 @@ class IntelCache:
                 d['notice'] = raw.get('notice') or ''
                 d['intro'] = raw.get('intro') or ''
                 d['ranks'] = raw.get('ranks') or []
+                d['hq_dist'] = hq_distribution(d['members'])
             except Exception:
                 d['raw'] = {}
                 d['members'] = []
+                d['hq_dist'] = hq_distribution([])
         return d
 
     @staticmethod
@@ -535,6 +820,7 @@ class IntelCache:
             d['raw'] = json.loads(row['raw_json'] or '{}')
         except Exception:
             d['raw'] = {}
+        d['squad_summary'] = summarize_player_squads(d)
         return d
 
 
@@ -595,7 +881,6 @@ class RadarClient:
         url = API_BASE + path
         _, text, hdrs = self._http_get(url, auth=auth)
         data = json.loads(text)
-        # Actualizar cuota desde respuesta o headers
         q = None
         if isinstance(data, dict) and isinstance(data.get('quota'), dict):
             q = dict(data['quota'])
@@ -630,6 +915,18 @@ class RadarClient:
                 self.cache.set_meta('quota', self.last_quota)
         return self.last_quota
 
+    def discover_all_servers(self, max_age_sec=86400):
+        """Lista TODOS los servidores indexados en lastzradar.com via sitemap.xml (0 cuota API)."""
+        if self.cache and max_age_sec > 0:
+            cached = self.cache.get_meta('all_servers')
+            if isinstance(cached, dict) and (int(time.time()) - int(cached.get('ts', 0))) <= max_age_sec:
+                return cached.get('servers') or []
+        _, xml_txt, _ = self._http_get(SITE_BASE + '/sitemap.xml', auth=False)
+        srvs = sorted({int(m) for m in re.findall(r'/sitemaps/alliances-(\d+)\.xml', xml_txt)})
+        if self.cache and srvs:
+            self.cache.set_meta('all_servers', {'ts': int(time.time()), 'servers': srvs})
+        return srvs
+
     def discover_server_alliances(self, server, max_age_sec=86400):
         """Lee los sitemaps publicos de un servidor (0 costo de cuota API)
         para listar todos sus alliance_id y conteo de jugadores."""
@@ -641,7 +938,6 @@ class RadarClient:
         _, axml, _ = self._http_get(
             '%s/sitemaps/alliances-%d.xml' % (SITE_BASE, srv), auth=False)
         aids = re.findall(r'id=([A-Za-z0-9_-]+)', axml)
-        # dedup preservando orden
         seen = set()
         uniq = []
         for a in aids:
@@ -664,6 +960,20 @@ class RadarClient:
             'player_count': p_cnt,
             'fetched_at': int(time.time()),
         }
+
+    def estimate_pending_requests(self, servers, max_age_sec=86400):
+        """Calcula cuantas alianzas faltan por descargar en `servers` usando sitemaps (0 cuota)."""
+        total = 0
+        cached_cnt = 0
+        for srv in [int(s) for s in servers]:
+            info = self.discover_server_alliances(srv, max_age_sec=max_age_sec)
+            ids = info.get('alliance_ids') or []
+            total += len(ids)
+            if self.cache and max_age_sec > 0:
+                for aid in ids:
+                    if self.cache.get_alliance(aid, max_age_sec=max_age_sec):
+                        cached_cnt += 1
+        return {'total': total, 'cached': cached_cnt, 'pending': max(0, total - cached_cnt)}
 
     def get_alliance_by_id(self, alliance_id, max_age_sec=21600):
         aid = str(alliance_id).strip()
@@ -731,9 +1041,8 @@ class RadarClient:
         return data
 
     def scan_servers(self, servers, max_age_sec=86400, reserve_quota=25,
-                     delay_sec=0.12, progress_cb=None, stop_event=None):
-        """Escanea todas las alianzas de los servidores indicados usando
-        descubrimiento gratuito por sitemap + cache SQLite + reserva de cuota."""
+                     delay_sec=0.10, progress_cb=None, stop_event=None):
+        """Escanea alianzas de los servidores indicados usando sitemaps + cache SQLite."""
         srvs = [int(s) for s in servers]
         q_info = self.quota()
         rem = int(q_info.get('remaining', 1000))
@@ -759,12 +1068,11 @@ class RadarClient:
         for i, (srv, aid) in enumerate(all_tasks, 1):
             if stop_event and stop_event.is_set():
                 break
-            # Si ya esta en cache vigente, 0 peticiones de cuota
             if self.cache and max_age_sec > 0:
                 hit = self.cache.get_alliance(aid, max_age_sec=max_age_sec)
                 if hit:
                     cached_hits += 1
-                    if progress_cb and (i % 10 == 0 or i == total):
+                    if progress_cb and (i % 15 == 0 or i == total):
                         progress_cb(i, total, 'Srv #%d · cache (%d/%d)' % (srv, i, total), self.last_quota)
                     continue
             rem_now = int(self.last_quota.get('remaining', rem))
@@ -783,7 +1091,7 @@ class RadarClient:
                     if progress_cb:
                         progress_cb(i, total, 'Detenido (%s)' % e, self.last_quota)
                     break
-            if progress_cb and (i % 3 == 0 or i == total):
+            if progress_cb and (fetched % 5 == 0 or i == total):
                 progress_cb(
                     i, total,
                     'Srv #%d · %d/%d (nuevas:%d · cache:%d)' % (srv, i, total, fetched, cached_hits),
@@ -803,7 +1111,7 @@ class RadarClient:
 
     def enrich_alliance_whales(self, alliance_id, top_n=5, max_age_sec=21600,
                                progress_cb=None, stop_event=None):
-        """Descarga /v1/players/{uid} (escuadrones + desglose + escudo)
+        """Descarga /v1/players/{uid} (escuadrones + tropas + desglose + escudo)
         para los Top N miembros mas fuertes de una alianza."""
         ally, _ = self.get_alliance_by_id(alliance_id, max_age_sec=max_age_sec)
         if not ally:
@@ -818,23 +1126,45 @@ class RadarClient:
             if stop_event and stop_event.is_set():
                 break
             if progress_cb:
-                progress_cb(i, len(members), 'Escuadrones: %s (%d/%d)' % (m.get('name', '?'), i, len(members)), self.last_quota)
+                progress_cb(i, len(members), 'Tropas/Escuadrones: %s (%d/%d)' % (m.get('name', '?'), i, len(members)), self.last_quota)
             try:
                 p, _ = self.get_player(m['uid'], max_age_sec=max_age_sec)
                 if p:
                     out.append(p)
             except RadarError:
                 pass
-            time.sleep(0.1)
+            time.sleep(0.08)
         return out
 
 
-# ---------------- Exportadores (CSV / HTML / Resumen) ----------------
+# ---------------- URLs oficiales y Exportadores ----------------
 
 def svs_web_url(server=None):
     if server:
         return '%s/svs?map=%d' % (SITE_BASE, int(server))
     return '%s/svs' % SITE_BASE
+
+
+def states_web_url():
+    return '%s/states' % SITE_BASE
+
+
+def compare_web_url():
+    return '%s/compare' % SITE_BASE
+
+
+def state_web_url(server):
+    return '%s/state?server=%d' % (SITE_BASE, int(server))
+
+
+def map_web_url(server, x=None, y=None):
+    base = '%s/map?server=%d' % (SITE_BASE, int(server))
+    if x is not None and y is not None:
+        try:
+            return '%s&x=%d&y=%d' % (base, int(x), int(y))
+        except (TypeError, ValueError):
+            pass
+    return base
 
 
 def alliance_web_url(server, alliance_id):
@@ -852,18 +1182,24 @@ def export_alliances_csv(alliances, out_path):
     with open(out_path, 'w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow([
-            'Server', 'Tag', 'Alliance', 'Power', 'Members', 'MaxMembers',
-            'HQ30+', 'HQ28+', 'TopPlayerPower', 'TotalKills', 'Leader',
-            'GiftLv', 'Language', 'AllianceID', 'URL',
+            'Server', 'SrvRank', 'Tag', 'Alliance', 'Power', 'Members', 'MaxMembers',
+            'HQ_Avg', 'HQ_Max', 'HQ30+', 'HQ27-29', 'HQ24-26', 'HQ<=23',
+            'TopPlayerPower', 'TotalKills', 'Leader', 'HiveCoords',
+            'RadarAge', 'MapURL', 'AllianceURL',
         ])
         for a in alliances:
+            hx, hy = a.get('hive_x'), a.get('hive_y')
             w.writerow([
-                a.get('server', ''), a.get('tag', ''), a.get('name', ''),
+                a.get('server', ''), a.get('srv_rank') or '',
+                a.get('tag', ''), a.get('name', ''),
                 a.get('power', 0), a.get('member_count', 0), a.get('max_members', 0),
-                a.get('hq30_count', 0), a.get('hq28_plus', 0),
+                a.get('hq_avg', 0), a.get('hq_max', 0),
+                a.get('hq30_count', 0), a.get('hq_27_29', 0),
+                a.get('hq_24_26', 0), a.get('hq_le_23', 0),
                 a.get('top_power', 0), a.get('total_kills', 0),
-                a.get('leader', ''), a.get('gift_level', 0),
-                a.get('language', ''), a.get('id', ''),
+                a.get('leader', ''), format_game_coords(hx, hy),
+                fmt_age(a.get('radar_updated_at') or a.get('fetched_at')),
+                map_web_url(a.get('server', 0), hx, hy),
                 alliance_web_url(a.get('server', 0), a.get('id', '')),
             ])
     return out_path
@@ -872,6 +1208,7 @@ def export_alliances_csv(alliances, out_path):
 def export_roster_csv(alliance, out_path, enriched_map=None):
     enriched_map = enriched_map or {}
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    srv = int(alliance.get('server') or 0)
     members = sorted(
         [m for m in (alliance.get('members') or []) if isinstance(m, dict)],
         key=lambda m: int(m.get('power') or 0),
@@ -880,21 +1217,24 @@ def export_roster_csv(alliance, out_path, enriched_map=None):
     with open(out_path, 'w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow([
-            '#', 'Name', 'Rank', 'HQ', 'Power', 'Kills', 'Coords',
+            '#', 'Name', 'Rank', 'HQ', 'Power', 'Kills', 'GameCoords', 'MapURL',
             'ArmyPower', 'HeroPower', 'VehiclePower', 'TopSquadPower',
-            'ShieldActive', 'Visiting', 'UID',
+            'TroopType', 'Squad1Faction', 'ShieldActive', 'Visiting', 'UID',
         ])
         for i, m in enumerate(members, 1):
             uid = str(m.get('uid') or '')
             ep = enriched_map.get(uid) or {}
-            sq = ep.get('squads') or []
-            top_sq = max((int(s.get('power') or 0) for s in sq if isinstance(s, dict)), default=0)
-            coords = ('%s,%s' % (m.get('x'), m.get('y'))) if m.get('x') is not None else '—'
+            ss = ep.get('squad_summary') or summarize_player_squads(ep)
+            mx, my = m.get('x'), m.get('y')
+            coords = format_game_coords(mx, my, server=srv) if mx is not None else '—'
+            murl = map_web_url(srv, mx, my) if mx is not None else ''
             w.writerow([
                 i, m.get('name', ''), 'R%s' % m.get('rank', ''),
                 m.get('hq_level', 0), m.get('power', 0), m.get('kills', 0),
-                coords, ep.get('army_power', ''), ep.get('hero_power', ''),
-                ep.get('vehicle_power', ''), top_sq or '',
+                coords, murl,
+                ep.get('army_power', ''), ep.get('hero_power', ''),
+                ep.get('vehicle_power', ''), ss.get('sq1_power') or '',
+                ss.get('troop_label', ''), ss.get('faction_label', ''),
                 'YES' if ep.get('shield_active') else '',
                 ep.get('loc_server') if ep.get('visiting') else '',
                 uid,
@@ -910,30 +1250,37 @@ def format_alliance_summary(alliance, enriched_map=None):
         key=lambda m: int(m.get('power') or 0),
         reverse=True,
     )
+    hd = alliance.get('hq_dist') or hq_distribution(members)
+    hx, hy = alliance.get('hive_x'), alliance.get('hive_y')
+    rk_s = (' · Rank #%d' % alliance['srv_rank']) if alliance.get('srv_rank') else ''
+    hive_s = (' | Hive: %s' % format_game_coords(hx, hy)) if hx is not None else ''
     lines = [
-        '[%s] %s — Server #%s' % (
-            alliance.get('tag', '?'), alliance.get('name', '?'), alliance.get('server', '?')),
-        'Power: %s | Members: %d/%d | HQ30+: %d | HQ28+: %d | Leader: %s' % (
+        '[%s] %s — Server #%s%s' % (
+            alliance.get('tag', '?'), alliance.get('name', '?'),
+            alliance.get('server', '?'), rk_s),
+        'Power: %s | Members: %d/%d | Leader: %s%s' % (
             fmt_power(alliance.get('power', 0)),
             int(alliance.get('member_count', len(members))),
             int(alliance.get('max_members', 0)),
-            int(alliance.get('hq30_count', 0)),
-            int(alliance.get('hq28_plus', 0)),
-            alliance.get('leader', '—'),
-        ),
+            alliance.get('leader', '—'), hive_s),
+        'HQ Breakdown (avg %.1f / max %d): %s' % (hd['avg'], hd['max'], hd['detail']),
         'Top 5 Whales:',
     ]
     for i, m in enumerate(members[:5], 1):
         uid = str(m.get('uid') or '')
         ep = enriched_map.get(uid) or {}
-        extra = ''
-        if ep.get('squads'):
-            top_sq = max((int(s.get('power') or 0) for s in ep['squads'] if isinstance(s, dict)), default=0)
-            if top_sq:
-                extra = ' · Squad1 %s' % fmt_power(top_sq)
+        ss = ep.get('squad_summary') or summarize_player_squads(ep)
+        extra = []
+        if ss.get('sq1_power'):
+            extra.append('Sq1 %s' % fmt_power(ss['sq1_power']))
+        if ss.get('short_label'):
+            extra.append(ss['short_label'])
+        if m.get('x') is not None:
+            extra.append(format_game_coords(m.get('x'), m.get('y')))
+        ext_s = (' · ' + ' · '.join(extra)) if extra else ''
         lines.append('  %d. %s (HQ%s · %s · Kills %s%s)' % (
             i, m.get('name', '?'), m.get('hq_level', '?'),
-            fmt_power(m.get('power', 0)), fmt_power(m.get('kills', 0)), extra))
+            fmt_power(m.get('power', 0)), fmt_power(m.get('kills', 0)), ext_s))
     lines.append('SvS Attendance: ' + svs_web_url(alliance.get('server')))
     return '\n'.join(lines)
 
@@ -951,11 +1298,12 @@ def export_intel_html(alliances, server_sums, out_path, title='Last Z Intel Repo
             '<div class="card">'
             '<div class="ctitle">Server #{sv}</div>'
             '<div class="cval">{pwr}</div>'
-            '<div class="csub">{al} alliances cached ({ka} total · {kp} players)</div>'
-            '<div class="csub">HQ30+: <b>{h30}</b> · HQ28+: <b>{h28}</b> · Top: {top}</div>'
+            '<div class="csub">{al}/{ka} alliances · {kp} players</div>'
+            '<div class="csub">HQ30+: <b>{h30}</b> · HQ27-29: <b>{h27}</b> · Top: {top}</div>'
             '<div class="clinks">'
             '<a href="{svs}" target="_blank">SvS Attendance ↗</a> · '
-            '<a href="{st}" target="_blank">State Page ↗</a>'
+            '<a href="{st}" target="_blank">State ↗</a> · '
+            '<a href="{mp}" target="_blank">Live Map ↗</a>'
             '</div></div>'.format(
                 sv=sv,
                 pwr=esc(fmt_power(s['total_power'])),
@@ -963,41 +1311,53 @@ def export_intel_html(alliances, server_sums, out_path, title='Last Z Intel Repo
                 ka=s['known_alliances'] or s['cached_alliances'],
                 kp=s['known_players'],
                 h30=s['hq30_total'],
-                h28=s['hq28_total'],
+                h27=s.get('hq27_29_total', 0),
                 top=esc(fmt_power(s['top_alliance_power'])),
                 svs=esc(svs_web_url(sv)),
-                st=esc('%s/state?server=%d' % (SITE_BASE, sv)),
+                st=esc(state_web_url(sv)),
+                mp=esc(map_web_url(sv)),
             )
         )
 
     rows_html = []
     for i, a in enumerate(alliances[:200], 1):
-        url = alliance_web_url(a.get('server', 0), a.get('id', ''))
+        srv = int(a.get('server', 0))
+        url = alliance_web_url(srv, a.get('id', ''))
+        hx, hy = a.get('hive_x'), a.get('hive_y')
+        hive_cell = (
+            '<a href="%s" target="_blank">%s</a>' % (
+                esc(map_web_url(srv, hx, hy)), esc(format_game_coords(hx, hy)))
+            if hx is not None else '—'
+        )
+        rk = ('#%d' % a['srv_rank']) if a.get('srv_rank') else '—'
         rows_html.append(
             '<tr>'
             '<td>{i}</td>'
             '<td>#{srv}</td>'
+            '<td>{rk}</td>'
             '<td><a href="{url}" target="_blank"><b>[{tag}]</b> {name}</a></td>'
             '<td class="num">{pwr}</td>'
             '<td class="num">{mem}/{maxm}</td>'
-            '<td class="num">{h30}</td>'
-            '<td class="num">{h28}</td>'
+            '<td class="num">{havg:.1f} / {hmax}</td>'
+            '<td class="num">{hdist}</td>'
             '<td class="num">{top}</td>'
-            '<td class="num">{kills}</td>'
+            '<td>{hive}</td>'
             '<td>{ldr}</td>'
+            '<td class="num">{age}</td>'
             '</tr>'.format(
-                i=i, srv=int(a.get('server', 0)),
-                url=esc(url),
+                i=i, srv=srv, rk=esc(rk), url=esc(url),
                 tag=esc(str(a.get('tag', ''))),
                 name=esc(str(a.get('name', ''))),
                 pwr=esc(fmt_power(a.get('power', 0))),
                 mem=int(a.get('member_count', 0)),
                 maxm=int(a.get('max_members', 0)),
-                h30=int(a.get('hq30_count', 0)),
-                h28=int(a.get('hq28_plus', 0)),
+                havg=float(a.get('hq_avg') or 0.0),
+                hmax=int(a.get('hq_max') or 0),
+                hdist=esc(str(a.get('hq_compact', '—'))),
                 top=esc(fmt_power(a.get('top_power', 0))),
-                kills=esc(fmt_power(a.get('total_kills', 0))),
+                hive=hive_cell,
                 ldr=esc(str(a.get('leader', ''))),
+                age=esc(fmt_age(a.get('radar_updated_at') or a.get('fetched_at'))),
             )
         )
 
@@ -1022,19 +1382,25 @@ td.num{{text-align:right;font-variant-numeric:tabular-nums;}}
 tr:hover{{background:#2f3542;}}
 </style></head><body>
 <h1>{title}</h1>
-<div class="meta">Generated {now} via Last Z Radar Official API (v1) · {n_all} alliances across {n_srv} server(s)</div>
-<h2>Server Comparison</h2>
+<div class="meta">Generated {now} via Last Z Radar Official API (v1) · {n_all} alliances across {n_srv} server(s) ·
+<a href="{svs}" target="_blank">SvS Matchups ↗</a> ·
+<a href="{states}" target="_blank">All States ↗</a> ·
+<a href="{cmp}" target="_blank">Compare States ↗</a></div>
+<h2>Server Overview</h2>
 <div class="grid">{cards}</div>
-<h2>Top Alliances</h2>
+<h2>Alliances (HQ Dist = 30+ · 27-29 · 24-26 · ≤23)</h2>
 <table><thead><tr>
-<th>#</th><th>Srv</th><th>Alliance</th><th>Power</th><th>Members</th>
-<th>HQ30+</th><th>HQ28+</th><th>Top Whale</th><th>Kills</th><th>Leader</th>
+<th>#</th><th>Srv</th><th>Rk</th><th>Alliance</th><th>Power</th><th>Members</th>
+<th>HQ Avg/Max</th><th>HQ Dist</th><th>Top Whale</th><th>Hive</th><th>Leader</th><th>Radar</th>
 </tr></thead><tbody>{rows}</tbody></table>
 </body></html>""".format(
         title=esc(title),
         now=esc(now_str),
         n_all=len(alliances),
         n_srv=len(server_sums),
+        svs=esc(svs_web_url()),
+        states=esc(states_web_url()),
+        cmp=esc(compare_web_url()),
         cards='\n'.join(srv_cards) or '<div class="card">No servers cached yet.</div>',
         rows='\n'.join(rows_html),
     )

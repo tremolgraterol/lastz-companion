@@ -4,6 +4,7 @@ Sin dependencias de Frida, chatbot ni procesos del juego: funciona incluso con
 Survival.exe cerrado. Consume unicamente https://api.lastzradar.com/v1 con la
 API key privada guardada en config.local.json + cache SQLite (intel_cache.db).
 """
+import collections
 import datetime as dt
 import os
 import threading
@@ -36,36 +37,41 @@ class IntelTab(ttk.Frame):
 
     # ---------------- Construccion UI ----------------
     def _build_ui(self):
-        # Fila 1: Cabecera de servidores + escaneo + cuota + SvS + API key
+        # Fila 1: Servidores + escaneo + cuota + accesos web (SvS/Estados/Comparar)
         top = ttk.Frame(self)
         top.pack(fill='x', padx=8, pady=(8, 4))
 
         ttk.Label(top, text=_('Servidores:')).pack(side='left')
         self.var_servers = tk.StringVar()
-        ent_s = ttk.Entry(top, textvariable=self.var_servers, width=16)
-        ent_s.pack(side='left', padx=(4, 6))
+        ent_s = ttk.Entry(top, textvariable=self.var_servers, width=13)
+        ent_s.pack(side='left', padx=(4, 4))
         ent_s.bind('<Return>', lambda _e: self._start_scan())
 
         self.btn_scan = ttk.Button(
-            top, text=_('Escanear servidores'), command=self._start_scan)
+            top, text=_('Escanear'), command=self._start_scan)
         self.btn_scan.pack(side='left', padx=2)
         self.btn_stop = ttk.Button(
             top, text=_('Detener'), command=self._stop_scan, state='disabled')
         self.btn_stop.pack(side='left', padx=2)
 
         ttk.Button(top, text=_('Cuota'), command=self._check_quota).pack(
-            side='left', padx=(8, 2))
-        ttk.Button(top, text='🌐 SvS', command=self._open_svs).pack(
+            side='left', padx=(6, 2))
+        ttk.Button(top, text=_('🔑 Key'), command=self._open_key_dialog).pack(
             side='left', padx=2)
-        ttk.Button(top, text=_('🔑 API Key'), command=self._open_key_dialog).pack(
-            side='left', padx=2)
+        ttk.Button(top, text=_('🌐 SvS'), command=self._open_svs).pack(
+            side='left', padx=(6, 2))
+        ttk.Button(top, text=_('🌎 Estados'),
+                   command=self._open_all_states).pack(side='left', padx=2)
+        ttk.Button(top, text=_('⚖ Comparar'),
+                   command=lambda: webbrowser.open(ir.compare_web_url())
+                   ).pack(side='left', padx=2)
 
         self.lbl_quota = tk.Label(
             top, text=_('Sin API key'), bg='#21252b', fg='#e5c07b',
             font=('Segoe UI', 9, 'bold'), padx=8, pady=3)
         self.lbl_quota.pack(side='right', padx=(4, 0))
 
-        # Fila 2: Busquedas rapidas (1 req) + filtro local + exportar
+        # Fila 2: Busquedas rapidas (1 req) + exportar
         bar2 = ttk.Frame(self)
         bar2.pack(fill='x', padx=8, pady=(2, 4))
 
@@ -74,7 +80,7 @@ class IntelTab(ttk.Frame):
         ttk.Entry(bar2, textvariable=self.var_q_srv, width=5).pack(
             side='left', padx=(4, 2))
         self.var_q_ally = tk.StringVar()
-        e_al = ttk.Entry(bar2, textvariable=self.var_q_ally, width=13)
+        e_al = ttk.Entry(bar2, textvariable=self.var_q_ally, width=12)
         e_al.pack(side='left', padx=(0, 3))
         e_al.bind('<Return>', lambda _e: self._lookup_alliance())
         ttk.Button(bar2, text=_('Buscar'), command=self._lookup_alliance).pack(
@@ -82,7 +88,7 @@ class IntelTab(ttk.Frame):
 
         ttk.Label(bar2, text=_('Jugador (1 req):')).pack(side='left')
         self.var_q_plr = tk.StringVar()
-        e_pl = ttk.Entry(bar2, textvariable=self.var_q_plr, width=14)
+        e_pl = ttk.Entry(bar2, textvariable=self.var_q_plr, width=13)
         e_pl.pack(side='left', padx=(4, 3))
         e_pl.bind('<Return>', lambda _e: self._lookup_player())
         ttk.Button(bar2, text=_('Buscar'), command=self._lookup_player).pack(
@@ -93,54 +99,61 @@ class IntelTab(ttk.Frame):
         ttk.Button(bar2, text=_('Exportar CSV'),
                    command=self._export_csv).pack(side='right', padx=2)
 
-        # Fila 3: Resumen rapido de servidores en cache (tarjetas clicables)
+        # Fila 3: Franja de servidores (incluye indexados con 0 alianzas + clic derecho)
         self.srv_strip = tk.Frame(self, bg='#282c34')
         self.srv_strip.pack(fill='x', padx=8, pady=(2, 4))
 
         # Fila 4: Filtros locales sobre la cache
         flt = ttk.Frame(self)
         flt.pack(fill='x', padx=8, pady=(0, 4))
-        ttk.Label(flt, text=_('Ver servidor:')).pack(side='left')
+        ttk.Label(flt, text=_('Ver srv:')).pack(side='left')
         self.var_flt_srv = tk.StringVar(value=_('Todos'))
         self.cmb_flt_srv = ttk.Combobox(
-            flt, textvariable=self.var_flt_srv, width=10, state='readonly',
+            flt, textvariable=self.var_flt_srv, width=9, state='readonly',
             values=[_('Todos')])
-        self.cmb_flt_srv.pack(side='left', padx=(4, 10))
+        self.cmb_flt_srv.pack(side='left', padx=(4, 8))
         self.cmb_flt_srv.bind('<<ComboboxSelected>>', lambda _e: self._refresh_table())
 
         ttk.Label(flt, text=_('Filtrar:')).pack(side='left')
         self.var_flt_txt = tk.StringVar()
         self.var_flt_txt.trace_add('write', lambda *_: self._refresh_table())
-        ttk.Entry(flt, textvariable=self.var_flt_txt, width=20).pack(
-            side='left', padx=(4, 10))
+        ttk.Entry(flt, textvariable=self.var_flt_txt, width=16).pack(
+            side='left', padx=(4, 8))
+
+        self.var_only_active = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            flt, text=_('Solo competitivas (≥1B / ≥25m)'),
+            variable=self.var_only_active, command=self._refresh_table,
+        ).pack(side='left', padx=(0, 8))
 
         self.lbl_count = ttk.Label(flt, text='', foreground='#7f848e')
-        self.lbl_count.pack(side='left', padx=4)
+        self.lbl_count.pack(side='left', padx=2)
 
         ttk.Label(
             flt,
-            text=_('Doble clic en alianza -> Dossier + Escuadrones'),
+            text=_('HQ: 30+·27-29·24-26·≤23'),
             foreground='#7f848e', font=('Segoe UI', 8),
         ).pack(side='right')
 
-        # Tabla principal de alianzas
-        cols = ('pos', 'srv', 'tag', 'name', 'power', 'members',
-                'hq30', 'hq28', 'top', 'kills', 'leader', 'age')
+        # Tabla principal (anchos ajustados para 960px sin recortes)
+        cols = ('pos', 'srv', 'rk', 'tag', 'name', 'power', 'members',
+                'hq_am', 'hq_dist', 'top', 'leader', 'age')
         hdrs = {
-            'pos': '#', 'srv': _('Srv'), 'tag': 'Tag', 'name': _('Alianza'),
-            'power': _('Poder'), 'members': _('Miemb.'),
-            'hq30': 'HQ30+', 'hq28': 'HQ28+', 'top': _('Top Ballena'),
-            'kills': _('Matanzas'), 'leader': _('Líder'), 'age': _('Caché'),
+            'pos': '#', 'srv': _('Srv'), 'rk': 'Rk', 'tag': 'Tag',
+            'name': _('Alianza'), 'power': _('Poder'), 'members': _('Miemb.'),
+            'hq_am': _('HQ Ø/Mx'), 'hq_dist': _('Dist. HQ'),
+            'top': _('Top'), 'leader': _('Líder'), 'age': _('Radar'),
         }
         wids = {
-            'pos': 36, 'srv': 52, 'tag': 62, 'name': 170, 'power': 82,
-            'members': 66, 'hq30': 56, 'hq28': 56, 'top': 84, 'kills': 82,
-            'leader': 125, 'age': 56,
+            'pos': 30, 'srv': 46, 'rk': 36, 'tag': 54, 'name': 142,
+            'power': 72, 'members': 56, 'hq_am': 64, 'hq_dist': 102,
+            'top': 68, 'leader': 110, 'age': 50,
         }
         anc = {
-            'pos': 'center', 'srv': 'center', 'tag': 'center', 'name': 'w',
-            'power': 'e', 'members': 'center', 'hq30': 'center', 'hq28': 'center',
-            'top': 'e', 'kills': 'e', 'leader': 'w', 'age': 'center',
+            'pos': 'center', 'srv': 'center', 'rk': 'center', 'tag': 'center',
+            'name': 'w', 'power': 'e', 'members': 'center',
+            'hq_am': 'center', 'hq_dist': 'center',
+            'top': 'e', 'leader': 'w', 'age': 'center',
         }
         wrap = ttk.Frame(self)
         wrap.pack(fill='both', expand=True, padx=8, pady=(0, 4))
@@ -159,10 +172,11 @@ class IntelTab(ttk.Frame):
         # Barra inferior de estado y progreso
         foot = ttk.Frame(self)
         foot.pack(fill='x', padx=8, pady=(0, 6))
-        self.pb = ttk.Progressbar(foot, mode='determinate', length=180)
+        self.pb = ttk.Progressbar(foot, mode='determinate', length=160)
         self.pb.pack(side='left', padx=(0, 8))
         self.lbl_status = ttk.Label(
-            foot, text=_('Listo · API oficial Last Z Radar (separado del bot)'),
+            foot,
+            text=_('Listo · Doble clic en alianza -> Dossier + Tropas + Coords · Clic derecho en servidor para escanear solo ese'),
             foreground='#7f848e')
         self.lbl_status.pack(side='left', fill='x', expand=True)
 
@@ -217,75 +231,105 @@ class IntelTab(ttk.Frame):
         if status_text is not None:
             self.lbl_status.config(text=status_text)
 
-    # ---------------- Tabla y orden ----------------
+    # ---------------- Tabla y franja de servidores ----------------
     def _sort_by(self, col):
         if self._sort_col == col:
             self._sort_rev = not self._sort_rev
         else:
             self._sort_col = col
-            self._sort_rev = col not in ('srv', 'tag', 'name', 'leader')
+            self._sort_rev = col not in ('srv', 'rk', 'tag', 'name', 'leader')
         self._refresh_table()
 
     def _refresh_table(self):
-        sums = self.cache.server_summaries()
+        sums = self.cache.server_summaries(include_indexed=True)
         srv_vals = [_('Todos')] + ['#%d' % s['server'] for s in sums]
         self.cmb_flt_srv['values'] = srv_vals
         if self.var_flt_srv.get() not in srv_vals:
             self.var_flt_srv.set(_('Todos'))
 
-        # Reconstruir franja de tarjetas por servidor
+        # Franja de tarjetas por servidor (incluye indexados con 0 alianzas)
         for w in self.srv_strip.winfo_children():
             w.destroy()
         if not sums:
             tk.Label(
                 self.srv_strip,
-                text=_('Sin datos en caché aún — configura tu API key gratuita y escanea servidores o busca una alianza (1 req).'),
+                text=_('Sin servidores indexados aún — pulsa Escanear (o busca 1 alianza) para empezar.'),
                 bg='#21252b', fg='#7f848e', font=('Segoe UI', 9),
                 padx=10, pady=6, anchor='w',
             ).pack(fill='x')
         else:
             for s in sums[:12]:
                 sv = s['server']
+                ca = s['cached_alliances']
+                ka = s['known_alliances'] or ca
                 active = (self.var_flt_srv.get() == ('#%d' % sv))
+                done_all = (ka > 0 and ca >= ka)
                 bg = '#2c3848' if active else '#21252b'
-                fg_t = '#61afef' if active else '#e5c07b'
+                fg_t = '#98c379' if done_all else ('#61afef' if active else '#e5c07b')
                 card = tk.Frame(self.srv_strip, bg=bg, bd=1, relief='solid',
                                 highlightbackground='#3e4451', cursor='hand2')
-                card.pack(side='left', padx=(0, 5), pady=2)
+                card.pack(side='left', padx=(0, 4), pady=2)
+                t1 = '#%d · %d/%d' % (sv, ca, ka) if ka else '#%d' % sv
+                t2 = (ir.fmt_power(s['total_power']) if ca > 0
+                      else ('%d jug' % s['known_players'] if s['known_players'] else '0 al'))
                 lbl1 = tk.Label(
-                    card, text='#%d · %s' % (sv, ir.fmt_power(s['total_power'])),
-                    bg=bg, fg=fg_t, font=('Segoe UI', 9, 'bold'), padx=6, pady=1)
+                    card, text=t1, bg=bg, fg=fg_t,
+                    font=('Segoe UI', 8, 'bold'), padx=5, pady=1)
                 lbl1.pack(anchor='w')
                 lbl2 = tk.Label(
-                    card,
-                    text='%d al · %d HQ30' % (s['cached_alliances'], s['hq30_total']),
-                    bg=bg, fg='#abb2bf', font=('Segoe UI', 8), padx=6, pady=1)
-                lbl2.pack(anchor='w', pady=(0, 2))
+                    card, text=t2, bg=bg, fg='#abb2bf',
+                    font=('Segoe UI', 8), padx=5, pady=1)
+                lbl2.pack(anchor='w', pady=(0, 1))
+
                 def _pick(_e, target='#%d' % sv):
                     cur = self.var_flt_srv.get()
                     self.var_flt_srv.set(_('Todos') if cur == target else target)
                     self._refresh_table()
+
+                def _srv_menu(ev, server_id=sv):
+                    m = tk.Menu(self, tearoff=0, bg='#2c313a', fg='#abb2bf')
+                    m.add_command(
+                        label=_('▶ Escanear solo servidor #%d') % server_id,
+                        command=lambda: self._start_scan(override_servers=[server_id]))
+                    m.add_command(
+                        label=_('🌐 Ver Estado #%d (web) ↗') % server_id,
+                        command=lambda: webbrowser.open(ir.state_web_url(server_id)))
+                    m.add_command(
+                        label=_('🌐 SvS / Emparejamiento #%d ↗') % server_id,
+                        command=lambda: webbrowser.open(ir.svs_web_url(server_id)))
+                    m.add_command(
+                        label=_('🗺 Mapa en vivo #%d ↗') % server_id,
+                        command=lambda: webbrowser.open(ir.map_web_url(server_id)))
+                    m.tk_popup(ev.x_root, ev.y_root)
+
                 for w in (card, lbl1, lbl2):
                     w.bind('<Button-1>', _pick)
+                    w.bind('<Button-3>', _srv_menu)
 
         flt_s = self.var_flt_srv.get()
         srvs = [int(flt_s.lstrip('#'))] if flt_s.startswith('#') else None
         q = self.var_flt_txt.get().strip()
-        rows = self.cache.list_alliances(servers=srvs, search=q, limit=500)
+        only_act = bool(self.var_only_active.get())
+        total_in_scope = self.cache.count_alliances(servers=srvs)
+        rows = self.cache.list_alliances(
+            servers=srvs, search=q, limit=500,
+            min_power=(1_000_000_000 if only_act else 0),
+            min_members=(25 if only_act else 0),
+        )
 
         key_map = {
             'pos': lambda r: r['power'],
             'srv': lambda r: r['server'],
+            'rk': lambda r: (r['srv_rank'] or 9999),
             'tag': lambda r: r['tag'].lower(),
             'name': lambda r: r['name'].lower(),
             'power': lambda r: r['power'],
             'members': lambda r: r['member_count'],
-            'hq30': lambda r: r['hq30_count'],
-            'hq28': lambda r: r['hq28_plus'],
+            'hq_am': lambda r: (r['hq_avg'], r['hq_max']),
+            'hq_dist': lambda r: (r['hq30_count'], r['hq_27_29'], r['hq_24_26']),
             'top': lambda r: r['top_power'],
-            'kills': lambda r: r['total_kills'],
             'leader': lambda r: r['leader'].lower(),
-            'age': lambda r: r['fetched_at'],
+            'age': lambda r: (r['radar_updated_at'] or r['fetched_at']),
         }
         rows.sort(key=key_map.get(self._sort_col, key_map['power']),
                   reverse=self._sort_rev)
@@ -293,20 +337,25 @@ class IntelTab(ttk.Frame):
 
         self.tv.delete(*self.tv.get_children())
         for i, a in enumerate(rows, 1):
+            rk_s = ('#%d' % a['srv_rank']) if a.get('srv_rank') else '—'
+            hq_am = ('%.1f/%d' % (a['hq_avg'], a['hq_max'])) if a.get('hq_max') else '—'
+            age_ts = a.get('radar_updated_at') or a.get('fetched_at')
             self.tv.insert(
                 '', 'end', iid=a['id'],
                 values=(
-                    i, '#%d' % a['server'], a['tag'], a['name'],
+                    i, '#%d' % a['server'], rk_s, a['tag'], a['name'],
                     ir.fmt_power(a['power']),
                     '%d/%d' % (a['member_count'], a['max_members']),
-                    a['hq30_count'], a['hq28_plus'],
+                    hq_am, a.get('hq_compact', '—'),
                     ir.fmt_power(a['top_power']),
-                    ir.fmt_power(a['total_kills']),
-                    a['leader'], ir.fmt_age(a['fetched_at']),
+                    a['leader'], ir.fmt_age(age_ts),
                 ),
             )
-        self.lbl_count.config(
-            text=_('%d alianzas en caché (%d servidores)') % (len(rows), len(sums)))
+        hidden = max(0, total_in_scope - len(rows)) if not q else 0
+        cnt_txt = _('%d alianzas (%d srvs)') % (len(rows), len(sums))
+        if hidden > 0:
+            cnt_txt += _(' · %d pequeñas ocultas') % hidden
+        self.lbl_count.config(text=cnt_txt)
 
     # ---------------- Acciones de red (hilo en segundo plano) ----------------
     def _ensure_key(self):
@@ -338,24 +387,58 @@ class IntelTab(ttk.Frame):
                     text=_('Error cuota: %s') % err))
         threading.Thread(target=work, daemon=True).start()
 
-    def _start_scan(self):
+    def _open_all_states(self):
+        """Abre /states en navegador y consulta catalogo global de servidores (0 cuota)."""
+        webbrowser.open(ir.states_web_url())
+        def work():
+            try:
+                srvs = self._client().discover_all_servers()
+                if srvs:
+                    msg = _('Catálogo global LastZRadar: %d servidores activos (#%d – #%d) · abierto en navegador') % (
+                        len(srvs), srvs[0], srvs[-1])
+                    self.after(0, lambda: self.lbl_status.config(text=msg))
+            except Exception:
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _start_scan(self, override_servers=None):
         if self._busy:
             return
         cli = self._ensure_key()
         if not cli:
             return
-        spec = self.var_servers.get().strip()
-        servers = ir.parse_server_range(spec)
-        if not servers:
-            messagebox.showinfo(
-                _('Intel'),
-                _('Indica uno o más servidores (ej: 100-110 o 101, 102).'))
-            return
-        # Guardar rango preferido en config.local.json
-        try:
-            ir.save_local_intel_cfg(self.base_dir, intel_servers=spec)
-        except Exception:
-            pass
+        if override_servers:
+            servers = [int(s) for s in override_servers]
+        else:
+            spec = self.var_servers.get().strip()
+            servers = ir.parse_server_range(spec)
+            if not servers:
+                messagebox.showinfo(
+                    _('Intel'),
+                    _('Indica uno o más servidores (ej: 100-110 o 101, 102).'))
+                return
+            try:
+                ir.save_local_intel_cfg(self.base_dir, intel_servers=spec)
+            except Exception:
+                pass
+
+        # Aviso previo si el rango supera 3 servidores (proteger cuota diaria)
+        if not override_servers and len(servers) > 3:
+            q = self.cache.get_meta('quota') or {}
+            rem = int(q.get('remaining', 1000))
+            est = len(servers) * 125
+            go = messagebox.askyesno(
+                _('Confirmar escaneo de %d servidores') % len(servers),
+                _('Escanear %d servidores completos consume aprox. ~%d peticiones '
+                  '(te quedan ~%d hoy; se detendrá automáticamente al llegar a 25 de reserva).\n\n'
+                  'Consejo: para comparar 2 servidores específicos (ej. el tuyo y un rival), '
+                  'escribe solo esos 2 números o haz clic derecho en una tarjeta de servidor.\n\n'
+                  '¿Continuar con el escaneo de los %d servidores?') % (
+                    len(servers), est, rem, len(servers)),
+            )
+            if not go:
+                return
+
         self._stop_ev.clear()
         self._set_busy(True, _('Iniciando escaneo de %d servidor(es)...') % len(servers))
 
@@ -365,7 +448,7 @@ class IntelTab(ttk.Frame):
                 self.pb.configure(value=pct),
                 self.lbl_status.config(text=msg),
                 self._update_quota_badge(q, True),
-                self._refresh_table() if (done % 15 == 0 or done == total) else None,
+                self._refresh_table() if (done == 0 or done % 5 == 0 or done == total) else None,
             ))
 
         def work():
@@ -485,6 +568,11 @@ class IntelTab(ttk.Frame):
         srv = int(flt_s.lstrip('#')) if flt_s.startswith('#') else (self._get_my_server() or None)
         webbrowser.open(ir.svs_web_url(srv))
 
+    def _copy_text(self, txt, notice):
+        self.clipboard_clear()
+        self.clipboard_append(txt)
+        self.lbl_status.config(text=notice)
+
     def _export_csv(self):
         if not self._rows:
             messagebox.showinfo(_('Exportar CSV'), _('No hay alianzas en tabla para exportar.'))
@@ -510,7 +598,7 @@ class IntelTab(ttk.Frame):
         p = os.path.join(out_dir, fn)
         flt_s = self.var_flt_srv.get()
         srvs = [int(flt_s.lstrip('#'))] if flt_s.startswith('#') else None
-        sums = self.cache.server_summaries(servers=srvs)
+        sums = self.cache.server_summaries(servers=srvs, include_indexed=True)
         ir.export_intel_html(self._rows, sums, p)
         self.lbl_status.config(text=_('Informe HTML generado: %s') % fn)
         try:
@@ -606,11 +694,20 @@ class IntelTab(ttk.Frame):
         a = self.cache.get_alliance(iid, max_age_sec=0)
         if not a:
             return
+        hx, hy = a.get('hive_x'), a.get('hive_y')
         menu = tk.Menu(self, tearoff=0, bg='#2c313a', fg='#abb2bf')
         menu.add_command(label=_('Abrir dossier'),
                          command=lambda: self._open_alliance_dossier(iid))
         menu.add_command(label=_('Copiar resumen'),
                          command=lambda: self._copy_alliance_summary(a))
+        if hx is not None:
+            cs = ir.format_game_coords(hx, hy)
+            menu.add_command(
+                label=_('📍 Copiar Hive (%s)') % cs,
+                command=lambda: self._copy_text(cs, _('Hive copiado: %s') % cs))
+            menu.add_command(
+                label=_('🗺 Ver Hive en Mapa ↗'),
+                command=lambda: webbrowser.open(ir.map_web_url(a['server'], hx, hy)))
         menu.add_command(label=_('Abrir en LastZRadar ↗'),
                          command=lambda: webbrowser.open(
                              ir.alliance_web_url(a['server'], a['id'])))
@@ -620,10 +717,8 @@ class IntelTab(ttk.Frame):
 
     def _copy_alliance_summary(self, alliance, enriched_map=None):
         txt = ir.format_alliance_summary(alliance, enriched_map=enriched_map)
-        self.clipboard_clear()
-        self.clipboard_append(txt)
-        self.lbl_status.config(
-            text=_('Resumen de [%s] copiado al portapapeles.') % alliance.get('tag', ''))
+        self._copy_text(
+            txt, _('Resumen de [%s] copiado al portapapeles.') % alliance.get('tag', ''))
 
     def _open_alliance_dossier(self, alliance_id):
         ally = self.cache.get_alliance(alliance_id, max_age_sec=0)
@@ -631,45 +726,59 @@ class IntelTab(ttk.Frame):
             return
         win = tk.Toplevel(self)
         win.title('[%s] %s — Srv #%d' % (ally['tag'], ally['name'], ally['server']))
-        win.geometry('880x600')
+        win.geometry('980x640')
         win.configure(bg='#282c34')
-
-        hdr = tk.Frame(win, bg='#21252b', padx=12, pady=10)
-        hdr.pack(fill='x', padx=8, pady=(8, 4))
-        tk.Label(
-            hdr,
-            text='[%s] %s   ·   Server #%d' % (ally['tag'], ally['name'], ally['server']),
-            bg='#21252b', fg='#61afef', font=('Segoe UI', 13, 'bold'),
-        ).pack(anchor='w')
-        tk.Label(
-            hdr,
-            text=_('Poder: %s  |  Miembros: %d/%d  |  HQ30+: %d  |  HQ28+: %d  |  Matanzas: %s  |  Líder: %s') % (
-                ir.fmt_power(ally['power']), ally['member_count'], ally['max_members'],
-                ally['hq30_count'], ally['hq28_plus'], ir.fmt_power(ally['total_kills']),
-                ally['leader'] or '—'),
-            bg='#21252b', fg='#abb2bf', font=('Segoe UI', 9),
-        ).pack(anchor='w', pady=(3, 0))
-
-        act = ttk.Frame(win)
-        act.pack(fill='x', padx=8, pady=4)
-        lbl_d = ttk.Label(act, text='', foreground='#7f848e')
 
         members = sorted(
             [m for m in (ally.get('members') or []) if isinstance(m, dict)],
             key=lambda m: int(m.get('power') or 0),
             reverse=True,
         )
+        hd = ally.get('hq_dist') or ir.hq_distribution(members)
+        hx, hy = ally.get('hive_x'), ally.get('hive_y')
+        rk_s = ('  ·  Rank #%d' % ally['srv_rank']) if ally.get('srv_rank') else ''
+        age_s = ir.fmt_age(ally.get('radar_updated_at') or ally.get('fetched_at'))
+
+        hdr = tk.Frame(win, bg='#21252b', padx=12, pady=10)
+        hdr.pack(fill='x', padx=8, pady=(8, 4))
+        tk.Label(
+            hdr,
+            text='[%s] %s   ·   Server #%d%s   ·   Radar: %s' % (
+                ally['tag'], ally['name'], ally['server'], rk_s, age_s),
+            bg='#21252b', fg='#61afef', font=('Segoe UI', 12, 'bold'),
+        ).pack(anchor='w')
+        hive_txt = ('  |  Hive: %s' % ir.format_game_coords(hx, hy)) if hx is not None else ''
+        tk.Label(
+            hdr,
+            text=_('Poder: %s  |  Miembros: %d/%d  |  Matanzas: %s  |  Líder: %s%s') % (
+                ir.fmt_power(ally['power']), ally['member_count'], ally['max_members'],
+                ir.fmt_power(ally['total_kills']), ally['leader'] or '—', hive_txt),
+            bg='#21252b', fg='#abb2bf', font=('Segoe UI', 9),
+        ).pack(anchor='w', pady=(3, 0))
+        tk.Label(
+            hdr,
+            text=_('Distribución HQ (Prom %.1f · Máx %d):  %s') % (
+                hd['avg'], hd['max'], hd['detail']),
+            bg='#21252b', fg='#e5c07b', font=('Segoe UI', 9, 'bold'),
+        ).pack(anchor='w', pady=(4, 0))
+
+        act = ttk.Frame(win)
+        act.pack(fill='x', padx=8, pady=4)
+        lbl_d = ttk.Label(act, text='', foreground='#7f848e')
+
         uids = [str(m.get('uid') or '') for m in members if m.get('uid')]
+        mem_by_uid = {str(m.get('uid') or ''): m for m in members if m.get('uid')}
         enriched = {'map': self.cache.get_players_map(uids)}
 
-        cols = ('pos', 'name', 'rank', 'hq', 'power', 'kills', 'sq1', 'shield', 'loc')
+        cols = ('pos', 'name', 'rank', 'hq', 'power', 'kills', 'sq1', 'troops', 'shield', 'loc')
         hdrs = {
             'pos': '#', 'name': _('Jugador'), 'rank': _('Rango'), 'hq': 'HQ',
             'power': _('Poder'), 'kills': _('Matanzas'),
-            'sq1': _('Escuadrón #1'), 'shield': _('Escudo'), 'loc': _('Coords / Visita'),
+            'sq1': _('Esc. #1'), 'troops': _('Tropas / Facción (Esc. #1)'),
+            'shield': _('Escudo'), 'loc': _('Coords / Mapa'),
         }
-        wids = {'pos': 36, 'name': 170, 'rank': 50, 'hq': 46, 'power': 86,
-                'kills': 86, 'sq1': 92, 'shield': 74, 'loc': 120}
+        wids = {'pos': 32, 'name': 140, 'rank': 44, 'hq': 40, 'power': 76,
+                'kills': 76, 'sq1': 70, 'troops': 185, 'shield': 62, 'loc': 118}
         wrap = ttk.Frame(win)
         wrap.pack(fill='both', expand=True, padx=8, pady=4)
         tv = ttk.Treeview(wrap, columns=cols, show='headings', selectmode='browse')
@@ -677,8 +786,8 @@ class IntelTab(ttk.Frame):
             tv.heading(c, text=hdrs[c])
             tv.column(c, width=wids[c],
                       anchor=('e' if c in ('power', 'kills', 'sq1')
-                              else 'w' if c == 'name' else 'center'),
-                      stretch=(c == 'name'))
+                              else 'w' if c in ('name', 'troops') else 'center'),
+                      stretch=(c in ('name', 'troops')))
         sb = ttk.Scrollbar(wrap, orient='vertical', command=tv.yview)
         tv.configure(yscrollcommand=sb.set)
         sb.pack(side='right', fill='y')
@@ -690,14 +799,16 @@ class IntelTab(ttk.Frame):
             for i, m in enumerate(members, 1):
                 uid = str(m.get('uid') or '')
                 ep = emap.get(uid) or {}
-                sq = ep.get('squads') or []
-                top_sq = max((int(s.get('power') or 0) for s in sq if isinstance(s, dict)), default=0)
+                ss = ep.get('squad_summary') or ir.summarize_player_squads(ep)
+                top_sq = ss.get('sq1_power', 0)
+                troops_txt = ss.get('short_label') or (
+                    _('sin escuadrones') if ep else _('— (doble clic)'))
                 sh_txt = '🛡 ON' if ep.get('shield_active') else ('off' if ep else '—')
                 loc_obj = m.get('location') if isinstance(m.get('location'), dict) else {}
                 if ep.get('visiting') or loc_obj.get('visiting'):
                     loc_txt = '✈ Srv #%s' % (ep.get('loc_server') or loc_obj.get('server') or '?')
                 elif m.get('x') is not None:
-                    loc_txt = '%s, %s' % (m.get('x'), m.get('y'))
+                    loc_txt = ir.format_game_coords(m.get('x'), m.get('y'))
                 else:
                     loc_txt = '—'
                 tv.insert(
@@ -707,7 +818,7 @@ class IntelTab(ttk.Frame):
                         m.get('hq_level', ''), ir.fmt_power(m.get('power', 0)),
                         ir.fmt_power(m.get('kills', 0)),
                         ir.fmt_power(top_sq) if top_sq else '—',
-                        sh_txt, loc_txt,
+                        troops_txt, sh_txt, loc_txt,
                     ),
                 )
 
@@ -717,7 +828,7 @@ class IntelTab(ttk.Frame):
             cli = self._ensure_key()
             if not cli:
                 return
-            lbl_d.config(text=_('Cargando escuadrones del Top %d...') % n)
+            lbl_d.config(text=_('Cargando tropas y escuadrones del Top %d...') % n)
             def work():
                 try:
                     cli.enrich_alliance_whales(
@@ -727,7 +838,7 @@ class IntelTab(ttk.Frame):
                     enriched['map'] = self.cache.get_players_map(uids)
                     win.after(0, lambda: (
                         render_roster(),
-                        lbl_d.config(text=_('Top %d enriquecido (doble clic en un jugador para ver escuadrones).') % n),
+                        lbl_d.config(text=_('Top %d enriquecido (doble clic en un jugador para ver 4 escuadrones).') % n),
                     ))
                 except Exception as e:
                     win.after(0, lambda err=str(e): lbl_d.config(text=_('Error: %s') % err))
@@ -744,12 +855,8 @@ class IntelTab(ttk.Frame):
                 ir.export_roster_csv(ally, p, enriched_map=enriched['map'])
                 lbl_d.config(text=_('CSV guardado: %s') % os.path.basename(p))
 
-        def on_dbl_member(_e):
-            sel = tv.selection()
-            if not sel:
-                return
-            uid = sel[0]
-            if uid.startswith('row_'):
+        def open_member_uid(uid):
+            if not uid or uid.startswith('row_'):
                 return
             p = enriched['map'].get(uid)
             if p:
@@ -758,7 +865,7 @@ class IntelTab(ttk.Frame):
             cli = self._ensure_key()
             if not cli:
                 return
-            lbl_d.config(text=_('Cargando ficha y escuadrones (1 req)...'))
+            lbl_d.config(text=_('Cargando ficha, tropas y escuadrones (1 req)...'))
             def w():
                 try:
                     plr, _c = cli.get_player(uid, max_age_sec=3600)
@@ -773,7 +880,45 @@ class IntelTab(ttk.Frame):
                     win.after(0, lambda err=str(e): lbl_d.config(text=_('Error: %s') % err))
             threading.Thread(target=w, daemon=True).start()
 
+        def on_dbl_member(_e):
+            sel = tv.selection()
+            if sel:
+                open_member_uid(sel[0])
+
+        def on_rclick_member(ev):
+            iid = tv.identify_row(ev.y)
+            if not iid:
+                return
+            tv.selection_set(iid)
+            m = mem_by_uid.get(iid) or {}
+            mx, my = m.get('x'), m.get('y')
+            srv = ally['server']
+            menu = tk.Menu(win, tearoff=0, bg='#2c313a', fg='#abb2bf')
+            menu.add_command(
+                label=_('🔍 Ver Ficha + Tropas / 4 Escuadrones'),
+                command=lambda: open_member_uid(iid))
+            if mx is not None:
+                c1 = ir.format_game_coords(mx, my)
+                c2 = ir.format_game_coords(mx, my, server=srv)
+                menu.add_command(
+                    label=_('📍 Copiar coords (%s)') % c1,
+                    command=lambda: (win.clipboard_clear(), win.clipboard_append(c1),
+                                     lbl_d.config(text=_('Copiado: %s') % c1)))
+                menu.add_command(
+                    label=_('📍 Copiar con servidor (%s)') % c2,
+                    command=lambda: (win.clipboard_clear(), win.clipboard_append(c2),
+                                     lbl_d.config(text=_('Copiado: %s') % c2)))
+                menu.add_command(
+                    label=_('🗺 Abrir ubicación en Mapa ↗'),
+                    command=lambda: webbrowser.open(ir.map_web_url(srv, mx, my)))
+            if not iid.startswith('row_'):
+                menu.add_command(
+                    label=_('🌐 Perfil LastZRadar ↗'),
+                    command=lambda: webbrowser.open(ir.player_web_url(srv, iid)))
+            menu.tk_popup(ev.x_root, ev.y_root)
+
         tv.bind('<Double-1>', on_dbl_member)
+        tv.bind('<Button-3>', on_rclick_member)
 
         ttk.Button(act, text=_('Enriquecer Top 5 (5 req)'),
                    command=lambda: enrich(5)).pack(side='left', padx=2)
@@ -783,6 +928,11 @@ class IntelTab(ttk.Frame):
                    command=lambda: self._copy_alliance_summary(ally, enriched['map'])
                    ).pack(side='left', padx=4)
         ttk.Button(act, text=_('Exportar CSV'), command=do_csv).pack(side='left', padx=2)
+        if hx is not None:
+            ttk.Button(
+                act, text=_('🗺 Hive'),
+                command=lambda: webbrowser.open(ir.map_web_url(ally['server'], hx, hy)),
+            ).pack(side='right', padx=2)
         ttk.Button(act, text='🌐 LastZRadar',
                    command=lambda: webbrowser.open(
                        ir.alliance_web_url(ally['server'], ally['id']))
@@ -792,21 +942,39 @@ class IntelTab(ttk.Frame):
                    ).pack(side='right', padx=2)
         lbl_d.pack(side='left', padx=8)
 
+        tk.Label(
+            win,
+            text=_('Clic derecho en cualquier miembro -> copiar coordenadas para el juego o abrir en mapa · Doble clic -> ver tropas y 4 escuadrones.'),
+            bg='#282c34', fg='#7f848e', font=('Segoe UI', 8), anchor='w',
+        ).pack(fill='x', padx=10, pady=(0, 6))
+
     def _open_player_card(self, p):
         win = tk.Toplevel(self)
         win.title('%s — Srv #%s' % (p.get('name', '?'), p.get('server', '?')))
-        win.geometry('760x560')
+        win.geometry('800x600')
         win.configure(bg='#282c34')
+
+        raw = p.get('raw') if isinstance(p.get('raw'), dict) else {}
+        loc = raw.get('location') if isinstance(raw.get('location'), dict) else {}
+        px = p.get('pos_x') if p.get('pos_x') is not None else (
+            raw.get('x') if raw.get('x') is not None else loc.get('x'))
+        py = p.get('pos_y') if p.get('pos_y') is not None else (
+            raw.get('y') if raw.get('y') is not None else loc.get('y'))
+        srv = int(p.get('server') or 0)
+        c_short = ir.format_game_coords(px, py)
+        c_full = ir.format_game_coords(px, py, server=srv)
 
         hdr = tk.Frame(win, bg='#21252b', padx=12, pady=10)
         hdr.pack(fill='x', padx=8, pady=(8, 4))
         tag = ('[%s] ' % p['alliance_tag']) if p.get('alliance_tag') else ''
+        vip_s = (' · VIP %s' % p['vip']) if p.get('vip') else ''
+        age_s = ir.fmt_age(p.get('radar_updated_at') or p.get('fetched_at'))
         tk.Label(
             hdr,
-            text='%s%s   ·   HQ%s · VIP %s · Srv #%s' % (
-                tag, p.get('name', '?'), p.get('hq_level', '?'),
-                p.get('vip', '?'), p.get('server', '?')),
-            bg='#21252b', fg='#c678dd', font=('Segoe UI', 13, 'bold'),
+            text='%s%s   ·   HQ%s%s · Srv #%s · %s · Radar: %s' % (
+                tag, p.get('name', '?'), p.get('hq_level', '?'), vip_s,
+                srv, c_short, age_s),
+            bg='#21252b', fg='#c678dd', font=('Segoe UI', 12, 'bold'),
         ).pack(anchor='w')
 
         sh_str = '🛡 ON' if p.get('shield_active') else 'off'
@@ -851,11 +1019,14 @@ class IntelTab(ttk.Frame):
                 bg='#282c34', fg='#7f848e', font=('Segoe UI', 9), anchor='w',
             ).pack(fill='x', padx=10, pady=(2, 2))
 
-        # Escuadrones
-        ttk.Label(win, text=_('Escuadrones detectados (hasta 4):'),
+        # Escuadrones + Tropas + Facciones
+        ttk.Label(win, text=_('Escuadrones, Tipo de Tropas y Héroes (hasta 4):'),
                   font=('Segoe UI', 10, 'bold')).pack(anchor='w', padx=10, pady=(6, 2))
         txt = tk.Text(win, wrap='word', font=('Consolas', 9),
                       bg='#21252b', fg='#abb2bf', relief='flat', padx=10, pady=8)
+        txt.tag_config('h', foreground='#e5c07b', font=('Consolas', 9, 'bold'))
+        txt.tag_config('tr', foreground='#98c379', font=('Consolas', 9, 'bold'))
+        txt.tag_config('fac', foreground='#61afef')
         sb = ttk.Scrollbar(win, command=txt.yview)
         txt.configure(yscrollcommand=sb.set)
         sb.pack(side='right', fill='y', padx=(0, 8), pady=(0, 8))
@@ -868,34 +1039,65 @@ class IntelTab(ttk.Frame):
             for idx, sq in enumerate(squads, 1):
                 if not isinstance(sq, dict):
                     continue
+                fac_cnt = collections.Counter(
+                    str(h.get('faction')) for h in (sq.get('heroes') or [])
+                    if isinstance(h, dict) and h.get('faction')
+                )
+                fac_s = ' · '.join('%d× %s' % (c, fn) for fn, c in fac_cnt.most_common())
                 txt.insert(
                     'end',
                     '━━ Squad #%d  |  Power: %s  |  Troops: %s/%s ━━\n' % (
                         idx, ir.fmt_power(sq.get('power', 0)),
                         sq.get('troops', '?'), sq.get('troops_max', '?')),
+                    'h',
                 )
                 tts = sq.get('troop_types') or []
                 if tts:
                     t_str = ', '.join(
-                        '%s T%s x%s' % (t.get('name', '?'), t.get('tier', '?'), t.get('count', 0))
+                        'T%s %s ×%s%s' % (
+                            t.get('tier', '?'), t.get('name', '?'), t.get('count', 0),
+                            (' (wounded %s)' % t['wounded']) if t.get('wounded') else '')
                         for t in tts if isinstance(t, dict)
                     )
-                    txt.insert('end', '  Troops: %s\n' % t_str)
+                    txt.insert('end', '  Tropas:  %s\n' % t_str, 'tr')
+                if fac_s:
+                    txt.insert('end', '  Facción: %s\n' % fac_s, 'fac')
                 heroes = sq.get('heroes') or []
-                if heroes:
-                    h_str = ' | '.join(
-                        '%s Lv%s (%s)' % (h.get('name', '?'), h.get('level', '?'), ir.fmt_power(h.get('power', 0)))
-                        for h in heroes if isinstance(h, dict)
+                for h in heroes:
+                    if not isinstance(h, dict):
+                        continue
+                    txt.insert(
+                        'end',
+                        '    • %-12s Lv%-3s  %-7s  %s  (%s · %s)\n' % (
+                            h.get('name', '?'), h.get('level', '?'),
+                            ir.fmt_power(h.get('power', 0)),
+                            h.get('faction', ''), h.get('rarity', ''), h.get('hero_class', '')),
                     )
-                    txt.insert('end', '  Heroes: %s\n' % h_str)
                 txt.insert('end', '\n')
         txt.config(state='disabled')
 
         foot = ttk.Frame(win)
         foot.pack(fill='x', padx=8, pady=(0, 8))
+        lbl_p = ttk.Label(foot, text='', foreground='#98c379')
+        if px is not None:
+            ttk.Button(
+                foot, text=_('📍 Copiar %s') % c_short,
+                command=lambda: (win.clipboard_clear(), win.clipboard_append(c_short),
+                                 lbl_p.config(text=_('Copiado: %s') % c_short)),
+            ).pack(side='left', padx=2)
+            ttk.Button(
+                foot, text=_('📍 Copiar %s') % c_full,
+                command=lambda: (win.clipboard_clear(), win.clipboard_append(c_full),
+                                 lbl_p.config(text=_('Copiado: %s') % c_full)),
+            ).pack(side='left', padx=2)
+            ttk.Button(
+                foot, text=_('🗺 Ver en Mapa ↗'),
+                command=lambda: webbrowser.open(ir.map_web_url(srv, px, py)),
+            ).pack(side='left', padx=2)
         ttk.Button(
-            foot, text='🌐 LastZRadar Profile ↗',
+            foot, text='🌐 LastZRadar ↗',
             command=lambda: webbrowser.open(
-                ir.player_web_url(p.get('server', 0), p.get('uid', ''))),
-        ).pack(side='left')
+                ir.player_web_url(srv, p.get('uid', ''))),
+        ).pack(side='left', padx=2)
+        lbl_p.pack(side='left', padx=8)
         ttk.Button(foot, text=_('Cerrar'), command=win.destroy).pack(side='right')

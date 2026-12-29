@@ -4,6 +4,19 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.48] - 2026-12-29
+### Improved
+- **Full HQ distribution, official server rank & real Radar freshness (`bot/intel_radar.py`, `bot/intel_tab.py`):**
+  - Replaced the narrow `HQ30+ / HQ28+` columns with **`HQ Avg/Max`** and full 4-band distribution **`30+ · 27-29 · 24-26 · ≤23`** (plus exact level-by-level breakdown inside the Alliance Dossier), official in-server rank (`Rk` from `raw.ranks`), real Last Z Radar scan age (`Radar`), and an **`Active only (≥1B / ≥25m)`** filter to hide dead/tiny alliances.
+  - Tuned table column widths so all 12 columns fit cleanly without right-edge clipping.
+- **Troop type, tier & faction visibility (`summarize_player_squads`):**
+  - Alliance Dossier now shows a dedicated **`Troops / Faction (Sq #1)`** column (e.g. `T9 Berserk Shooter · 5×WoD`) alongside Squad #1 power when enriched, and the Commander Intel Card details exact troop tiers, counts, wounded, dominant faction, and all 5 heroes per squad.
+- **Game-ready coordinates & Live Map links (`format_game_coords`, `map_web_url`, `alliance_hive_coords`):**
+  - Computes alliance median **Hive coordinates** (`X:Y`) with 1-click Copy and **`🗺 Open Hive on Map`** (`lastzradar.com/map?server=N&x=X&y=Y`).
+  - Right-click any member in the Dossier (or use buttons in the Commander Card) to copy in-game coordinates (`X:Y` or `S:N X:Y`) or jump straight to their Live Map location.
+- **All indexed servers visible + web shortcuts for SvS/States/Compare:**
+  - Server strip now displays **all indexed servers** (including `0/N` servers waiting to be scanned) with right-click single-server scan & web shortcuts (`State`, `SvS`, `Live Map`), quota confirmation before scanning >3 servers, and toolbar shortcuts for **`🌐 SvS`**, **`🌎 States`** (with 0-quota global server catalog count via `sitemap.xml`), and **`⚖ Compare`**.
+
 ## [1.0.47] - 2026-12-29
 ### Fixed
 - **Intel tab server-card `TclError: bad screen distance "0 2"` (`bot/intel_tab.py`):** moved tuple vertical padding `pady=(0, 2)` from `tk.Label(...)` to `lbl2.pack(...)` and added a headless Tkinter widget smoke test covering `IntelTab`, Alliance Dossier, and Commander Intel Card.

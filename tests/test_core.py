@@ -1373,42 +1373,60 @@ class TestIntelRadar(unittest.TestCase):
             cli = ir.RadarClient(api_key='lz_dummy', rank_dir=td)
             sample_a = {
                 'id': 'ally_abc', 'server': 501, 'tag': 'TST', 'name': 'Test Force',
-                'power': 2_500_000_000, 'member_count': 2, 'max_members': 100,
+                'power': 2_500_000_000, 'member_count': 3, 'max_members': 100,
                 'leader': {'name': 'BossOne'}, 'gift_level': 18, 'language': 'en',
+                'ranks': [{'board': 'alliance_power', 'pos': 3, 'value': 2_500_000_000}],
+                'updated_at': int(time.time()) - 7200,
                 'members': [
                     {'uid': '1001', 'name': 'BossOne', 'rank': 5, 'hq_level': 30,
                      'power': 210_000_000, 'kills': 5_000_000, 'x': 120, 'y': 340},
                     {'uid': '1002', 'name': 'FighterTwo', 'rank': 4, 'hq_level': 28,
                      'power': 150_000_000, 'kills': 2_000_000, 'x': 121, 'y': 341},
+                    {'uid': '1003', 'name': 'MidThree', 'rank': 3, 'hq_level': 25,
+                     'power': 90_000_000, 'kills': 500_000, 'x': 122, 'y': 342},
                 ],
             }
             sample_p = {
-                'uid': '1001', 'name': 'BossOne', 'server': 501,
+                'uid': '1001', 'name': 'BossOne', 'server': 501, 'x': 120, 'y': 340,
                 'power': 210_000_000, 'max_power': 220_000_000, 'kills': 5_000_000,
-                'hq_level': 30, 'vip': 14,
+                'hq_level': 30, 'vip': 14, 'updated_at': int(time.time()) - 3600,
                 'alliance': {'id': 'ally_abc', 'tag': 'TST'},
                 'power_by_source': {'army': 120_000_000, 'heroes': 45_000_000,
                                     'vehicle': 20_000_000, 'science': 15_000_000,
                                     'buildings': 10_000_000},
                 'shield': {'active': True, 'ends_at': int(time.time()) + 7200},
-                'squads': [{'power': 42_000_000, 'troops': 12000, 'troops_max': 12000,
-                            'troop_types': [{'name': 'Rider', 'tier': 10, 'count': 12000}],
-                            'heroes': [{'name': 'Alpha', 'level': 150, 'power': 9_000_000}]}],
+                'squads': [{'power': 42_000_000, 'troops': 656, 'troops_max': 656,
+                            'troop_types': [{'name': 'Berserk Shooter', 'tier': 9, 'count': 656}],
+                            'heroes': [{'name': 'Alpha', 'level': 150, 'power': 9_000_000,
+                                        'faction': 'Wings of Dawn', 'rarity': 'Legendary',
+                                        'hero_class': 'damage'}]}],
                 'previous_names': ['OldBoss'],
             }
             cli.cache.save_server_index(501, ['ally_abc'], player_count=3200)
+            cli.cache.save_server_index(502, ['ally_xyz'], player_count=3100)
             cli.cache.save_alliance(sample_a)
             cli.cache.save_player(sample_p)
 
             rows = cli.cache.list_alliances(servers=[501])
             self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]['hq30_count'], 1)
-            self.assertEqual(rows[0]['hq28_plus'], 2)
+            self.assertEqual(rows[0]['srv_rank'], 3)
+            self.assertEqual(rows[0]['hq_max'], 30)
+            self.assertEqual(rows[0]['hq_compact'], '1·1·1·0')
+            self.assertEqual((rows[0]['hive_x'], rows[0]['hive_y']), (121, 341))
             self.assertEqual(rows[0]['leader'], 'BossOne')
 
-            sums = cli.cache.server_summaries([501])
+            # server_summaries incluye servidores indexados aunque tengan 0 alianzas
+            sums = cli.cache.server_summaries(include_indexed=True)
+            self.assertEqual([s['server'] for s in sums], [501, 502])
             self.assertEqual(sums[0]['known_players'], 3200)
-            self.assertEqual(sums[0]['hq30_total'], 1)
+            self.assertEqual(sums[1]['cached_alliances'], 0)
+
+            # Resumen de tropas + faccion + coordenadas + URL mapa
+            p_cached = cli.cache.get_player('1001', max_age_sec=0)
+            self.assertIn('T9 Berserk Shooter', p_cached['squad_summary']['troop_label'])
+            self.assertIn('1×WoD', p_cached['squad_summary']['short_label'])
+            self.assertEqual(ir.format_game_coords(120, 340), 'X:120 Y:340')
+            self.assertEqual(ir.map_web_url(501, 120, 340), 'https://lastzradar.com/map?server=501&x=120&y=340')
 
             # Exportadores CSV, HTML y resumen de texto
             csv_p = ir.export_alliances_csv(rows, os.path.join(td, 'a.csv'))
@@ -1422,8 +1440,10 @@ class TestIntelRadar(unittest.TestCase):
                 h = f.read()
             self.assertIn('Test Force', h)
             self.assertIn('/svs?map=501', h)
+            self.assertIn('X:121 Y:341', h)
             summary = ir.format_alliance_summary(ally_full, emap)
-            self.assertIn('Squad1 42.0M', summary)
+            self.assertIn('Sq1 42.0M', summary)
+            self.assertIn('T9 Berserk Shooter', summary)
 
             # Smoke test real de widgets Tkinter (IntelTab + Dossier + Ficha)
             try:
