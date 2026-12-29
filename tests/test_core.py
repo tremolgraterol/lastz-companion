@@ -1298,6 +1298,21 @@ class TestChatbotLiveContext(unittest.TestCase):
                 'will the windmill and lumberyard remain?',
             ):
                 self.assertTrue(_cb._kb_has_topic(kb_txt, q_s2), f'missing topic: {q_s2}')
+
+            # Fix 'however' != 'how', retoricas de oficiales y limpieza Markdown **
+            self.assertFalse(_cb.needs_answer(
+                "however you cannot attack hqs in the battle except the warlord's",
+                sender='Leader'))
+            self.assertFalse(_cb.needs_answer(
+                "So, did everyone get confused there with the glory war?",
+                sender='Leader'))
+            self.assertFalse(_cb.needs_answer(
+                "who can i kick now?", sender='Officer'))
+            self.assertTrue(_cb.needs_answer(
+                "how does the radar work?", sender='Member'))
+            self.assertEqual(
+                _cb._clean_lms_output("We are in **SvS Save Week** with `LOOTNOW`."),
+                "We are in SvS Save Week with LOOTNOW.")
         finally:
             import shutil
             shutil.rmtree(td, ignore_errors=True)

@@ -4,6 +4,12 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.44] - 2026-12-29
+### Fixed
+- **Muted automatic LLM replies in `r4r5` officer room (`chat_llm_rooms` defaults to `['alliance']`):** all officer report commands (`reporte`, `top`, `vs`, `sinaporte`, `bajas`, `jugador`, etc.) and explicit `!bot` still work in `r4r5`, while automatic chatbot replies stay strictly in `alliance` so officer discussions are never interrupted.
+- **Fixed word-boundary question detection (`chatbot._Q_START_RE`):** words starting with a question prefix like `however`, `whatever`, or `whereas` no longer trigger chatbot replies on non-question statements.
+- **Filtered rhetorical/admin group questions & stripped Markdown (`chatbot._RHETORICAL_Q`, `_clean_lms_output`):** skips group rhetorical checks (`did everyone...`, `who can i kick...`), strips raw `**bold**` / `` `code` `` before sending to in-game chat, and tightens anti-hallucination rules for unknown mechanics.
+
 ## [1.0.43] - 2026-12-29
 ### Added
 - **Complete Season 2 Everfrost Era KB & multilingual aliases (`chatbot.py`, `game_knowledge.md`, `game_knowledge.en.md`):** added verified Everfrost Era details (world-map gathering nodes preserved, Frozen Rescue exact animal rewards including 300 Badges/Elk, Frostbane vs Snow Leopard 2× Cores, daily Bio Lab timing trick, Mastery Hall 5-pt Resistance Boost reserve, Snowman Lv.20 +3% ATK/DEF, 6/3/1 Arctic Ice Pits, 1 hook = 5 fish/min) and direct RAG aliases (`elk/ciervo`, `mammoth/mamut`, `boar`, `fox/zorro`, `lotus`, `windmill/lumberyard`, `snowflakes`, `depot`, `fortress`).

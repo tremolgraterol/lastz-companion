@@ -474,8 +474,11 @@ LLM_SYSTEM_PRE = (
     "evento en curso), responde solo con lo que el contexto ya explico; si nadie "
     "lo explico aun, NO_RESPONDER — nunca inventes la causa. "
     "SOLO respondes usando el CONTEXTO EN VIVO y el CONOCIMIENTO DEL JUEGO de abajo — "
-    "si la respuesta no esta ahi, si el tema no es del juego, o si es "
-    "politica/controversia/fuera de contexto, responde exactamente: NO_RESPONDER\n"
+    "si la respuesta no esta ahi, si menciona una unidad/skin/mecanica que NO figura "
+    "en el CONOCIMIENTO DEL JUEGO, si el tema no es del juego, o si es "
+    "politica/controversia/fuera de contexto, responde exactamente: NO_RESPONDER. "
+    "NO mezcles anuncios de SvS Save Week cuando pregunten por Temporada 2 / Clash for Glory. "
+    "NO uses Markdown (sin asteriscos ** ni backticks) porque el chat los muestra en crudo.\n"
     "CONOCIMIENTO DEL JUEGO:\n"
 )
 LLM_SYSTEM_POST = (
@@ -547,7 +550,7 @@ def _lang_mismatch(expected, out):
 
 
 def _clean_lms_output(raw):
-    """Limpia codigos ANSI, barras 'Loading model 0% ⠋' de LM Studio y <think>."""
+    """Limpia codigos ANSI, barras 'Loading model 0% ⠋', <think> y Markdown."""
     if not raw:
         return ''
     out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', raw)
@@ -555,6 +558,9 @@ def _clean_lms_output(raw):
     out = _re.sub(r'Loading\s+[\w./:-]+\s+\d+%[\s\u2800-\u28ff]*', '', out)
     out = _re.sub(r'(?:^|[\r\n])\s*Loading\s+\S+[^\r\n]*', '', out)
     out = _re.sub(r'[\u2800-\u28ff]+', '', out)
+    # Quitar negritas/codigo Markdown (**texto**, `texto`) — el chat del juego los muestra crudos
+    out = _re.sub(r'\*\*([^*\n]+)\*\*', r'\1', out)
+    out = _re.sub(r'`([^`\n]+)`', r'\1', out)
     out = out.strip().strip('"`\' ')
     out = _re.sub(r'\s+', ' ', out)
     return out
@@ -628,6 +634,30 @@ _PERSONAL_Q = _re.compile(
 )
 
 
+# Preguntas retoricas de lider/grupo o gestion interna de oficiales
+# ("did everyone get confused?", "who can i kick?", "todos entendieron?").
+_RHETORICAL_Q = _re.compile(
+    r"\b(did\s+(everyone|everybody|anyone|you\s+all)\s+(get\s+confused|read|see|understand|agree)|"
+    r"is\s+(everyone|everybody)\s+(clear|ready|confused|ok)|"
+    r"who\s+(can|should)\s+i\s+(kick|remove|promote|demote|accept)|"
+    r"should\s+(i|we)\s+(kick|accept|remove|mail|post)|"
+    r"a\s+qui[eé]n\s+(saco|expulso|quito)|todos\s+(entendieron|leyeron|claros))\b",
+    _re.I,
+)
+
+# Iniciadores de pregunta con limite de palabra (\b) para que palabras como
+# 'however', 'whatever', 'whereas', 'whenever', 'whoever' NUNCA disparen is_q.
+_Q_START_RE = _re.compile(
+    r"^(?:c[oó]mo|qu[eé]|qui[eé]n|d[oó]nde|cu[aá]ndo|cu[aá]l|alguien|hay\s+alg[uú]n|"
+    r"se\s+puede|saben|existe|"
+    r"how|what|who|where|when|anyone|anybody|does\s+anyone|is\s+there|can\s+someone|"
+    r"comment|pourquoi|quand|combien|c'est\s+vrai|est-ce|est\s+ce|"
+    r"quelqu'un|quelquun|qui\s+a|qui\s+sait|o[uù]|y\s+a|je\s+cherche|"
+    r"wie|was|wann|warum|hat\s+jemand|gibt\s+es|wo\s+finde)\b",
+    _re.I,
+)
+
+
 def needs_answer(text, sender='', me='', force=False, context=None):
     """Gate rapido previo al skill de contexto: True solo si el mensaje
     parece una pregunta valida del dominio dirigida al chat (no a @Otro)."""
@@ -637,22 +667,14 @@ def needs_answer(text, sender='', me='', force=False, context=None):
     t = clean.lower().strip()
     if len(t) < 4 or _re.match(r'^[?\W_]+$', t):
         return False
-    if not force and _PERSONAL_Q.search(t):
+    if not force and (_PERSONAL_Q.search(t) or _RHETORICAL_Q.search(t)):
         return False
-    is_q = (force or '?' in clean or t.startswith((
-        'como', 'que ', 'quien', 'donde', 'cuando', 'alguien', 'hay algun',
-        'se puede', 'saben', 'existe',
-        'how', 'what', 'who', 'where', 'when', 'anyone', 'anybody',
-        'does anyone', 'is there', 'can someone',
-        'comment', 'pourquoi', 'quand', 'combien', "c'est vrai", 'est-ce',
-        'est ce', "quelqu'un", 'quelquun', 'qui a', 'qui sait',
-        'ou ', 'où ', 'y a ', 'je cherche',
-        'wie', 'was', 'wann', 'warum', 'hat jemand', 'gibt es', 'wo finde'))
-        or bool(_re.search(
-            r"\b(alguien sabe|alguien tiene|no encuentro|can'?t find|"
-            r"anyone know|anyone have|does anyone|quelqu'?un a|"
-            r"quelqu'?un sait|je trouve pas|pas trouv[eé]|mais pas les)\b",
-            t)))
+    is_q = (force or '?' in clean or bool(_Q_START_RE.match(t))
+            or bool(_re.search(
+                r"\b(alguien sabe|alguien tiene|no encuentro|can'?t find|"
+                r"anyone know|anyone have|does anyone|quelqu'?un a|"
+                r"quelqu'?un sait|je trouve pas|pas trouv[eé]|mais pas les)\b",
+                t)))
     if not is_q:
         return False
     if force:

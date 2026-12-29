@@ -1057,6 +1057,11 @@ class LastZAgent(FridaTransport):
                                     text.lower().startswith('!bot'))
                         if (sender == me and not test_cmd) or chat == 'off':
                             continue
+                        # Por defecto el LLM automatico solo responde en 'alliance'
+                        # (en 'r4r5' siguen activos todos los comandos de reportes y '!bot').
+                        llm_rooms = CFG.get('chat_llm_rooms', ['alliance'])
+                        if not test_cmd and room not in llm_rooms:
+                            continue
                         q = text[4:].strip() if test_cmd else text
                         if not needs_answer(q, sender=sender, me=me,
                                             force=test_cmd,
