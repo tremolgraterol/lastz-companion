@@ -4,6 +4,11 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.45] - 2026-12-29
+### Fixed
+- **Silently drop LLM refusal/hedge ramblings (`chatbot._REFUSAL_RE`):** outputs like `"No puedo responder eso, pero..."` or `"I can't confirm..."` are now discarded cleanly instead of leaking out-of-context filler into alliance chat.
+- **Skip plain-name vocatives addressed to another player (`chatbot._addressed_to_recent_speaker`):** detects messages starting with the name/nickname of another recent speaker without `@` (e.g. `"Cabri ...?"`) so 1-on-1 banter between teammates is ignored while direct questions to you still work.
+
 ## [1.0.44] - 2026-12-29
 ### Fixed
 - **Muted automatic LLM replies in `r4r5` officer room (`chat_llm_rooms` defaults to `['alliance']`):** all officer report commands (`reporte`, `top`, `vs`, `sinaporte`, `bajas`, `jugador`, etc.) and explicit `!bot` still work in `r4r5`, while automatic chatbot replies stay strictly in `alliance` so officer discussions are never interrupted.

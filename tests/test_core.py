@@ -1313,6 +1313,24 @@ class TestChatbotLiveContext(unittest.TestCase):
             self.assertEqual(
                 _cb._clean_lms_output("We are in **SvS Save Week** with `LOOTNOW`."),
                 "We are in SvS Save Week with LOOTNOW.")
+
+            # Vocativo sin @ dirigido a otro jugador reciente ('Cabri que es de ese...?')
+            ctx_voc = [
+                ('CabriLocu', 'ahora que daragh nos ha dejado', '10:30'),
+                ('Kratos0007', 'jaja', '10:31'),
+            ]
+            self.assertFalse(_cb.needs_answer(
+                'Cabri que es de ese que te robaba? Si con escudo?',
+                sender='Juan', me='Tr3w0L', context=ctx_voc))
+            # Pero si me llaman a MI por nombre, SI responde
+            self.assertTrue(_cb.needs_answer(
+                'Tr3w0L como funciona el radar?',
+                sender='Juan', me='Tr3w0L', context=ctx_voc))
+            # Rechazo de respuestas tipo "No puedo responder eso, pero..."
+            self.assertTrue(bool(_cb._REFUSAL_RE.search(
+                'No puedo responder eso, pero recuerda que reforzar no rompe escudo.')))
+            self.assertTrue(bool(_cb._REFUSAL_RE.search(
+                "I can't confirm your specific alliance setup.")))
         finally:
             import shutil
             shutil.rmtree(td, ignore_errors=True)

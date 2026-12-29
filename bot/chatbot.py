@@ -541,6 +541,53 @@ _LANG_HINT = {
 }
 
 
+_REFUSAL_RE = _re.compile(
+    r"(no[\s_]?respond|no puedo responder|no te puedo responder|"
+    r"no tengo (esa )?informaci[oó]n|no tengo datos|"
+    r"no s[eé] (a qu[eé]|qui[eé]n|qu[eé] pas[oó]|si ya)|"
+    r"i can.?t answer|i cannot answer|can.?t confirm|cannot confirm|"
+    r"i don.?t have (that )?info|je ne peux pas r[eé]pondre|"
+    r"ich kann das nicht beantworten)",
+    _re.I,
+)
+
+
+def _addressed_to_recent_speaker(text, context=None, sender='', me=''):
+    """True si el mensaje empieza llamando por nombre/apodo (sin @) a otro
+    jugador que hablo recientemente en la sala (ej. 'Cabri que es de ese...?')."""
+    if not text or not context:
+        return False
+    clean = _strip_rich_tags(text).strip()
+    m = _re.match(r'^([^\s,:;!?¿¡]+)', clean)
+    if not m:
+        return False
+    first = m.group(1).lower().translate(_KB_ASCII)
+    first = _re.sub(r'[^a-z0-9]', '', first)
+    if len(first) < 4 or first in _KB_STOP or first in _KB_ALIAS:
+        return False
+    if _Q_START_RE.match(clean):
+        return False
+    me_l = _re.sub(r'[^a-z0-9]', '', (me or '').lower().translate(_KB_ASCII))
+    if me_l and (first == me_l or me_l.startswith(first) or first.startswith(me_l)):
+        return False
+    sender_l = (sender or '').strip().lower()
+    for item in list(context)[-30:]:
+        s, _, _ = _ctx_unpack(item)
+        if not s or s.strip().lower() == sender_l:
+            continue
+        s_norm = s.lower().translate(_KB_ASCII)
+        toks = [w for w in _re.findall(r'[a-z0-9]+', s_norm) if len(w) >= 3]
+        full_s = ''.join(toks)
+        if me_l and (full_s == me_l or me_l in toks):
+            continue
+        for tok in ([full_s] + toks):
+            if len(tok) < 4:
+                continue
+            if tok == first or tok.startswith(first) or tok.endswith(first):
+                return True
+    return False
+
+
 def _lang_mismatch(expected, out):
     """True si la pregunta era claramente no-espanol pero el LLM respondio
     en espanol (deriva tipica cuando el system prompt esta en espanol)."""
@@ -601,8 +648,9 @@ def llm_answer(text, sender, context=None, timeout=60, live_context=None):
         print('[llm] error: %s' % e, flush=True)
         return None
     out = _clean_lms_output(raw)
-    if not out or _re.search(r'no[\s_]?respond', out.lower()):
-        print('[llm] NO_RESPONDER: "%s"' % clean_text[:60], flush=True)
+    if not out or _REFUSAL_RE.search(out):
+        print('[llm] NO_RESPONDER/refusal: "%s" -> "%s"'
+              % (clean_text[:50], out[:60]), flush=True)
         return None
     if len(out) < 5 or len(out) > 350:
         print('[llm] len=%d rechazada: "%s" -> "%s"'
@@ -662,6 +710,9 @@ def needs_answer(text, sender='', me='', force=False, context=None):
     """Gate rapido previo al skill de contexto: True solo si el mensaje
     parece una pregunta valida del dominio dirigida al chat (no a @Otro)."""
     if not force and _directed_to_other(text, me=me):
+        return False
+    if not force and _addressed_to_recent_speaker(
+            text, context=context, sender=sender, me=me):
         return False
     clean = _strip_rich_tags(text)
     t = clean.lower().strip()
