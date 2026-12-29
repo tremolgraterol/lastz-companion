@@ -43,7 +43,7 @@ of its publisher; no game assets are used here.</sub>
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically. Officers (R4/R5) can trigger live chat reports with `!report`, `!top`, `!vs`, `!nooutput`, `!loss`, `!inactive`, `!player <name>` and `!cmds` |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
 | **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR**. Also captured automatically every ~30 min into SQLite (`lastz.db`) for the **Reports** tab |
-| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin): **Status** (compact alliance KPI cards with `#rank / N`, live **Today's VS Duel** tug-of-war bar + Top 5, clickable **Alliance Health** tiles + live recent watch events), **Activity** (searchable/sortable live presence with Today/Week/Total hours & sessions + Player Card), **Reports** (unified general tracking with always-visible **`Alliance`** column, clickable KPI filter bar incl. **`Former`** members, `Score 0–100`, `Hours`, `Power (+Δ)`, `Kills (+Δ)`, `Contrib.`, `VS wk`, `Off`, **interactive Player Detail Card** on double-click/`Enter` with timeline & 1-click Copy / right-click / `Ctrl+C`, search by name or alliance tag, **ISO week selector** & **Export CSV**), **Tech** (private research advisor reading your real 21 branches — never sent to chat), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
+| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin): **Status** (compact alliance KPI cards with `#rank / N`, live **Today's VS Duel** tug-of-war bar + Top 5, clickable **Alliance Health** tiles + live recent watch events), **Activity** (searchable/sortable live presence with Today/Week/Total hours & sessions + Player Card), **Reports** (unified general tracking with always-visible **`Alliance`** column, clickable KPI filter bar incl. **`Former`** members, `Score 0–100`, `Hours`, `Power (+Δ)`, `Kills (+Δ)`, `Contrib.`, `VS wk`, `Off`, **interactive Player Detail Card** on double-click/`Enter` with timeline & 1-click Copy / right-click / `Ctrl+C`, search by name or alliance tag, **ISO week selector** & **Export CSV**), **Tech** (private research advisor reading your real 21 branches — never sent to chat), **Intel** (100% isolated rival/server scouting & 3-way **Applicant Screening** powered by the official Last Z Radar API v1), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
 | **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
 
 <p align="center">
@@ -285,7 +285,9 @@ bot/
   alliance_data.py  VS_TIPS, presence analysis, rank/VS/activity exports
   reports.py        general tracking report, baremo scoring & R4/R5 chat triggers
   db.py             SQLite storage (ranking/lastz.db): presence, VS, rankings, Ko-fi
-  dashboard.py      live Tkinter desktop panel (Status · Activity · Reports · Logs)
+  dashboard.py      live Tkinter desktop panel (Status · Activity · Reports · Tech · Intel · Logs)
+  intel_radar.py    isolated Last Z Radar official API v1 client, SQLite cache & applicant screening
+  intel_tab.py      isolated Intel tab UI (server/alliance dossiers, squads, Hive/map coords, applies)
   config_gui.py     graphical settings window
   i18n.py           UI translations (auto / en / es)
   kofi.py           Ko-fi webhook & supporter notifications
@@ -298,6 +300,46 @@ ranking/            weekly officer scoring, reports, SQLite DB & CSV history
 tests/              automated unit tests (run cleanly without frida)
 tools/              loose utilities
 ```
+
+## Intel & Applicant Screening (Last Z Radar API)
+
+The **`🛰 Intel`** tab is a **100% isolated scouting module** (`bot/intel_radar.py` +
+`bot/intel_tab.py`) built strictly on top of the official public
+[Last Z Radar API (`api.lastzradar.com/v1`)](https://api.lastzradar.com/) —
+**zero Frida injection, zero chatbot/chat link, works even with the game closed**,
+and stores everything in its own SQLite cache (`ranking/intel_cache.db`, separate
+from `lastz.db`).
+
+- **Setup (free)**: log in with a free Patreon account at
+  `https://api.lastzradar.com/` to generate an API key (`1,000 req/day` Free;
+  `2,000 req/day` + full state/season maps on PRO) and paste it under
+  **🛰 Intel → 🔑 Key** (or **Settings → Intel**). The key is saved **exclusively
+  in local gitignored `config.local.json`** (never in `config.json`).
+- **Quota-efficient scouting (~82% saved)**:
+  - **30-day cold cache TTL**: tiny/dead alliances (`<500M` power & `<15` members)
+    are frozen for 30 days after initial discovery so daily refreshes never waste
+    requests on inactive shells.
+  - **`⚡ Competitive` button**: refreshes only competitive alliances (`≥1B` power
+    or `≥25` members) across your target servers (~15–25 req/server instead of ~130).
+  - **Batch tag lookup**: enter comma-separated tags in the Alliance box
+    (`TAG1, TAG2, TAG3`) to scout specific rivals at **1 req per alliance**.
+- **Alliance Dossier & Commander Intel**:
+  - Full 4-band HQ breakdown (`30+ · 27-29 · 24-26 · ≤23`), official in-server
+    rank (`Rk`), real Last Z Radar freshness, sortable columns (`▲/▼`), live
+    player/rank/HQ filters, troop tiers & hero factions (up to 4 squads), median
+    **Hive coordinates (`X:Y`)**, right-click in-game coord copy & direct Live
+    Map / SvS / States / Compare web links, plus **HTML & CSV** executive reports.
+- **3-Way Applicant Screening (`🧾 Applies`)**:
+  - Passively snapshots pending in-game join applications (`al.applylist` →
+    `ranking/pending_applies.json`, **100% read-only — never accepts or rejects**).
+  - Cross-references any pending or manually entered applicant across **Game +
+    Last Z Radar API + local `lastz.db` history** (matching UID, current name and
+    all `previous_names` to catch returning ex-members, recent renames, power
+    drops, combat-vs-farm ratio and Squad #1 troops).
+  - Includes a **`⚡ Cache only (0 req)`** mode that searches all locally cached
+    alliance rosters + `lastz.db` even when daily API quota is `0`, an automatic
+    traffic-light verdict (`🟢 Solid / 🟡 Review / 🔴 Alert`), and 1-click
+    **`📋 Copy R4/R5 report`**.
 
 ## Chatbot
 

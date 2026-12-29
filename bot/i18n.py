@@ -506,6 +506,24 @@ EN = {
     '📋 Copiar informe R4/R5': '📋 Copy R4/R5 report',
     '🔍 Ficha + 4 Escuadrones': '🔍 Full Profile + 4 Squads',
     'Alianza:': 'Alliance:', 'Jugador:': 'Player:',
+    '⚡ Competitivas': '⚡ Competitive',
+    '⚡ Refrescando solo alianzas competitivas (ahorro ~82% cuota)...':
+    '⚡ Refreshing competitive alliances only (~82% quota saved)...',
+    '⚡ Competitivas listas: %d actualizadas · %d recientes en caché · %d errores':
+    '⚡ Competitive refresh done: %d updated · %d fresh in cache · %d errors',
+    ' · pausado por reserva de cuota': ' · paused at quota reserve',
+    'Error refrescando competitivas: %s': 'Competitive refresh error: %s',
+    'Escribe un tag, varios separados por coma (tag1,tag2) o un nombre.':
+    'Enter a tag, comma-separated tags (tag1,tag2), or an alliance name.',
+    'Buscando lote de tags en Srv #%s...': 'Looking up batch tags on Srv #%s...',
+    'Lote listo: %d encontradas · %d errores': 'Batch complete: %d found · %d errors',
+    'Error lote tags: %s': 'Batch tag error: %s',
+    'Fuente: caché local de alianzas (0 cuota API — escuadrones/renames requieren 1 req API cuando haya cuota).\n':
+    'Source: local alliance cache (0 API quota — squads/renames require 1 API req when quota is available).\n',
+    'Cruce local 0 req para "%s" (caché + lastz.db)...':
+    'Local 0-req cross-check for "%s" (cache + lastz.db)...',
+    '🔍 Investigar (1 req)': '🔍 Screen (1 req)',
+    '⚡ Solo caché (0 req)': '⚡ Cache only (0 req)',
 }
 
 ABOUT_EN = (
@@ -526,15 +544,19 @@ ABOUT_EN = (
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
     '📊 Status      bot health + your alliance/player\n'
     '👥 Activity   who is online and minutes played\n'
-    '📈 Reports    weekly VS points per player\n'
+    '📈 Reports    weekly tracking, deltas and VS\n'
+    '🔬 Tech       private advisor for your 21 tech trees\n'
+    '🛰 Intel      rival/server scouting (Last Z Radar API)\n'
+    '              + read-only 3-way applicant screening\n'
     '📜 Logs       everything the bot does, live\n\n'
     'SETTINGS\n'
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
     '"Settings" button → chatbot, LLM, language,\n'
-    'alerts and Ko-fi donation settings.\n\n'
+    'alerts, backups and private Intel API key.\n\n'
     'DATA\n'
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
-    'ranking/lastz.db  everything saves itself (SQLite)\n'
+    'ranking/lastz.db        local history (SQLite)\n'
+    'ranking/intel_cache.db  separate Intel cache\n'
     'The watch restarts by itself if the game closes.\n\n'
     'Code: github.com/tremolgraterol/lastz-companion\n'
     'Fan project — no affiliation with the game.\n\n'

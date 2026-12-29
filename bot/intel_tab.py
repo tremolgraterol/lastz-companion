@@ -58,18 +58,22 @@ class IntelTab(ttk.Frame):
             top, text=_('Escanear'), style='Intel.TButton',
             command=self._start_scan)
         self.btn_scan.pack(side='left', padx=2)
+        self.btn_comp = ttk.Button(
+            top, text=_('⚡ Competitivas'), style='Intel.TButton',
+            command=self._start_competitive_refresh)
+        self.btn_comp.pack(side='left', padx=2)
         self.btn_stop = ttk.Button(
             top, text=_('Detener'), style='Intel.TButton',
             command=self._stop_scan, state='disabled')
         self.btn_stop.pack(side='left', padx=2)
         ttk.Button(top, text=_('Cuota'), style='Intel.TButton',
-                   command=self._check_quota).pack(side='left', padx=(6, 2))
+                   command=self._check_quota).pack(side='left', padx=(4, 2))
         ttk.Button(top, text=_('🔑 Key'), style='Intel.TButton',
                    command=self._open_key_dialog).pack(side='left', padx=2)
         self.btn_applies = ttk.Button(
             top, text=_('🧾 Solicitudes'), style='Intel.TButton',
             command=self._open_applicants_window)
-        self.btn_applies.pack(side='left', padx=(8, 2))
+        self.btn_applies.pack(side='left', padx=(4, 2))
 
         self.lbl_quota = tk.Label(
             top, text=_('Sin API key'), bg='#21252b', fg='#e5c07b',
@@ -252,6 +256,7 @@ class IntelTab(ttk.Frame):
     def _set_busy(self, busy, status_text=None):
         self._busy = busy
         self.btn_scan.config(state='disabled' if busy else 'normal')
+        self.btn_comp.config(state='disabled' if busy else 'normal')
         self.btn_stop.config(state='normal' if busy else 'disabled')
         if not busy:
             self.pb['value'] = 0
@@ -508,6 +513,48 @@ class IntelTab(ttk.Frame):
         self._stop_ev.set()
         self.lbl_status.config(text=_('Deteniendo escaneo...'))
 
+    def _start_competitive_refresh(self):
+        """Refresca SOLO alianzas competitivas (>=1B o >=25m) ya conocidas — ahorra ~82% cuota."""
+        if self._busy:
+            return
+        cli = self._ensure_key()
+        if not cli:
+            return
+        flt_s = self.var_flt_srv.get()
+        srvs = [int(flt_s.lstrip('#'))] if flt_s.startswith('#') else (
+            ir.parse_server_range(self.var_servers.get().strip()) or None)
+        self._stop_ev.clear()
+        self._set_busy(True, _('⚡ Refrescando solo alianzas competitivas (ahorro ~82% cuota)...'))
+
+        def on_prog(done, total, msg, q):
+            pct = int(100 * done / max(1, total))
+            self.after(0, lambda: (
+                self.pb.configure(value=pct),
+                self.lbl_status.config(text=msg),
+                self._update_quota_badge(q, True),
+                self._refresh_table() if (done % 5 == 0 or done == total) else None,
+            ))
+
+        def work():
+            try:
+                res = cli.refresh_competitive(
+                    servers=srvs, max_age_sec=21600, reserve_quota=25,
+                    progress_cb=on_prog, stop_event=self._stop_ev)
+                note = _('⚡ Competitivas listas: %d actualizadas · %d recientes en caché · %d errores') % (
+                    res['fetched'], res['cached_hits'], res['errors'])
+                if res.get('stopped_quota'):
+                    note += _(' · pausado por reserva de cuota')
+                self.after(0, lambda: (
+                    self._set_busy(False, note),
+                    self._update_quota_badge(res.get('quota'), True),
+                    self._refresh_table(),
+                ))
+            except Exception as e:
+                self.after(0, lambda err=str(e): self._set_busy(
+                    False, _('Error refrescando competitivas: %s') % err))
+
+        threading.Thread(target=work, daemon=True).start()
+
     def _lookup_alliance(self):
         cli = self._ensure_key()
         if not cli:
@@ -515,7 +562,28 @@ class IntelTab(ttk.Frame):
         q = self.var_q_ally.get().strip()
         srv_txt = self.var_q_srv.get().strip()
         if not q:
-            messagebox.showinfo(_('Buscar alianza'), _('Escribe un tag o nombre de alianza.'))
+            messagebox.showinfo(_('Buscar alianza'), _('Escribe un tag, varios separados por coma (tag1,tag2) o un nombre.'))
+            return
+        # Lote de tags: 'tag1, tag2, tag3' en un servidor -> solo 1 req por tag
+        if ',' in q and srv_txt.isdigit():
+            self.lbl_status.config(text=_('Buscando lote de tags en Srv #%s...') % srv_txt)
+            def work_batch():
+                try:
+                    res = cli.batch_lookup_tags(
+                        int(srv_txt), q, max_age_sec=3600,
+                        progress_cb=lambda d, t, msg, qu: self.after(
+                            0, lambda: (self.lbl_status.config(text=msg), self._update_quota_badge(qu, True))))
+                    msg = _('Lote listo: %d encontradas · %d errores') % (
+                        len(res['found']), len(res['errors']))
+                    self.after(0, lambda: (
+                        self._update_quota_badge(res.get('quota'), True),
+                        self._refresh_table(),
+                        self.lbl_status.config(text=msg),
+                    ))
+                except Exception as e:
+                    self.after(0, lambda err=str(e): self.lbl_status.config(
+                        text=_('Error lote tags: %s') % err))
+            threading.Thread(target=work_batch, daemon=True).start()
             return
         self.lbl_status.config(text=_('Buscando alianza "%s"...') % q)
         def work():
@@ -1399,6 +1467,12 @@ class IntelTab(ttk.Frame):
             txt.insert('end', '\n' + _('Hallazgos / Alertas:\n'), 'hdr')
             for sev, msg in (sc.get('flags') or []):
                 txt.insert('end', '  • %s\n' % msg, sev if sev in ('green', 'yellow', 'red') else '')
+            if sc.get('from_alliance_cache'):
+                txt.insert(
+                    'end',
+                    _('Fuente: caché local de alianzas (0 cuota API — escuadrones/renames requieren 1 req API cuando haya cuota).\n'),
+                    'yellow',
+                )
             if sc.get('radar_error'):
                 txt.insert('end', '\n  [Radar API] %s\n' % sc['radar_error'], 'red')
             txt.config(state='disabled')
@@ -1447,7 +1521,7 @@ class IntelTab(ttk.Frame):
                     ))
             threading.Thread(target=work, daemon=True).start()
 
-        def do_manual():
+        def do_manual(use_api=True):
             q = v_mq.get().strip()
             srv_s = v_msrv.get().strip()
             if not q:
@@ -1455,15 +1529,18 @@ class IntelTab(ttk.Frame):
                                     _('Escribe el nombre exacto o UID del solicitante.'),
                                     parent=win)
                 return
-            cli = self._ensure_key()
-            if not cli:
-                return
-            lbl_a.config(text=_('Buscando e investigando "%s" (Radar + historial local)...') % q)
+            cli = self._client()
+            if use_api and not cli.has_key():
+                use_api = False
+            lbl_a.config(
+                text=(_('Buscando e investigando "%s" (Radar + historial local)...') % q)
+                if use_api else (_('Cruce local 0 req para "%s" (caché + lastz.db)...') % q))
             def work():
                 uid = q if (q.isdigit() and len(q) >= 8) else ''
                 nm = '' if uid else q
                 srv = int(srv_s) if srv_s.isdigit() else None
-                sc = ir.screen_applicant(cli, self.rank_dir, uid=uid, name=nm, server=srv)
+                sc = ir.screen_applicant(
+                    cli, self.rank_dir, uid=uid, name=nm, server=srv, use_api=use_api)
                 if isinstance(sc, dict) and sc.get('ambiguous'):
                     matches = sc.get('matches') or []
                     msg = '\n'.join(
@@ -1479,7 +1556,8 @@ class IntelTab(ttk.Frame):
                         order.insert(0, key)
                     else:
                         items[key]['screen'] = sc
-                    self._update_quota_badge(cli.last_quota, True)
+                    if use_api:
+                        self._update_quota_badge(cli.last_quota, cli.has_key())
                     render_list()
                     tv.selection_set(key)
                     render_detail(key)
@@ -1511,8 +1589,9 @@ class IntelTab(ttk.Frame):
             if sc.get('player'):
                 self._open_player_card(sc['player'])
 
-        e_mq.bind('<Return>', lambda _e: do_manual())
-        ttk.Button(bar1, text=_('🔍 Investigar perfil'), command=do_manual).pack(side='left', padx=2)
+        e_mq.bind('<Return>', lambda _e: do_manual(True))
+        ttk.Button(bar1, text=_('🔍 Investigar (1 req)'), command=lambda: do_manual(True)).pack(side='left', padx=2)
+        ttk.Button(bar1, text=_('⚡ Solo caché (0 req)'), command=lambda: do_manual(False)).pack(side='left', padx=2)
         ttk.Button(bar1, text=_('↻ Recargar solicitudes'), command=reload_pending).pack(side='right', padx=2)
 
         ttk.Button(

@@ -41,7 +41,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza. Los oficiales (R4/R5) pueden pedir reportes en vivo desde el chat con `!reporte`, `!top`, `!vs`, `!sinaporte`, `!bajas`, `!inactivos`, `!jugador <nombre>` y `!comandos` |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
 | **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR**. También se capturan automáticamente cada ~30 min en SQLite (`lastz.db`) para la pestaña **Informes** |
-| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`, ventana normal con pin opcional `📌`): **Estado** (tarjetas KPI compactas en tu alianza con `#pos / N`, barra en vivo del **Duelo VS de hoy** + Top 5, mosaico clickable de **Salud de la alianza** + eventos recientes), **Actividad** (presencia en vivo con búsqueda, filtros, orden, horas Hoy/Semana/Total y Ficha de jugador), **Informes** (seguimiento general unificado con columna **`Alianza`** siempre visible, barra KPI clickable incl. **`Ex-miembros`**, `Score 0–100`, `Horas`, `Poder (+Δ)`, `Matanzas (+Δ)`, `Contrib.`, `VS sem`, `Off`, **Ficha detallada del jugador** al hacer doble clic/`Enter` con historial diario/VS y copia en 1 clic / clic derecho / `Ctrl+C`, búsqueda por nombre o tag de alianza, **selector de semana ISO** y **Exportar CSV**), **Tech** (asesor privado de tecnología leyendo tus 21 ramas reales — nunca al chat), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
+| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`, ventana normal con pin opcional `📌`): **Estado** (tarjetas KPI compactas en tu alianza con `#pos / N`, barra en vivo del **Duelo VS de hoy** + Top 5, mosaico clickable de **Salud de la alianza** + eventos recientes), **Actividad** (presencia en vivo con búsqueda, filtros, orden, horas Hoy/Semana/Total y Ficha de jugador), **Informes** (seguimiento general unificado con columna **`Alianza`** siempre visible, barra KPI clickable incl. **`Ex-miembros`**, `Score 0–100`, `Horas`, `Poder (+Δ)`, `Matanzas (+Δ)`, `Contrib.`, `VS sem`, `Off`, **Ficha detallada del jugador** al hacer doble clic/`Enter` con historial diario/VS y copia en 1 clic / clic derecho / `Ctrl+C`, búsqueda por nombre o tag de alianza, **selector de semana ISO** y **Exportar CSV**), **Tech** (asesor privado de tecnología leyendo tus 21 ramas reales — nunca al chat), **Intel** (inteligencia de servidores/alianzas rivales y **Pre-screening de Solicitudes** 100% aislado usando la API oficial de Last Z Radar v1), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
 | **`presencia`** | Observador de conexiones: quién se conecta y cuándo → mapa de zonas horarias de tu alianza, solapamiento contigo, actividad por día |
 
 <p align="center">
@@ -287,7 +287,9 @@ bot/
   alliance_data.py  VS_TIPS, análisis de presencia y exportación de rank/VS/actividad
   reports.py        seguimiento general, baremo y disparadores de reportes R4/R5
   db.py             almacenamiento SQLite (ranking/lastz.db): presencia, VS, rankings, Ko-fi
-  dashboard.py      panel visual Tkinter (Estado · Actividad · Informes · Logs)
+  dashboard.py      panel visual Tkinter (Estado · Actividad · Informes · Tech · Intel · Logs)
+  intel_radar.py    cliente aislado de Last Z Radar API v1, caché SQLite y pre-screening de solicitudes
+  intel_tab.py      pestaña aislada Intel (dossiers de servidores/alianzas, tropas, Hive/mapa, solicitudes)
   config_gui.py     interfaz gráfica de configuración
   i18n.py           traducciones de la interfaz (auto / en / es)
   kofi.py           webhook Ko-fi y avisos de apoyo
@@ -300,6 +302,48 @@ ranking/            baremo semanal de cargos, informes, BD SQLite e historial CS
 tests/              pruebas unitarias automatizadas (corren sin frida)
 tools/              utilidades sueltas
 ```
+
+## Intel y Pre-screening de Solicitudes (Last Z Radar API)
+
+La pestaña **`🛰 Intel`** es un **módulo 100% aislado** (`bot/intel_radar.py` +
+`bot/intel_tab.py`) conectado únicamente a la API oficial pública de
+[Last Z Radar (`api.lastzradar.com/v1`)](https://api.lastzradar.com/) —
+**cero inyección Frida, cero vínculo con el chatbot/chat, funciona incluso con
+el juego cerrado** y guarda su propia caché SQLite (`ranking/intel_cache.db`,
+separada de `lastz.db`).
+
+- **Configuración (gratis):** inicia sesión con una cuenta gratuita de Patreon en
+  `https://api.lastzradar.com/` para generar tu API key (`1,000 req/día` gratis;
+  `2,000 req/día` + mapas completos de estado/temporada en PRO) y pégala en
+  **🛰 Intel → 🔑 Key** (o en **Configuración → Intel**). Se guarda **solo en
+  `config.local.json` privado** (nunca en `config.json` ni en Git).
+- **Uso eficiente de cuota (~82% de ahorro):**
+  - **Caché fría de 30 días:** las alianzas pequeñas/muertas (`<500M` y `<15`
+    miembros) se congelan 30 días tras el primer barrido para no gastar cuota
+    en alianzas inactivas.
+  - **Botón `⚡ Competitivas`:** refresca únicamente las alianzas competitivas
+    (`≥1B` o `≥25` miembros) de los servidores ya conocidos (~15–25 req/servidor
+    en vez de ~130).
+  - **Búsqueda por lote de tags:** escribe varios tags separados por coma en el
+    campo Alianza (`TAG1, TAG2, TAG3`) para consultar solo a los rivales clave
+    (**1 req por alianza**).
+- **Dossier de Alianza y Ficha de Comandante:**
+  - Distribución completa de HQ en 4 bandas (`30+ · 27-29 · 24-26 · ≤23`),
+    ranking oficial del servidor (`Rk`), antigüedad real en Radar, orden por
+    cualquier columna (`▲/▼`), filtros en vivo (jugador, rango, HQ), tipo/tier de
+    tropas y facción de héroes (hasta 4 escuadrones), **coordenadas del Hive (`X:Y`)**,
+    copia de coordenadas para el juego y accesos directos a Mapa en vivo / SvS /
+    Estados / Comparar, además de exportación **HTML y CSV**.
+- **Pre-screening de Solicitudes en 3 fuentes (`🧾 Solicitudes`):**
+  - Captura pasiva en **modo 100% solo-lectura** de las solicitudes pendientes
+    (`al.applylist` → `ranking/pending_applies.json`; **nunca acepta ni rechaza**).
+  - Cruza cada solicitante (pendiente o ingresado manualmente) contra **Juego +
+    Last Z Radar API + historial local `lastz.db`** (por UID, nombre actual y
+    todos sus `previous_names` para detectar ex-miembros, renames recientes,
+    caídas de poder, ratio combate vs. granja y tropas del Escuadrón #1).
+  - Incluye modo **`⚡ Solo caché (0 req)`** que busca en todos los rosters de
+    alianzas cacheadas + `lastz.db` incluso con cuota `0`, semáforo orientativo
+    (`🟢 Sólido / 🟡 Revisar / 🔴 Alerta`) y **`📋 Copiar informe R4/R5`**.
 
 ## Chatbot
 

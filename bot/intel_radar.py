@@ -586,6 +586,109 @@ class IntelCache:
             return None
         return self._row_to_alliance(row, include_raw=True)
 
+    def is_alliance_fresh(self, alliance_id, hot_ttl=86400, cold_ttl=2592000,
+                          min_power=500_000_000, min_members=15):
+        """TTL inteligente: alianzas pequenas/muertas (<500M y <15 miemb.)
+        quedan congeladas 30 dias para no desperdiciar cuota diaria."""
+        with self._conn() as con:
+            row = con.execute(
+                'SELECT power, member_count, fetched_at FROM alliances WHERE alliance_id=?',
+                (str(alliance_id),),
+            ).fetchone()
+        if not row:
+            return False
+        age = int(time.time()) - int(row['fetched_at'] or 0)
+        is_small = (int(row['power'] or 0) < int(min_power)
+                    and int(row['member_count'] or 0) < int(min_members))
+        ttl = cold_ttl if is_small else hot_ttl
+        return ttl <= 0 or age <= ttl
+
+    def find_cached_member(self, uid='', name='', server=None):
+        """Busca un jugador a 0 CUOTA en players y en todos los rosters de alliances cacheadas."""
+        u = str(uid or '').strip()
+        nm_l = str(name or '').strip().lower()
+        if not u and not nm_l:
+            return None
+        with self._conn() as con:
+            # 1. Tabla players (enriquecidos con escuadrones)
+            if u:
+                r = con.execute('SELECT * FROM players WHERE uid=?', (u,)).fetchone()
+                if r:
+                    return self._row_to_player(r)
+            if nm_l:
+                if server:
+                    r = con.execute(
+                        'SELECT * FROM players WHERE server=? AND LOWER(name)=?',
+                        (int(server), nm_l),
+                    ).fetchone()
+                else:
+                    r = con.execute(
+                        'SELECT * FROM players WHERE LOWER(name)=? ORDER BY power DESC LIMIT 1',
+                        (nm_l,),
+                    ).fetchone()
+                if r:
+                    return self._row_to_player(r)
+
+            # 2. Barrido en rosters de todas las alianzas cacheadas (0 req API)
+            sql = 'SELECT alliance_id, server, tag, name, fetched_at, raw_json FROM alliances'
+            params = []
+            if server:
+                sql += ' WHERE server=?'
+                params.append(int(server))
+            sql += ' ORDER BY power DESC'
+            rows = con.execute(sql, params).fetchall()
+
+        for row in rows:
+            raw_s = row['raw_json'] or ''
+            if u and (u not in raw_s):
+                continue
+            if not u and nm_l and (nm_l not in raw_s.lower()):
+                continue
+            try:
+                raw = json.loads(raw_s)
+            except Exception:
+                continue
+            for m in (raw.get('members') or []):
+                if not isinstance(m, dict):
+                    continue
+                mu = str(m.get('uid') or '')
+                mn = str(m.get('name') or '')
+                if (u and mu == u) or (nm_l and mn.lower() == nm_l):
+                    return {
+                        'uid': mu,
+                        'server': int(row['server']),
+                        'name': mn,
+                        'alliance_id': str(row['alliance_id']),
+                        'alliance_tag': str(row['tag'] or ''),
+                        'power': int(m.get('power') or 0),
+                        'max_power': int(m.get('power') or 0),
+                        'kills': int(m.get('kills') or 0),
+                        'hq_level': int(m.get('hq_level') or 0),
+                        'vip': 0,
+                        'army_power': 0, 'hero_power': 0, 'vehicle_power': 0,
+                        'science_power': 0, 'building_power': 0,
+                        'troops_lost': 0, 'battles_won': 0, 'battles_lost': 0,
+                        'visiting': bool((m.get('location') or {}).get('visiting')),
+                        'loc_server': int((m.get('location') or {}).get('server') or row['server']),
+                        'shield_active': False, 'shield_ends_at': 0,
+                        'pos_x': m.get('x'), 'pos_y': m.get('y'),
+                        'squads': [], 'previous_names': [],
+                        'squad_summary': summarize_player_squads({}),
+                        'fetched_at': int(row['fetched_at'] or 0),
+                        'from_alliance_cache': True,
+                        'raw': {
+                            'alliance': {
+                                'id': str(row['alliance_id']),
+                                'tag': str(row['tag'] or ''),
+                                'name': str(row['name'] or ''),
+                                'rank': int(m.get('rank') or 0),
+                            },
+                            'x': m.get('x'), 'y': m.get('y'),
+                            'location': m.get('location') or {},
+                        },
+                    }
+        return None
+
     def find_alliance_by_tag(self, server, tag, max_age_sec=21600):
         with self._conn() as con:
             row = con.execute(
@@ -1040,9 +1143,10 @@ class RadarClient:
             return self.cache.get_player(str(data['uid']), max_age_sec=0)
         return data
 
-    def scan_servers(self, servers, max_age_sec=86400, reserve_quota=25,
-                     delay_sec=0.10, progress_cb=None, stop_event=None):
-        """Escanea alianzas de los servidores indicados usando sitemaps + cache SQLite."""
+    def scan_servers(self, servers, max_age_sec=86400, cold_ttl_sec=2592000,
+                     reserve_quota=25, delay_sec=0.10, progress_cb=None, stop_event=None):
+        """Escanea alianzas de los servidores indicados usando sitemaps + TTL inteligente
+        (alianzas muertas/pequenas quedan en cache fria 30 dias -> ahorra ~80% cuota)."""
         srvs = [int(s) for s in servers]
         q_info = self.quota()
         rem = int(q_info.get('remaining', 1000))
@@ -1069,8 +1173,7 @@ class RadarClient:
             if stop_event and stop_event.is_set():
                 break
             if self.cache and max_age_sec > 0:
-                hit = self.cache.get_alliance(aid, max_age_sec=max_age_sec)
-                if hit:
+                if self.cache.is_alliance_fresh(aid, hot_ttl=max_age_sec, cold_ttl=cold_ttl_sec):
                     cached_hits += 1
                     if progress_cb and (i % 15 == 0 or i == total):
                         progress_cb(i, total, 'Srv #%d · cache (%d/%d)' % (srv, i, total), self.last_quota)
@@ -1082,7 +1185,7 @@ class RadarClient:
                     progress_cb(i, total, 'Reserva de cuota alcanzada (%d rest.)' % rem_now, self.last_quota)
                 break
             try:
-                self.get_alliance_by_id(aid, max_age_sec=max_age_sec)
+                self.get_alliance_by_id(aid, max_age_sec=0)
                 fetched += 1
             except RadarError as e:
                 errors += 1
@@ -1108,6 +1211,77 @@ class RadarClient:
             'stopped_quota': stopped_quota,
             'quota': self.last_quota,
         }
+
+    def refresh_competitive(self, servers=None, min_power=1_000_000_000, min_members=25,
+                            max_age_sec=21600, reserve_quota=25, delay_sec=0.10,
+                            progress_cb=None, stop_event=None):
+        """Refresca UNICAMENTE las alianzas competitivas ya conocidas (~15-25/srv),
+        ahorrando ~82% de cuota diaria frente al barrido completo."""
+        if not self.cache:
+            return {'total': 0, 'fetched': 0, 'cached_hits': 0, 'errors': 0, 'stopped_quota': False, 'quota': self.last_quota}
+        q_info = self.quota()
+        rem = int(q_info.get('remaining', 1000))
+        targets = self.cache.list_alliances(
+            servers=servers, limit=1000, min_power=min_power, min_members=min_members)
+        total = len(targets)
+        fetched = cached_hits = errors = 0
+        stopped_quota = False
+        now = int(time.time())
+        for i, a in enumerate(targets, 1):
+            if stop_event and stop_event.is_set():
+                break
+            if max_age_sec > 0 and (now - int(a.get('fetched_at') or 0)) <= max_age_sec:
+                cached_hits += 1
+                continue
+            rem_now = int(self.last_quota.get('remaining', rem))
+            if rem_now <= reserve_quota:
+                stopped_quota = True
+                if progress_cb:
+                    progress_cb(i, total, 'Reserva de cuota (%d rest.)' % rem_now, self.last_quota)
+                break
+            try:
+                self.get_alliance_by_id(a['id'], max_age_sec=0)
+                fetched += 1
+            except RadarError as e:
+                errors += 1
+                if e.status_code in (401, 403, 429):
+                    stopped_quota = (e.status_code == 429)
+                    if progress_cb:
+                        progress_cb(i, total, 'Detenido (%s)' % e, self.last_quota)
+                    break
+            if progress_cb and (fetched % 3 == 0 or i == total):
+                progress_cb(
+                    i, total,
+                    '⚡ Competitivas #%d · %d/%d (act:%d · cache:%d)' % (
+                        a['server'], i, total, fetched, cached_hits),
+                    self.last_quota,
+                )
+            if delay_sec > 0:
+                time.sleep(delay_sec)
+        return {
+            'total': total, 'fetched': fetched, 'cached_hits': cached_hits,
+            'errors': errors, 'stopped_quota': stopped_quota, 'quota': self.last_quota,
+        }
+
+    def batch_lookup_tags(self, server, tags, max_age_sec=3600, progress_cb=None):
+        """Consulta un lote de tags exactos de un servidor (ej. Top 5 = solo 5 req)."""
+        srv = int(server)
+        clean = [t.strip().strip('[]') for t in re.split(r'[,;\s]+', str(tags or '')) if t.strip()]
+        found = []
+        errors = []
+        for i, tg in enumerate(clean, 1):
+            if progress_cb:
+                progress_cb(i, len(clean), 'Tag [%s] srv #%d (%d/%d)...' % (tg, srv, i, len(clean)), self.last_quota)
+            try:
+                ally, _c = self.get_alliance(srv, tg, max_age_sec=max_age_sec)
+                if isinstance(ally, dict) and ally.get('id'):
+                    found.append(ally)
+            except RadarError as e:
+                errors.append((tg, str(e)))
+                if e.status_code in (401, 429):
+                    break
+            time.sleep(0.08)
+        return {'found': found, 'errors': errors, 'quota': self.last_quota}
 
     def enrich_alliance_whales(self, alliance_id, top_n=5, max_age_sec=21600,
                                progress_cb=None, stop_event=None):
@@ -1684,11 +1858,12 @@ def evaluate_applicant(player=None, local_hist=None, game_info=None):
 
 
 def screen_applicant(client, rank_dir, uid='', name='', server=None,
-                     game_info=None, max_age_sec=3600):
-    """Ejecuta el cruce completo (Juego + Last Z Radar 1 req + lastz.db local)."""
+                     game_info=None, max_age_sec=3600, use_api=True):
+    """Ejecuta el cruce completo (Juego + Cache local 0 req + Radar API 1 req + lastz.db).
+    Si la cuota API es 0 o falla (429), cae automaticamente a las alianzas cacheadas."""
     plr = None
     radar_err = ''
-    if client and client.has_key():
+    if use_api and client and client.has_key():
         try:
             if uid and str(uid).strip().isdigit():
                 plr, _c = client.get_player(str(uid).strip(), max_age_sec=max_age_sec)
@@ -1699,6 +1874,14 @@ def screen_applicant(client, rank_dir, uid='', name='', server=None,
                 plr = res if isinstance(res, dict) and res.get('uid') else None
         except RadarError as e:
             radar_err = str(e)
+
+    # Fallback a 0 cuota: buscar en players y en todos los rosters de alianzas cacheadas
+    if not plr and client and client.cache:
+        eff_nm = name or (game_info.get('name') if isinstance(game_info, dict) else '')
+        eff_uid_c = uid or (game_info.get('uid') if isinstance(game_info, dict) else '')
+        plr = client.cache.find_cached_member(uid=eff_uid_c, name=eff_nm, server=server)
+        if not plr and server:
+            plr = client.cache.find_cached_member(uid=eff_uid_c, name=eff_nm, server=None)
 
     names = []
     if name:
@@ -1713,6 +1896,8 @@ def screen_applicant(client, rank_dir, uid='', name='', server=None,
     eff_uid = str((plr or {}).get('uid') or uid or (game_info or {}).get('uid') or '')
     lh = lookup_local_history(rank_dir, uid=eff_uid, names=names)
     ev = evaluate_applicant(player=plr, local_hist=lh, game_info=game_info)
+    if plr and plr.get('from_alliance_cache'):
+        ev['from_alliance_cache'] = True
     if radar_err:
         ev['radar_error'] = radar_err
     return ev

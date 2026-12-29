@@ -1525,6 +1525,32 @@ class TestIntelRadar(unittest.TestCase):
             }
             ev2 = ir.evaluate_applicant(player=good_p, local_hist=None)
             self.assertEqual(ev2['verdict'], 'green')
+
+            # Eficiencia: cache fria 30 dias para alianzas pequenas + cruce 0-req en rosters cacheados
+            cli = ir.RadarClient(api_key='', rank_dir=td)
+            cli.cache.save_alliance({
+                'id': 'tiny_1', 'server': 501, 'tag': 'TIN', 'name': 'Tiny Dead',
+                'power': 80_000_000, 'member_count': 3, 'max_members': 100, 'members': [],
+            })
+            cli.cache.save_alliance({
+                'id': 'big_1', 'server': 501, 'tag': 'BIG', 'name': 'Big Rival',
+                'power': 8_000_000_000, 'member_count': 95, 'max_members': 100,
+                'members': [{'uid': '7777', 'name': 'CachedWhale', 'rank': 4, 'hq_level': 29,
+                             'power': 180_000_000, 'kills': 900_000, 'x': 210, 'y': 410}],
+            })
+            # Simular que ambas tienen 48h de antiguedad
+            old_ts = int(time.time()) - 48 * 3600
+            with cli.cache._conn() as c2:
+                c2.execute('UPDATE alliances SET fetched_at=?', (old_ts,))
+            # La pequena sigue fresca (TTL 30d), la grande ya expiro (TTL 24h)
+            self.assertTrue(cli.cache.is_alliance_fresh('tiny_1', hot_ttl=86400, cold_ttl=2592000))
+            self.assertFalse(cli.cache.is_alliance_fresh('big_1', hot_ttl=86400, cold_ttl=2592000))
+
+            # Cruce 0-req encuentra al jugador dentro de la alianza cacheada sin API key
+            ev_off = ir.screen_applicant(cli, td, name='CachedWhale', server=501, use_api=False)
+            self.assertTrue(ev_off.get('from_alliance_cache'))
+            self.assertEqual(ev_off['prev_ally_tag'], 'BIG')
+            self.assertEqual(ev_off['hq'], 29)
         finally:
             shutil.rmtree(td, ignore_errors=True)
 

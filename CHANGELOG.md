@@ -4,6 +4,17 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.52] - 2026-12-29
+### Improved
+- **~82% Intel API quota savings (`bot/intel_radar.py`, `bot/intel_tab.py`):**
+  - Added **30-day cold cache TTL** (`is_alliance_fresh`) for tiny/dead alliances (`<500M` power & `<15` members) so subsequent scans never re-spend daily quota on inactive shells.
+  - Added **`⚡ Competitive`** toolbar button (`refresh_competitive`) to refresh only competitive alliances (`≥1B` or `≥25` members) across cached servers (~15–25 req/server).
+  - Added **comma-separated batch tag lookup** (`TAG1, TAG2, TAG3` in the Alliance box = 1 req per rival alliance).
+- **0-quota local cache applicant screening (`find_cached_member`, `⚡ Cache only (0 req)`):**
+  - **`🧾 Applies`** now searches all locally cached alliance rosters in `intel_cache.db` + `lastz.db` automatically when API quota is `0` or in explicit `0 req` mode, instantly showing prior alliance, HQ, power, kills, coords and ex-member history without spending API quota.
+- **Documentation updated (`README.md`, `README.es.md`, About tab):**
+  - Added complete English and Spanish guides covering the isolated `🛰 Intel` module, official Last Z Radar API setup (`config.local.json`), quota-saving workflows, and read-only 3-way Applicant Screening.
+
 ## [1.0.51] - 2026-12-29
 ### Fixed
 - **Intel toolbar horizontal overflow (`bot/intel_tab.py`):** added compact `Intel.TButton` padding and rebalanced buttons across Rows 1 & 2 so **`🧾 Solicitudes`** and the daily quota badge are always clearly visible inside 960px without clipping.
