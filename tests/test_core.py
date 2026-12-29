@@ -1262,6 +1262,30 @@ class TestChatbotLiveContext(unittest.TestCase):
             a._srv_delta = 0.0
             g = a._game_now()
             self.assertEqual(g.utcoffset(), _dt.timedelta(hours=-2))
+
+            # Proteccion monotonica en db.save_vs: nunca pisar un dia acumulado
+            # (ej. 224M / 30 jugadores) con un reset parcial (10M / 4 jugadores)
+            big_rows = [('mia', i, 'P%d' % i, 5_000_000) for i in range(1, 31)]
+            self.assertTrue(db.save_vs(
+                td, '2026-12-28T20:00:00', '2026-12-28', 'vehiculo', big_rows))
+            reset_rows = [('mia', i, 'P%d' % i, 1_000_000) for i in range(1, 5)]
+            self.assertFalse(db.save_vs(
+                td, '2026-12-28T21:54:00', '2026-12-28', 'vehiculo', reset_rows))
+            # Dia 2 nuevo -> suma ambos dias en vs_scores y en player_kpis.vs_week_summary
+            day2_rows = [('mia', 1, 'P1', 800_000), ('rival', 1, 'R1', 2_000_000)]
+            self.assertTrue(db.save_vs(
+                td, '2026-12-28T22:30:00', '2026-12-29', 'edificios', day2_rows))
+            sc_w = db.vs_scores(td, '2026-W53')
+            self.assertEqual(sc_w['P1'], 5_800_000)
+            import reports as _rep
+            db.save_member_metrics(
+                td, '2026-12-28T22:30:00', '2026-12-29',
+                [('u1', 'P1', 4, 27, 100_000_000, 50_000, 1000, 10000, 1, 0)])
+            kp = _rep.player_kpis(td, 'P1')
+            self.assertEqual(kp['vs_sem'], 5_800_000)
+            self.assertIsNotNone(kp['vs_week_summary'])
+            self.assertEqual(kp['vs_week_summary']['n_days'], 2)
+            self.assertEqual(kp['vs_week_summary']['mia_total'], 150_800_000)
         finally:
             import shutil
             shutil.rmtree(td, ignore_errors=True)

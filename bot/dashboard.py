@@ -905,13 +905,24 @@ class App(tk.Tk):
         if not k.get('found'):
             return
 
-        # 2) VS semana (acumulado en la alianza)
+        # 2) VS semana (acumulado en la alianza: tu total + total de la alianza vs rival)
         rk_w, n_w = k.get('vs_sem_rank', 0), k.get('vs_sem_n', 0)
+        vs_sem_val = int(k.get('vs_sem') or 0)
+        if not day_reset and not is_settle and vs_live > snap_vs:
+            vs_sem_val += (vs_live - snap_vs)
+        wk_sub = k.get('fecha', '') or ''
+        if wk_sum and (wk_sum.get('mia_total', 0) > 0 or wk_sum.get('rival_total', 0) > 0):
+            nd = int(wk_sum.get('n_days') or 0)
+            wk_sub = '%s %s vs Rival %s%s' % (
+                self._ally_tag_label(),
+                self._short_k_val(wk_sum.get('mia_total', 0)),
+                self._short_k_val(wk_sum.get('rival_total', 0)),
+                (' (%dd)' % nd) if nd > 0 else '')
         self._set_kpi(
             self.kpi_vs_wk,
-            self._fmt_num(k.get('vs_sem', 0)),
+            self._fmt_num(vs_sem_val),
             ('#%d / %d' % (rk_w, n_w)) if rk_w > 0 else '—',
-            k.get('fecha', '') or '',
+            wk_sub,
             pct=self._rank_pct(rk_w, n_w),
         )
 

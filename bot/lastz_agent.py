@@ -181,19 +181,32 @@ class LastZAgent(FridaTransport):
             and parts[1].startswith('F|') else []
         if not mine and not foe:
             return
+        mine_tot = sum(s for _, s in mine)
+        # Guard anti-reset prematuro (ultimos 30 min del dia juego: 23:30-23:59):
+        # si el servidor ya reinicio myAllianceDailyRank (score cayo >15% vs lo
+        # acumulado hoy), guardar el nuevo dia en manana sin pisar el cierre de hoy.
+        if _db and mine_tot >= 0:
+            try:
+                cur_d = str(now.date())
+                _, _, cur_mia, _ = _db.vs_scores_for_day(_RANK_DIR, cur_d)
+                if cur_mia > 0 and mine_tot < int(cur_mia * 0.85):
+                    if now.hour == 23 and now.minute >= 30:
+                        now = now + datetime.timedelta(hours=1)
+                    else:
+                        return
+            except Exception:
+                pass
         # Guard anti-arrastre justo tras el reset diario (00:00-00:35 juego):
         # si el servidor aun no limpio myAllianceDailyRank del dia anterior,
         # no guardar los puntos de ayer bajo la fecha de hoy (evita duplicar VS sem).
-        if _db and now.hour == 0 and now.minute < 35:
-            mine_tot = sum(s for _, s in mine)
-            if mine_tot > 0:
-                prev_day = (now.date() - datetime.timedelta(days=1)).isoformat()
-                try:
-                    _, _, prev_mia, _ = _db.vs_scores_for_day(_RANK_DIR, prev_day)
-                    if prev_mia > 0 and prev_mia == mine_tot:
-                        return
-                except Exception:
-                    pass
+        if _db and now.hour == 0 and now.minute < 35 and mine_tot > 0:
+            prev_day = (now.date() - datetime.timedelta(days=1)).isoformat()
+            try:
+                _, _, prev_mia, _ = _db.vs_scores_for_day(_RANK_DIR, prev_day)
+                if prev_mia > 0 and prev_mia == mine_tot:
+                    return
+            except Exception:
+                pass
 
         iso = now.isocalendar()
         root = BASE_DIR if FROZEN else os.path.dirname(
@@ -202,6 +215,17 @@ class LastZAgent(FridaTransport):
                             '%04d-W%02d' % (iso[0], iso[1]))
         os.makedirs(wdir, exist_ok=True)
         tema = self.VS_DAY_NAME.get(now.weekday(), '?')
+        db_rows = (
+            [('mia', i, nm, sc) for i, (nm, sc) in enumerate(mine, 1)]
+            + [('rival', i, nm, sc) for i, (nm, sc) in enumerate(foe, 1)]
+        )
+        if _db:
+            ok_save = _db.save_vs(
+                _RANK_DIR,
+                datetime.datetime.now().isoformat(timespec='seconds'),
+                str(now.date()), tema, db_rows)
+            if ok_save is False:
+                return
         fcsv = os.path.join(wdir, '%s_%s.csv' % (now.date(), tema))
         with open(fcsv, 'w', newline='', encoding='utf-8') as f:
             w = csv.writer(f)
@@ -212,14 +236,6 @@ class LastZAgent(FridaTransport):
                 w.writerow(['rival', i, nm, sc])
             w.writerow(['total_mia', '', '', sum(s for _, s in mine)])
             w.writerow(['total_rival', '', '', sum(s for _, s in foe)])
-        if _db:
-            _db.save_vs(
-                _RANK_DIR,
-                datetime.datetime.now().isoformat(timespec='seconds'),
-                str(now.date()), tema,
-                [('mia', i, nm, sc) for i, (nm, sc) in enumerate(mine, 1)]
-                + [('rival', i, nm, sc)
-                   for i, (nm, sc) in enumerate(foe, 1)])
 
         rj = os.path.join(wdir, 'resumen.json')
         res = {}

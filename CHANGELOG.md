@@ -4,6 +4,11 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.42] - 2026-12-28
+### Fixed
+- **Monotonic VS day protection (`db.save_vs`, `lastz_agent._vs_snapshot`):** refuses to overwrite a completed VS day with a lower post-reset snapshot (e.g. during server clock skew just before `00:00` Apocalypse Time) and rolls late `23:30–23:59` resets forward to the new day, preventing previous days' VS scores from being lost in the weekly sum.
+- **Show both personal AND alliance weekly totals on Status `VS WEEK` card (`reports.player_kpis`, `dashboard._update_status_kpis`):** `vs_week_summary` is now computed every day of the week (not only Sunday), displaying your live multi-day personal sum together with `[TAG] Alliance vs Rival (Nd)` right beneath it.
+
 ## [1.0.41] - 2026-12-28
 ### Fixed
 - **Aligned game clock to real Apocalypse Time (`UTC-2`, daily reset at `02:00 UTC`):** `lastz_agent._game_now()` and `reports.live_presence()` now apply `game_utc_offset` (default `-2`) instead of `UTC+0`, plus an anti-carryover guard in `_vs_snapshot()` — preventing Monday's ongoing VS scores from being duplicated under Tuesday's date between `00:00–02:00 UTC` (which doubled `VS week`).

@@ -131,10 +131,22 @@ def log_presence(ranking_dir, ts, uid, nombre, evento):
 def save_vs(ranking_dir, ts_iso, dia, tema, rows):
     """rows = [(alianza, pos, nombre, score)] — incluye totales.
     Reemplaza cualquier snapshot previo del mismo (dia, tema) para evitar
-    duplicados entre live: y CSV importado."""
+    duplicados entre live: y CSV importado.
+    Proteccion monotonica: NUNCA sobreescribe un dia ya acumulado con un
+    snapshot post-reset o parcial mucho menor (evita perder el dia al cierre)."""
     src = 'live:%s:%s' % (dia, tema)
     try:
         con = connect(ranking_dir)
+        prev_mia, prev_n = con.execute(
+            "SELECT COALESCE(SUM(CASE WHEN alianza='mia' THEN score ELSE 0 END), 0), COUNT(*)"
+            " FROM vs_snapshots WHERE dia=? AND tema=?",
+            (dia, tema)).fetchone()
+        new_mia = sum(int(s or 0) for a, _, _, s in rows if a == 'mia')
+        if prev_mia > 0 and (
+                new_mia < int(prev_mia * 0.85)
+                or (prev_n >= 20 and len(rows) < prev_n // 2)):
+            con.close()
+            return False
         con.execute('DELETE FROM vs_snapshots WHERE dia=? AND tema=?',
                     (dia, tema))
         con.executemany(
@@ -143,8 +155,9 @@ def save_vs(ranking_dir, ts_iso, dia, tema, rows):
             [(ts_iso, dia, tema, a, p, n, int(s), src)
              for a, p, n, s in rows])
         con.commit(); con.close()
+        return True
     except Exception:
-        pass
+        return False
 
 
 def save_member_metrics(ranking_dir, ts_iso, fecha, rows):

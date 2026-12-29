@@ -1510,7 +1510,7 @@ def player_kpis(ranking_dir, player_name, semana=None):
             sem_eff = '%04d-W%02d' % (iso_r[0], iso_r[1])
         except Exception:
             sem_eff = None
-    if vs_is_settlement and sem_eff:
+    if sem_eff:
         try:
             import db as _db
             vs_week_summary = _db.vs_week_duel_summary(ranking_dir, sem_eff)
