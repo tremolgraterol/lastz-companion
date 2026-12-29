@@ -4,6 +4,14 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.46] - 2026-12-29
+### Added
+- **Isolated `🛰 Intel` tab (`bot/intel_radar.py`, `bot/intel_tab.py`):** 100% decoupled external scouting module powered exclusively by the official Last Z Radar REST API (`https://api.lastzradar.com/v1`) — zero Frida, zero game memory hooks, zero chatbot/chat link, works even with the game closed.
+  - Dedicated SQLite cache (`ranking/intel_cache.db`, separate from `lastz.db`) with daily quota reserve guard and resumable neighbor-server scanning.
+  - Instant 1-request Alliance & Commander lookups, Alliance Dossier popup (full roster, HQ30+/HQ28+ counts, Top 5 / Top 10 whale squad enrichment), Commander Intel Card (power breakdown, shield timer, name history, visiting server, up to 4 squads with troops & heroes), and direct links to official SvS Attendance pages (`/svs?map=<server>`).
+  - 1-click exports to standalone dark HTML reports, CSV tables, and clipboard summaries.
+- **Private API Key storage in Settings (`bot/config_gui.py` + Intel `🔑 API Key` dialog):** saves `lastzradar_api_key` and `intel_servers` exclusively in local gitignored `config.local.json` (never in `config.json`) with masked input and live `/v1/quota` check.
+
 ## [1.0.45] - 2026-12-29
 ### Fixed
 - **Silently drop LLM refusal/hedge ramblings (`chatbot._REFUSAL_RE`):** outputs like `"No puedo responder eso, pero..."` or `"I can't confirm..."` are now discarded cleanly instead of leaking out-of-context filler into alliance chat.

@@ -1336,5 +1336,97 @@ class TestChatbotLiveContext(unittest.TestCase):
             shutil.rmtree(td, ignore_errors=True)
 
 
+class TestIntelRadar(unittest.TestCase):
+    """Tests aislados del modulo Intel (Last Z Radar API + cache SQLite + export)."""
+
+    def test_range_parser_and_private_cfg(self):
+        import intel_radar as ir
+        import tempfile, shutil
+        self.assertEqual(ir.parse_server_range('100-103, 110'), [100, 101, 102, 103, 110])
+        self.assertEqual(ir.parse_server_range('505-503'), [503, 504, 505])
+        self.assertEqual(ir.parse_server_range(''), [])
+        self.assertEqual(ir.default_server_range_for(200), '196-206')
+        self.assertEqual(ir.fmt_power(1_520_000_000), '1.52B')
+        self.assertEqual(ir.fmt_power(173_400_000), '173.4M')
+
+        td = tempfile.mkdtemp(prefix='lz_intel_cfg_')
+        try:
+            # Guarda API key SOLO en config.local.json, nunca en config.json
+            with open(os.path.join(td, 'config.json'), 'w', encoding='utf-8') as f:
+                f.write('{"lang":"en"}')
+            ir.save_local_intel_cfg(td, api_key='lz_test_secret_123', intel_servers='100-105')
+            cfg = ir.load_local_intel_cfg(td)
+            self.assertEqual(cfg['lastzradar_api_key'], 'lz_test_secret_123')
+            self.assertEqual(cfg['intel_servers'], '100-105')
+            with open(os.path.join(td, 'config.json'), encoding='utf-8') as f:
+                self.assertNotIn('lz_test_secret_123', f.read())
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
+    def test_cache_scan_and_exporters(self):
+        import intel_radar as ir
+        import intel_tab as _it  # debe importar sin Frida ni juego abierto
+        import tempfile, shutil, time
+        self.assertTrue(hasattr(_it, 'IntelTab'))
+        td = tempfile.mkdtemp(prefix='lz_intel_db_')
+        try:
+            cli = ir.RadarClient(api_key='lz_dummy', rank_dir=td)
+            sample_a = {
+                'id': 'ally_abc', 'server': 501, 'tag': 'TST', 'name': 'Test Force',
+                'power': 2_500_000_000, 'member_count': 2, 'max_members': 100,
+                'leader': {'name': 'BossOne'}, 'gift_level': 18, 'language': 'en',
+                'members': [
+                    {'uid': '1001', 'name': 'BossOne', 'rank': 5, 'hq_level': 30,
+                     'power': 210_000_000, 'kills': 5_000_000, 'x': 120, 'y': 340},
+                    {'uid': '1002', 'name': 'FighterTwo', 'rank': 4, 'hq_level': 28,
+                     'power': 150_000_000, 'kills': 2_000_000, 'x': 121, 'y': 341},
+                ],
+            }
+            sample_p = {
+                'uid': '1001', 'name': 'BossOne', 'server': 501,
+                'power': 210_000_000, 'max_power': 220_000_000, 'kills': 5_000_000,
+                'hq_level': 30, 'vip': 14,
+                'alliance': {'id': 'ally_abc', 'tag': 'TST'},
+                'power_by_source': {'army': 120_000_000, 'heroes': 45_000_000,
+                                    'vehicle': 20_000_000, 'science': 15_000_000,
+                                    'buildings': 10_000_000},
+                'shield': {'active': True, 'ends_at': int(time.time()) + 7200},
+                'squads': [{'power': 42_000_000, 'troops': 12000, 'troops_max': 12000,
+                            'troop_types': [{'name': 'Rider', 'tier': 10, 'count': 12000}],
+                            'heroes': [{'name': 'Alpha', 'level': 150, 'power': 9_000_000}]}],
+                'previous_names': ['OldBoss'],
+            }
+            cli.cache.save_server_index(501, ['ally_abc'], player_count=3200)
+            cli.cache.save_alliance(sample_a)
+            cli.cache.save_player(sample_p)
+
+            rows = cli.cache.list_alliances(servers=[501])
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]['hq30_count'], 1)
+            self.assertEqual(rows[0]['hq28_plus'], 2)
+            self.assertEqual(rows[0]['leader'], 'BossOne')
+
+            sums = cli.cache.server_summaries([501])
+            self.assertEqual(sums[0]['known_players'], 3200)
+            self.assertEqual(sums[0]['hq30_total'], 1)
+
+            # Exportadores CSV, HTML y resumen de texto
+            csv_p = ir.export_alliances_csv(rows, os.path.join(td, 'a.csv'))
+            self.assertTrue(os.path.exists(csv_p))
+            ally_full = cli.cache.get_alliance('ally_abc', max_age_sec=0)
+            emap = cli.cache.get_players_map(['1001'])
+            rcsv = ir.export_roster_csv(ally_full, os.path.join(td, 'r.csv'), emap)
+            self.assertTrue(os.path.exists(rcsv))
+            html_p = ir.export_intel_html(rows, sums, os.path.join(td, 'rep.html'))
+            with open(html_p, encoding='utf-8') as f:
+                h = f.read()
+            self.assertIn('Test Force', h)
+            self.assertIn('/svs?map=501', h)
+            summary = ir.format_alliance_summary(ally_full, emap)
+            self.assertIn('Squad1 42.0M', summary)
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
+
 if __name__ == '__main__':
     unittest.main()

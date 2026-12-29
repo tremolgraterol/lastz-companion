@@ -12,6 +12,7 @@ from tkinter import ttk, messagebox, filedialog
 import i18n
 from i18n import _
 import db as _db
+import intel_radar as _intel
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FROZEN = getattr(sys, 'frozen', False)
@@ -112,6 +113,10 @@ class App(tk.Tk):
         self.var_kofipoll = tk.IntVar(value=cfg.get('kofi_poll_secs', 900))
         self.var_kofithanks = tk.BooleanVar(
             value=cfg.get('kofi_thanks', False))
+        intel_cfg = _intel.load_local_intel_cfg(BASE_DIR)
+        self.var_radar_key = tk.StringVar(value=intel_cfg['lastzradar_api_key'])
+        self.var_radar_srvs = tk.StringVar(value=intel_cfg['intel_servers'])
+        self._radar_key_shown = False
         self.var_rooms = tk.StringVar(value=', '.join(cfg['chat_rooms']))
         self.var_lang = tk.StringVar(value=cfg.get('lang', 'auto'))
         self.var_uileg = tk.StringVar(value=cfg.get('ui_lang', 'auto'))
@@ -235,6 +240,30 @@ class App(tk.Tk):
                         variable=self.var_kofithanks).grid(
             row=3, column=0, columnspan=3, sticky='w')
 
+        intel = ttk.LabelFrame(
+            root, text=_('Intel — Last Z Radar API (privado, separado del bot)'))
+        intel.pack(fill='x', **pad)
+        ttk.Label(intel, text=_('API Key (lastzradar.com):')).grid(
+            row=0, column=0, sticky='w', padx=(6, 4), pady=(4, 2))
+        self.ent_radar_key = ttk.Entry(
+            intel, textvariable=self.var_radar_key, width=34,
+            show='' if self._radar_key_shown else '•')
+        self.ent_radar_key.grid(row=0, column=1, sticky='w', pady=(4, 2))
+        ttk.Button(intel, text='👁', width=3,
+                   command=self._toggle_radar_key).grid(
+            row=0, column=2, padx=2, pady=(4, 2))
+        ttk.Button(intel, text=_('Probar cuota'),
+                   command=self._test_radar_key).grid(
+            row=0, column=3, padx=(2, 6), pady=(4, 2))
+        ttk.Label(intel, text=_('Servidores vecinos (ej. 100-110):')).grid(
+            row=1, column=0, sticky='w', padx=(6, 4), pady=(2, 4))
+        ttk.Entry(intel, textvariable=self.var_radar_srvs, width=22).grid(
+            row=1, column=1, sticky='w', pady=(2, 4))
+        ttk.Label(
+            intel, text=_('Solo local (config.local.json)'),
+            foreground='#555',
+        ).grid(row=1, column=2, columnspan=2, sticky='w', padx=4, pady=(2, 4))
+
         btns = ttk.Frame(root)
         btns.pack(fill='x', **pad)
         ttk.Button(btns, text=_('Guardar'), command=self._save).pack(side='left')
@@ -357,9 +386,39 @@ class App(tk.Tk):
                         json.dump(loc, f, indent=2, ensure_ascii=False)
             except Exception:
                 pass
+        # API key y servidores Intel se guardan SOLO en config.local.json
+        rk = self.var_radar_key.get().strip()
+        rs = self.var_radar_srvs.get().strip()
+        if rk or rs or os.path.exists(LOCAL_CFG_FILE):
+            try:
+                _intel.save_local_intel_cfg(BASE_DIR, api_key=rk, intel_servers=rs)
+            except Exception:
+                pass
         self._status_text = _(
             'Guardado — el bot aplica los cambios automáticamente (~15s).')
         self.lbl.config(text=self._status_text)
+
+    def _toggle_radar_key(self):
+        self._radar_key_shown = not self._radar_key_shown
+        self.ent_radar_key.config(show='' if self._radar_key_shown else '•')
+
+    def _test_radar_key(self):
+        key = self.var_radar_key.get().strip()
+        if not key:
+            self.lbl.config(text=_('Ingresa tu API key primero (api.lastzradar.com).'))
+            return
+        self.lbl.config(text=_('Probando API Last Z Radar...'))
+        def work():
+            try:
+                cli = _intel.RadarClient(api_key=key)
+                q = cli.quota()
+                tier = 'PRO' if q.get('pro') else 'Free'
+                msg = _('Last Z Radar OK (%s) — %s/%s restantes hoy.') % (
+                    tier, q.get('remaining', '?'), q.get('limit', '?'))
+            except Exception as e:
+                msg = _('Error Last Z Radar: %s') % e
+            self.after(0, lambda: self.lbl.config(text=msg))
+        threading.Thread(target=work, daemon=True).start()
 
     def _run_bg(self, cmd, done_msg):
         def work():

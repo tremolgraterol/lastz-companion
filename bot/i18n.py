@@ -290,6 +290,115 @@ EN = {
     'BAREMO SEMANAL — score + datos': 'WEEKLY SCORECARD — score + data',
     'Buscar:': 'Search:', 'Cargo:': 'Rank:', 'Todos': 'All',
     'Ocultar farms': 'Hide farms',
+    # --- Intel (Last Z Radar API aislada) ---
+    '  🛰 Intel  ': '  🛰 Intel  ',
+    'Intel — Last Z Radar API (privado, separado del bot)':
+    'Intel — Last Z Radar API (private, separate from bot)',
+    'API Key (lastzradar.com):': 'API Key (lastzradar.com):',
+    'Probar cuota': 'Test quota',
+    'Servidores vecinos (ej. 100-110):': 'Neighbor servers (e.g. 100-110):',
+    'Solo local (config.local.json)': 'Local only (config.local.json)',
+    'Ingresa tu API key primero (api.lastzradar.com).':
+    'Enter your API key first (api.lastzradar.com).',
+    'Probando API Last Z Radar...': 'Testing Last Z Radar API...',
+    'Last Z Radar OK (%s) — %s/%s restantes hoy.':
+    'Last Z Radar OK (%s) — %s/%s remaining today.',
+    'Error Last Z Radar: %s': 'Last Z Radar error: %s',
+    'Servidores:': 'Servers:',
+    'Escanear servidores': 'Scan servers',
+    'Detener': 'Stop',
+    'Cuota': 'Quota',
+    '🔑 API Key': '🔑 API Key',
+    'Sin API key': 'No API key',
+    'API key lista': 'API key ready',
+    'Alianza (1 req):': 'Alliance (1 req):',
+    'Buscar': 'Lookup',
+    'Jugador (1 req):': 'Player (1 req):',
+    'Exportar HTML': 'Export HTML',
+    'Exportar CSV': 'Export CSV',
+    'Ver servidor:': 'Filter server:',
+    'Filtrar:': 'Filter:',
+    'Doble clic en alianza -> Dossier + Escuadrones':
+    'Double-click alliance -> Dossier + Squads',
+    'Srv': 'Srv', 'Alianza': 'Alliance', 'Miemb.': 'Members',
+    'Top Ballena': 'Top Whale', 'Líder': 'Leader', 'Caché': 'Cache',
+    'Listo · API oficial Last Z Radar (separado del bot)':
+    'Ready · Official Last Z Radar API (separate from bot)',
+    'Sin datos en caché aún — configura tu API key gratuita y escanea servidores o busca una alianza (1 req).':
+    'No cached data yet — set your free API key and scan servers or look up an alliance (1 req).',
+    '%d alianzas en caché (%d servidores)':
+    '%d cached alliances (%d servers)',
+    'Consultando cuota en api.lastzradar.com...':
+    'Checking quota on api.lastzradar.com...',
+    'API OK · updates=%s · restantes=%s/%s (reset %s)':
+    'API OK · updates=%s · remaining=%s/%s (resets %s)',
+    'Error cuota: %s': 'Quota error: %s',
+    'Indica uno o más servidores (ej: 100-110 o 101, 102).':
+    'Enter one or more servers (e.g. 100-110 or 101, 102).',
+    'Iniciando escaneo de %d servidor(es)...':
+    'Starting scan of %d server(s)...',
+    'Escaneo listo: %d nuevas · %d desde caché · %d errores':
+    'Scan complete: %d fetched · %d cached · %d errors',
+    ' · pausado por reserva de cuota (retoma mañana sin perder avance)':
+    ' · paused at quota reserve (resume tomorrow without losing progress)',
+    ' · detenido por el usuario': ' · stopped by user',
+    'Error escaneando: %s': 'Scan error: %s',
+    'Deteniendo escaneo...': 'Stopping scan...',
+    'Buscar alianza': 'Lookup alliance',
+    'Escribe un tag o nombre de alianza.': 'Enter an alliance tag or name.',
+    'Buscando alianza "%s"...': 'Looking up alliance "%s"...',
+    'Varios resultados — especifica el número de servidor.':
+    'Multiple matches — specify the server number.',
+    'Múltiples coincidencias para "%s"': 'Multiple matches for "%s"',
+    'Coincidencias': 'Matches',
+    'No se encontró la alianza "%s".': 'Alliance "%s" not found.',
+    'Alianza [%s] %s (%s)': 'Alliance [%s] %s (%s)',
+    'caché': 'cached',
+    'Error buscando alianza: %s': 'Alliance lookup error: %s',
+    'Buscar jugador': 'Lookup player',
+    'Escribe un nombre exacto o UID.': 'Enter an exact name or UID.',
+    'Buscando jugador "%s"...': 'Looking up player "%s"...',
+    'Varios jugadores coinciden — pon el servidor.':
+    'Multiple players match — specify the server.',
+    'No se encontró el jugador "%s".': 'Player "%s" not found.',
+    'Jugador cargado: %s': 'Player loaded: %s',
+    'Error buscando jugador: %s': 'Player lookup error: %s',
+    'No hay alianzas en tabla para exportar.': 'No alliances in table to export.',
+    'Exportado CSV: %s': 'Exported CSV: %s',
+    'No hay alianzas en caché para exportar.': 'No cached alliances to export.',
+    'Informe HTML generado: %s': 'HTML report generated: %s',
+    'Last Z Radar — API Key (privada)': 'Last Z Radar — API Key (private)',
+    'Se guarda SOLO en config.local.json (privado, nunca en el repo).':
+    'Saved ONLY in config.local.json (private, never committed).',
+    'Servidores vecinos:': 'Neighbor servers:',
+    'Pega tu API key primero.': 'Paste your API key first.',
+    'Probando...': 'Testing...',
+    'API key guardada en config.local.json.': 'API key saved to config.local.json.',
+    'Obtener API key gratis ↗': 'Get free API key ↗',
+    'Abrir dossier': 'Open dossier',
+    'Copiar resumen': 'Copy summary',
+    'Abrir en LastZRadar ↗': 'Open on LastZRadar ↗',
+    'SvS del servidor #%d ↗': 'Server #%d SvS ↗',
+    'Resumen de [%s] copiado al portapapeles.': '[%s] summary copied to clipboard.',
+    'Poder: %s  |  Miembros: %d/%d  |  HQ30+: %d  |  HQ28+: %d  |  Matanzas: %s  |  Líder: %s':
+    'Power: %s  |  Members: %d/%d  |  HQ30+: %d  |  HQ28+: %d  |  Kills: %s  |  Leader: %s',
+    'Jugador': 'Player', 'Rango': 'Rank', 'Escuadrón #1': 'Squad #1',
+    'Escudo': 'Shield', 'Coords / Visita': 'Coords / Visiting',
+    'Cargando escuadrones del Top %d...': 'Loading Top %d squads...',
+    'Top %d enriquecido (doble clic en un jugador para ver escuadrones).':
+    'Top %d enriched (double-click any player to inspect squads).',
+    'CSV guardado: %s': 'CSV saved: %s',
+    'Cargando ficha y escuadrones (1 req)...': 'Loading profile & squads (1 req)...',
+    'Enriquecer Top 5 (5 req)': 'Enrich Top 5 (5 req)',
+    'Poder: %s (pico %s)  |  Matanzas: %s  |  Perdidas: %s  |  W/L: %s/%s  |  Escudo: %s%s':
+    'Power: %s (peak %s)  |  Kills: %s  |  Lost: %s  |  W/L: %s/%s  |  Shield: %s%s',
+    'Ejército': 'Army', 'Héroes': 'Heroes', 'Vehículo': 'Vehicle',
+    'Tech': 'Tech', 'Edificios': 'Buildings',
+    'Nombres anteriores: ': 'Previous names: ',
+    'Escuadrones detectados (hasta 4):': 'Detected squads (up to 4):',
+    'Sin escuadrones registrados en Last Z Radar para este comandante.\n':
+    'No squads recorded on Last Z Radar for this commander.\n',
+    'Cerrar': 'Close',
 }
 
 ABOUT_EN = (

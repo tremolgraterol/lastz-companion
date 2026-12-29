@@ -13,6 +13,7 @@ import collections, datetime as dt
 import tkinter as tk
 from tkinter import ttk
 from i18n import _, lang, ABOUT_EN
+from intel_tab import IntelTab
 
 try:
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -257,6 +258,7 @@ class App(tk.Tk):
         self._tab_actividad(nb)
         self._tab_informes(nb)
         self._tab_tech(nb)
+        self._tab_intel(nb)
         self._tab_logs(nb)
         self._tab_about(nb)
 
@@ -297,6 +299,8 @@ class App(tk.Tk):
                 self._vs = int(st['vsme'])
         except Exception:
             pass
+        if hasattr(self, 'intel_tab'):
+            self.intel_tab.sync_default_server()
         self._update_status_kpis()
         self._poll()
 
@@ -2311,6 +2315,17 @@ class App(tk.Tk):
                 r['note'],
             )
             self.tv_tech.insert('', 'end', values=vals, tags=(r['status_key'],))
+
+    # ================= TAB INTEL (AISLADA) =================
+    def _tab_intel(self, nb):
+        def _my_srv():
+            me = getattr(self, '_me', '') or ''
+            parts = [p.strip() for p in me.split('|')]
+            if len(parts) >= 2 and parts[1].isdigit():
+                return int(parts[1])
+            return 0
+        self.intel_tab = IntelTab(nb, BASE_DIR, RANK, get_my_server=_my_srv)
+        nb.add(self.intel_tab, text=_('  🛰 Intel  '))
 
     # ================= TAB LOGS =================
     def _tab_logs(self, nb):
