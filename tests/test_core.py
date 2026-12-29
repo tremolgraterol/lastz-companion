@@ -1286,6 +1286,18 @@ class TestChatbotLiveContext(unittest.TestCase):
             self.assertIsNotNone(kp['vs_week_summary'])
             self.assertEqual(kp['vs_week_summary']['n_days'], 2)
             self.assertEqual(kp['vs_week_summary']['mia_total'], 150_800_000)
+
+            # Alias S2 Everfrost para preguntas directas sin decir 'season 2'
+            import chatbot as _cb
+            import config as _cfg
+            kb_txt = _cfg._load_game_knowledge()
+            for q_s2 in (
+                'what does the elk give?',
+                'what does the mammoth give?',
+                'what is lotus used for?',
+                'will the windmill and lumberyard remain?',
+            ):
+                self.assertTrue(_cb._kb_has_topic(kb_txt, q_s2), f'missing topic: {q_s2}')
         finally:
             import shutil
             shutil.rmtree(td, ignore_errors=True)

@@ -4,6 +4,10 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.43] - 2026-12-29
+### Added
+- **Complete Season 2 Everfrost Era KB & multilingual aliases (`chatbot.py`, `game_knowledge.md`, `game_knowledge.en.md`):** added verified Everfrost Era details (world-map gathering nodes preserved, Frozen Rescue exact animal rewards including 300 Badges/Elk, Frostbane vs Snow Leopard 2× Cores, daily Bio Lab timing trick, Mastery Hall 5-pt Resistance Boost reserve, Snowman Lv.20 +3% ATK/DEF, 6/3/1 Arctic Ice Pits, 1 hook = 5 fish/min) and direct RAG aliases (`elk/ciervo`, `mammoth/mamut`, `boar`, `fox/zorro`, `lotus`, `windmill/lumberyard`, `snowflakes`, `depot`, `fortress`).
+
 ## [1.0.42] - 2026-12-28
 ### Fixed
 - **Monotonic VS day protection (`db.save_vs`, `lastz_agent._vs_snapshot`):** refuses to overwrite a completed VS day with a lower post-reset snapshot (e.g. during server clock skew just before `00:00` Apocalypse Time) and rolls late `23:30–23:59` resets forward to the new day, preventing previous days' VS scores from being lost in the weekly sum.

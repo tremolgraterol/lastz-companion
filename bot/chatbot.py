@@ -187,6 +187,14 @@ _KB_ALIAS = {
     'ac1': 'everfrost', 'ac2': 'everfrost', 'ac3': 'everfrost',
     'saga': 'everfrost', 'anzuelos': 'everfrost', 'hooks': 'everfrost',
     'virus': 'everfrost', 'resistencia': 'everfrost', 'resistance': 'everfrost',
+    'elk': 'everfrost', 'ciervo': 'everfrost', 'mammoth': 'everfrost',
+    'mamut': 'everfrost', 'boar': 'everfrost', 'fox': 'everfrost',
+    'zorro': 'everfrost', 'lotus': 'everfrost', 'estufa': 'everfrost',
+    'estufas': 'everfrost', 'biomedico': 'everfrost', 'windmill': 'everfrost',
+    'lumberyard': 'everfrost', 'molino': 'everfrost', 'aserradero': 'everfrost',
+    'snowflakes': 'everfrost', 'snowflake': 'everfrost', 'depot': 'everfrost',
+    'fortress': 'everfrost', 'especializacion': 'everfrost',
+    'especializacao': 'everfrost',
 }
 
 
