@@ -70,24 +70,49 @@ _MIGRATE_COLS = {
 }
 
 
+_INIT_DONE = set()
+
+
 def _db_path(ranking_dir):
     return os.path.join(ranking_dir, 'lastz.db')
 
 
-def connect(ranking_dir):
-    """Abre (y crea/migra) la DB. Devuelve sqlite3.Connection."""
+def connect(ranking_dir, run_migrate=False):
+    """Abre (y crea/migra la primera vez en este proceso) la DB.
+    Evita re-ejecutar WAL/DDL/_migrate en cada query para eliminar bloqueos
+    SQLite entre el watch (escritor) y el dashboard (lector)."""
     os.makedirs(ranking_dir, exist_ok=True)
-    con = sqlite3.connect(_db_path(ranking_dir), timeout=10)
-    con.execute('PRAGMA journal_mode=WAL')
-    con.executescript(SCHEMA)
-    for tbl, cols in _MIGRATE_COLS.items():
-        have = {r[1] for r in con.execute('PRAGMA table_info(%s)' % tbl)}
-        for col, typ in cols:
-            if col not in have:
-                con.execute('ALTER TABLE %s ADD COLUMN %s %s'
-                            % (tbl, col, typ))
-    con.commit()
-    _migrate(con, ranking_dir)
+    dbp = os.path.abspath(_db_path(ranking_dir))
+    con = sqlite3.connect(dbp, timeout=15)
+    con.execute('PRAGMA busy_timeout=15000')
+    need_init = (dbp not in _INIT_DONE) or (not os.path.exists(dbp))
+    if need_init or run_migrate:
+        con.execute('PRAGMA journal_mode=WAL')
+        con.execute('PRAGMA synchronous=NORMAL')
+        con.executescript(SCHEMA)
+        for tbl, cols in _MIGRATE_COLS.items():
+            have = {r[1] for r in con.execute('PRAGMA table_info(%s)' % tbl)}
+            for col, typ in cols:
+                if col not in have:
+                    con.execute('ALTER TABLE %s ADD COLUMN %s %s'
+                                % (tbl, col, typ))
+        con.commit()
+        _migrate(con, ranking_dir)
+        _INIT_DONE.add(dbp)
+    return con
+
+
+def connect_ro(ranking_dir):
+    """Conexion pura de solo lectura (WAL + query_only=ON + busy_timeout=15s).
+    Nunca dispara escrituras ni _migrate() en refrescos del dashboard, evitando
+    colisiones 'database is locked' mientras el watch guarda snapshots."""
+    dbp = os.path.abspath(_db_path(ranking_dir))
+    if dbp not in _INIT_DONE or not os.path.exists(dbp):
+        c = connect(ranking_dir)
+        c.close()
+    con = sqlite3.connect(dbp, timeout=15)
+    con.execute('PRAGMA busy_timeout=15000')
+    con.execute('PRAGMA query_only=ON')
     return con
 
 
@@ -337,7 +362,7 @@ def _import_historial(con, ranking_dir):
 def presence_events(ranking_dir):
     """-> {uid: [(ts_dt, nombre, evento)]} ordenado, o None si no hay DB."""
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         rows = con.execute(
             'SELECT ts,uid,nombre,evento FROM presence_events'
             ' ORDER BY ts').fetchall()
@@ -358,7 +383,7 @@ def vs_scores(ranking_dir, semana):
     """-> {nombre: score} para la semana 'YYYY-Www': por cada
     (dia,tema) solo cuenta el snapshot mas reciente (como el CSV final)."""
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         rows = con.execute(
             'SELECT dia,tema,ts,nombre,score FROM vs_snapshots'
             ' WHERE alianza=?', ('mia',)).fetchall()
@@ -395,7 +420,7 @@ def vs_week_duel_summary(ranking_dir, semana):
     try:
         ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
         fin = ini + dt.timedelta(days=7)
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         rows = con.execute(
             'SELECT dia,tema,ts,alianza,nombre,score FROM vs_snapshots'
             ' WHERE dia>=? AND dia<?',
@@ -452,7 +477,7 @@ def vs_today(ranking_dir, fecha=None):
     o el ultimo dia con datos de la semana ISO actual si hoy aun no tiene snapshot).
     Devuelve None si no hay datos en vs_snapshots."""
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
     except Exception:
         return None
     try:
@@ -530,7 +555,7 @@ def latest_member_metrics(ranking_dir):
     """-> (fecha, [dict(...)]) del ultimo snapshot de metricas en DB,
     o (None, []) si aun no hay registros."""
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         row = con.execute(
             'SELECT MAX(fecha) FROM member_metrics').fetchone()
         fecha = row[0] if row else None
@@ -562,7 +587,7 @@ def available_weeks(ranking_dir):
     iso = dt.date.today().isocalendar()
     weeks = {'%04d-W%02d' % (iso[0], iso[1])}
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         for sql in ('SELECT DISTINCT dia FROM vs_snapshots',
                     'SELECT DISTINCT fecha FROM member_metrics'):
             for (dstr,) in con.execute(sql).fetchall():
@@ -594,7 +619,7 @@ def vs_scores_for_day(ranking_dir, fecha):
     """-> ({nombre: score}, tema, mia_total, rival_total) para una fecha exacta
     'YYYY-MM-DD' usando el snapshot mas reciente por (dia, tema)."""
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         rows = con.execute(
             'SELECT tema,ts,alianza,nombre,score FROM vs_snapshots'
             ' WHERE dia=?', (fecha,)).fetchall()
@@ -640,7 +665,7 @@ def available_days_for_week(ranking_dir, semana):
     ini_s, fin_s = ini.isoformat(), fin.isoformat()
     info = {}
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         for dia, tema in con.execute(
             'SELECT dia, tema FROM vs_snapshots'
             ' WHERE dia>=? AND dia<? ORDER BY ts ASC',
@@ -674,7 +699,7 @@ def member_metrics_for_day(ranking_dir, fecha):
     """-> (fecha, [dict(...)]) del snapshot exacto de `fecha` ('YYYY-MM-DD'),
     o (None, []) si no existe snapshot de member_metrics para ese dia."""
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         rows = con.execute(
             'SELECT uid,nombre,rango,nivel,poder,matanzas,'
             ' contrib_dia,contrib_sem,online,offline_ms,ts'
@@ -694,7 +719,7 @@ def member_metrics_baseline_for_day(ranking_dir, fecha, lookback_days=7):
     try:
         d = dt.date.fromisoformat(fecha)
         lo = (d - dt.timedelta(days=lookback_days)).isoformat()
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         row = con.execute(
             'SELECT MAX(fecha) FROM member_metrics'
             ' WHERE fecha>=? AND fecha<?', (lo, fecha)).fetchone()
@@ -721,7 +746,7 @@ def member_metrics_for_week(ranking_dir, semana):
         ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
         fin = ini + dt.timedelta(days=7)
         ini_s, fin_s = ini.isoformat(), fin.isoformat()
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         row = con.execute(
             'SELECT MAX(fecha) FROM member_metrics'
             ' WHERE fecha>=? AND fecha<?',
@@ -778,7 +803,7 @@ def member_metrics_baseline_for_week(ranking_dir, semana, fecha_fin=None):
     try:
         ini = dt.date.fromisocalendar(int(semana[:4]), int(semana[6:]), 1)
         prev_min = ini - dt.timedelta(days=14)
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         row = con.execute(
             'SELECT MAX(fecha) FROM member_metrics'
             ' WHERE fecha>=? AND fecha<?',
@@ -824,7 +849,7 @@ def former_members(ranking_dir):
     previos de member_metrics pero ya no aparecen en el corte mas reciente),
     conservando su ultimo registro real antes de salir."""
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
     except Exception:
         return []
     try:
@@ -888,7 +913,7 @@ def member_timeline(ranking_dir, uid='', nombre=''):
     if not real_uid and not nk:
         return dict(metrics=[], vs=[], last_pres='')
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
     except Exception:
         return dict(metrics=[], vs=[], last_pres='')
     try:
@@ -989,7 +1014,7 @@ def save_former_location(ranking_dir, uid, nombre_now='', al_abbr='',
 def former_locations(ranking_dir):
     """-> {uid: dict(...)} con la ultima ubicacion conocida de ex-miembros."""
     try:
-        con = connect(ranking_dir)
+        con = connect_ro(ranking_dir)
         rows = con.execute(
             'SELECT uid,nombre_now,al_abbr,al_name,rango,nivel,poder,'
             ' matanzas,server_id,ban_type,ts FROM former_locations').fetchall()
@@ -1138,6 +1163,7 @@ def restore_backup(ranking_dir, backup_path):
         src.backup(dst)
         dst.close(); dst = None
         src.close(); src = None
+        _INIT_DONE.discard(os.path.abspath(_db_path(ranking_dir)))
         return True, safety_path or ''
     except Exception as e:
         for c in (dst, src):

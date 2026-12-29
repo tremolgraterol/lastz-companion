@@ -23,8 +23,7 @@ def _ov(a, b, c, d):
 
 
 def _local_utc_offset():
-    """Desplazamiento actual local - UTC (ej. -4h en UTC-4) para alinear
-    timestamps locales de presence_events con el reloj UTC/Apocalipsis del juego."""
+    """Desplazamiento actual local - UTC (ej. -4h en UTC-4)."""
     try:
         off = dt.datetime.now().astimezone().utcoffset()
         return off if off is not None else dt.timedelta(0)
@@ -32,23 +31,33 @@ def _local_utc_offset():
         return dt.timedelta(0)
 
 
+def _game_utc_offset():
+    """Offset de Hora del Apocalipsis del juego respecto a UTC (default UTC-2,
+    reset diario a las 02:00 UTC / 22:00 UTC-4)."""
+    try:
+        from config import CFG
+        return dt.timedelta(hours=float(CFG.get('game_utc_offset', -2)))
+    except Exception:
+        return dt.timedelta(hours=-2)
+
+
 def live_presence(ranking_dir, semana=None, fecha=None):
     """-> {nombre: {estado,min_hoy,min_sem,min_dia,sesiones,last,uid}} desde
     lastz.db (SQLite) con fallback a presencia_log.csv.
 
     estado='on' si su ultima sesion sigue abierta. min_hoy = minutos
-    online hoy (dia del juego UTC); min_sem = minutos en la ventana activa
-    (la semana ISO del juego indicada, o el dia exacto `fecha` 'YYYY-MM-DD'
-    en hora del juego convertida a hora local); sesiones = numero de sesiones
-    que tocaron esa ventana.
+    online hoy (dia del juego Apocalipsis UTC-2); min_sem = minutos en la
+    ventana activa (semana ISO o dia `fecha` del juego convertido a hora
+    local del PC); sesiones = numero de sesiones que tocaron esa ventana.
     """
-    local_off = _local_utc_offset()
-    hoy = dt.datetime.now(dt.timezone.utc).date()
+    game_off = _game_utc_offset()
+    game_shift = _local_utc_offset() - game_off
+    hoy = (dt.datetime.now(dt.timezone.utc) + game_off).date()
     day_mode = False
     if fecha:
         try:
             d_obj = dt.date.fromisoformat(fecha)
-            ini_sem = dt.datetime.combine(d_obj, dt.time.min) + local_off
+            ini_sem = dt.datetime.combine(d_obj, dt.time.min) + game_shift
             fin_sem = ini_sem + dt.timedelta(days=1)
             day_mode = True
         except Exception:
@@ -57,17 +66,17 @@ def live_presence(ranking_dir, semana=None, fecha=None):
         if semana:
             try:
                 ini_sem = dt.datetime.fromisocalendar(
-                    int(semana[:4]), int(semana[6:]), 1) + local_off
+                    int(semana[:4]), int(semana[6:]), 1) + game_shift
             except Exception:
                 iso = hoy.isocalendar()
                 ini_sem = dt.datetime.fromisocalendar(
-                    iso[0], iso[1], 1) + local_off
+                    iso[0], iso[1], 1) + game_shift
         else:
             iso = hoy.isocalendar()
             ini_sem = dt.datetime.fromisocalendar(
-                iso[0], iso[1], 1) + local_off
+                iso[0], iso[1], 1) + game_shift
         fin_sem = ini_sem + dt.timedelta(days=7)
-    ini_dia = dt.datetime.combine(hoy, dt.time.min) + local_off
+    ini_dia = dt.datetime.combine(hoy, dt.time.min) + game_shift
     ahora = dt.datetime.now()
 
     por_uid = None

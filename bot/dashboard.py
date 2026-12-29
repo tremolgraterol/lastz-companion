@@ -1742,7 +1742,23 @@ class App(tk.Tk):
         self.var_day.set(keep_lbl)
         return dmap.get(keep_lbl, '')
 
-    def _load_informe(self):
+    @staticmethod
+    def _rows_degraded(prev_rows, new_rows):
+        """True si un refresco automatico devolvio una tabla vacia o perdio
+        por completo una columna principal que antes tenia datos (ej. bloqueo
+        transitorio de lectura) — evita vaciar la tabla en pantalla."""
+        if not prev_rows:
+            return False
+        if not new_rows:
+            return True
+        for key in ('poder', 'contrib_sem', 'vs_sem', 'min_sem'):
+            had = any((r.get(key) or 0) > 0 for r in prev_rows)
+            now_has = any((r.get(key) or 0) > 0 for r in new_rows)
+            if had and not now_has:
+                return True
+        return False
+
+    def _load_informe(self, from_poll=False):
         wks = available_weeks(RANK)
         if hasattr(self, 'cmb_week'):
             self.cmb_week['values'] = wks
@@ -1753,9 +1769,25 @@ class App(tk.Tk):
             sem = wks[0] if wks else None
         sel_day = self._refresh_day_choices(sem)
         self._inf_day = sel_day
-        self._inf_fecha, self._vs_rows = live_report(
+        new_fecha, new_rows = live_report(
             RANK, sem, fecha=sel_day or None)
-        self._ex_rows = former_members_report(RANK)
+        new_ex = former_members_report(RANK)
+        cur_key = (sem, sel_day)
+        if (from_poll
+                and cur_key == getattr(self, '_inf_key', None)
+                and self._rows_degraded(getattr(self, '_vs_rows', None),
+                                        new_rows)):
+            return
+        self._inf_key = cur_key
+        self._inf_fecha, self._vs_rows = new_fecha, new_rows
+        if new_ex or not from_poll or not getattr(self, '_ex_rows', None):
+            self._ex_rows = new_ex
+        y_prev = None
+        if from_poll and hasattr(self, 'tv_inf'):
+            try:
+                y_prev = self.tv_inf.yview()[0]
+            except Exception:
+                y_prev = None
         if hasattr(self, 'tv_inf'):
             self.tv_inf.heading(
                 'contrib_sem',
@@ -1795,6 +1827,11 @@ class App(tk.Tk):
                                   for r in self._vs_rows)
                 self._vs_sort = ('score' if has_metrics else 'vs_sem', True)
         self._render_vs()
+        if y_prev is not None and hasattr(self, 'tv_inf'):
+            try:
+                self.tv_inf.yview_moveto(y_prev)
+            except Exception:
+                pass
         self._update_status_kpis()
 
     # ---------- Ficha de jugador + copiar nombre/datos ----------
@@ -2504,7 +2541,7 @@ class App(tk.Tk):
         if self._tick % 30 == 0:
             try:
                 self._load_activity()
-                self._load_informe()
+                self._load_informe(from_poll=True)
             except Exception:
                 pass
         self.after(2000, self._poll)

@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.41] - 2026-12-28
+### Fixed
+- **Aligned game clock to real Apocalypse Time (`UTC-2`, daily reset at `02:00 UTC`):** `lastz_agent._game_now()` and `reports.live_presence()` now apply `game_utc_offset` (default `-2`) instead of `UTC+0`, plus an anti-carryover guard in `_vs_snapshot()` — preventing Monday's ongoing VS scores from being duplicated under Tuesday's date between `00:00–02:00 UTC` (which doubled `VS week`).
+- **Eliminated transient blank columns on Reports auto-refresh (`db.connect_ro`, `dashboard._load_informe`):**
+  - All read queries in `db.py` now use pure read-only WAL connections (`PRAGMA query_only=ON`, `PRAGMA busy_timeout=15000`) and run schema/CSV migration only once per process instead of acquiring write locks on every query — eliminating SQLite lock collisions while the watch writes snapshots.
+  - Added an anti-degradation guard in `dashboard._load_informe(from_poll=True)` so a transient empty or partial read during the 60s background refresh never blanks out previously visible columns (`Power`, `Contrib`, `VS`, `Hours`), and preserved table scroll position across auto-refreshes.
+
 ## [1.0.40] - 2026-12-28
 ### Changed
 - **Balanced, lag-free snapshot cadence (`lastz_agent.py`):**

@@ -181,6 +181,19 @@ class LastZAgent(FridaTransport):
             and parts[1].startswith('F|') else []
         if not mine and not foe:
             return
+        # Guard anti-arrastre justo tras el reset diario (00:00-00:35 juego):
+        # si el servidor aun no limpio myAllianceDailyRank del dia anterior,
+        # no guardar los puntos de ayer bajo la fecha de hoy (evita duplicar VS sem).
+        if _db and now.hour == 0 and now.minute < 35:
+            mine_tot = sum(s for _, s in mine)
+            if mine_tot > 0:
+                prev_day = (now.date() - datetime.timedelta(days=1)).isoformat()
+                try:
+                    _, _, prev_mia, _ = _db.vs_scores_for_day(_RANK_DIR, prev_day)
+                    if prev_mia > 0 and prev_mia == mine_tot:
+                        return
+                except Exception:
+                    pass
 
         iso = now.isocalendar()
         root = BASE_DIR if FROZEN else os.path.dirname(
@@ -243,7 +256,8 @@ class LastZAgent(FridaTransport):
                          'true' if CFG.get('radar_march', True) else 'false'))
 
     def _game_now(self):
-        """Hora DEL JUEGO (hora Apocalipsis ~UTC) — NO la hora local."""
+        """Hora DEL JUEGO (Hora del Apocalipsis = UTC-2, reset 02:00 UTC)
+        — NO la hora local del PC ni UTC+0."""
         now = time.time()
         if now - self._srv_ts > 300:
             try:
@@ -254,8 +268,9 @@ class LastZAgent(FridaTransport):
             except Exception:
                 pass
             self._srv_ts = now
-        return datetime.datetime.fromtimestamp(
-            now + self._srv_delta, datetime.timezone.utc)
+        off_h = float(CFG.get('game_utc_offset', -2))
+        tz = datetime.timezone(datetime.timedelta(hours=off_h))
+        return datetime.datetime.fromtimestamp(now + self._srv_delta, tz)
 
     def _radar_save_day(self):
         """Jueves y domingo (hora del JUEGO) los FINISHED del radar se guardan."""

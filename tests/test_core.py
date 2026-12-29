@@ -1228,6 +1228,44 @@ class TestChatbotLiveContext(unittest.TestCase):
         a._rank_snapshot(st, force=False)
         self.assertEqual(calls, {'rank': 2, 'sci': 1})
 
+    def test_connect_ro_and_dashboard_degraded_guard(self):
+        import sqlite3
+        import dashboard
+        td = tempfile.mkdtemp()
+        try:
+            db.save_member_metrics(
+                td, '2026-12-28T10:00:00', '2026-12-28',
+                [('u1', 'PlayerA', 4, 27, 100_000_000, 50_000, 1200, 29160, 1, 0)])
+            con = db.connect_ro(td)
+            try:
+                # connect_ro es estrictamente solo lectura (no bloquea escritores WAL)
+                with self.assertRaises(sqlite3.OperationalError):
+                    con.execute("INSERT INTO meta(k,v) VALUES('x','y')")
+            finally:
+                con.close()
+            # Guard anti-parpadeo en auto-refresh del Informe
+            good = [{'poder': 100, 'contrib_sem': 29160, 'vs_sem': 5000, 'min_sem': 60}]
+            self.assertTrue(dashboard.App._rows_degraded(good, []))
+            self.assertTrue(dashboard.App._rows_degraded(
+                good, [{'poder': 100, 'contrib_sem': 0, 'vs_sem': 5000, 'min_sem': 60}]))
+            self.assertTrue(dashboard.App._rows_degraded(
+                good, [{'poder': 100, 'contrib_sem': 29160, 'vs_sem': 0, 'min_sem': 60}]))
+            self.assertFalse(dashboard.App._rows_degraded(
+                good, [{'poder': 101, 'contrib_sem': 29280, 'vs_sem': 5100, 'min_sem': 61}]))
+
+            # _game_now aplica Hora del Apocalipsis (UTC-2): a las 00:08 UTC sigue
+            # siendo 22:08 del dia anterior (evita duplicar VS antes del reset 02:00 UTC)
+            import datetime as _dt
+            import lastz_agent as la
+            a = la.LastZAgent.__new__(la.LastZAgent)
+            a._srv_ts = 1e18
+            a._srv_delta = 0.0
+            g = a._game_now()
+            self.assertEqual(g.utcoffset(), _dt.timedelta(hours=-2))
+        finally:
+            import shutil
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()
