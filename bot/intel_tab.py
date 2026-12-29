@@ -259,8 +259,8 @@ class IntelTab(ttk.Frame):
                 lbl2 = tk.Label(
                     card,
                     text='%d al · %d HQ30' % (s['cached_alliances'], s['hq30_total']),
-                    bg=bg, fg='#abb2bf', font=('Segoe UI', 8), padx=6, pady=(0, 2))
-                lbl2.pack(anchor='w')
+                    bg=bg, fg='#abb2bf', font=('Segoe UI', 8), padx=6, pady=1)
+                lbl2.pack(anchor='w', pady=(0, 2))
                 def _pick(_e, target='#%d' % sv):
                     cur = self.var_flt_srv.get()
                     self.var_flt_srv.set(_('Todos') if cur == target else target)

@@ -4,6 +4,10 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.47] - 2026-12-29
+### Fixed
+- **Intel tab server-card `TclError: bad screen distance "0 2"` (`bot/intel_tab.py`):** moved tuple vertical padding `pady=(0, 2)` from `tk.Label(...)` to `lbl2.pack(...)` and added a headless Tkinter widget smoke test covering `IntelTab`, Alliance Dossier, and Commander Intel Card.
+
 ## [1.0.46] - 2026-12-29
 ### Added
 - **Isolated `🛰 Intel` tab (`bot/intel_radar.py`, `bot/intel_tab.py`):** 100% decoupled external scouting module powered exclusively by the official Last Z Radar REST API (`https://api.lastzradar.com/v1`) — zero Frida, zero game memory hooks, zero chatbot/chat link, works even with the game closed.

@@ -1424,6 +1424,22 @@ class TestIntelRadar(unittest.TestCase):
             self.assertIn('/svs?map=501', h)
             summary = ir.format_alliance_summary(ally_full, emap)
             self.assertIn('Squad1 42.0M', summary)
+
+            # Smoke test real de widgets Tkinter (IntelTab + Dossier + Ficha)
+            try:
+                import tkinter as tk
+                root = tk.Tk()
+                root.withdraw()
+                tab = _it.IntelTab(root, td, td, get_my_server=lambda: 501)
+                tab.sync_default_server()
+                tab._refresh_table()
+                tab._open_alliance_dossier('ally_abc')
+                tab._open_player_card(cli.cache.get_player('1001', max_age_sec=0))
+                root.update_idletasks()
+                root.destroy()
+            except Exception as e:
+                if 'no display' not in str(e).lower():
+                    raise
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
