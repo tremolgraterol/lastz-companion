@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.50] - 2026-12-29
+### Added
+- **3-Way Applicant Background Screening (`bot/lua_scripts.py`, `bot/lastz_agent.py`, `bot/intel_radar.py`, `bot/intel_tab.py`):**
+  - Read-only passive snapshot of pending alliance join applications (`MsgDefines.AlApplyList` -> `ranking/pending_applies.json`, never accepts or rejects automatically).
+  - New **`🧾 Applies (N)`** button & screening window inside the **`🛰 Intel`** tab that cross-references any pending or manually entered applicant across **3 sources**: live game application + **Last Z Radar API** (prior alliance, `previous_names` rename history, peak vs current power drop %, combat vs farm ratio, kills, up to 4 squads/troop tiers) + **local `lastz.db` history** (catches returning ex-members by UID or prior name, showing their previous VS average and contribution).
+  - Generates an automatic traffic-light verdict (`🟢 Solid` / `🟡 Review` / `🔴 Alert`) and a 1-click **`📋 Copy R4/R5 report`** summary for officer chat.
+
 ## [1.0.49] - 2026-12-29
 ### Improved
 - **Sortable columns (`▲/▼`) & live player filters in Intel Alliance Dossier (`bot/intel_tab.py`):**

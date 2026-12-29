@@ -65,6 +65,9 @@ class IntelTab(ttk.Frame):
         ttk.Button(top, text=_('⚖ Comparar'),
                    command=lambda: webbrowser.open(ir.compare_web_url())
                    ).pack(side='left', padx=2)
+        self.btn_applies = ttk.Button(
+            top, text=_('🧾 Solicitudes'), command=self._open_applicants_window)
+        self.btn_applies.pack(side='left', padx=(6, 2))
 
         self.lbl_quota = tk.Label(
             top, text=_('Sin API key'), bg='#21252b', fg='#e5c07b',
@@ -198,7 +201,21 @@ class IntelTab(ttk.Frame):
         if my_s and not self.var_q_srv.get():
             self.var_q_srv.set(str(my_s))
         self._update_quota_badge(self.cache.get_meta('quota'), bool(cfg['lastzradar_api_key']))
+        self._refresh_apply_badge()
         self._refresh_table()
+
+    def _refresh_apply_badge(self):
+        try:
+            data = ir.load_pending_applies(self.rank_dir)
+            cnt = int(data.get('count') or 0)
+            self.btn_applies.config(
+                text=(_('🧾 Solicitudes (%d)') % cnt) if cnt > 0 else _('🧾 Solicitudes'))
+        except Exception:
+            pass
+        try:
+            self.after(30000, self._refresh_apply_badge)
+        except Exception:
+            pass
 
     def sync_default_server(self):
         """Rellena servidor por defecto una vez disponible _me del estado."""
@@ -1206,3 +1223,300 @@ class IntelTab(ttk.Frame):
         ).pack(side='left', padx=2)
         lbl_p.pack(side='left', padx=8)
         ttk.Button(foot, text=_('Cerrar'), command=win.destroy).pack(side='right')
+
+    # ---------------- Pre-screening de Solicitudes (3 fuentes) ----------------
+    def _open_applicants_window(self):
+        win = tk.Toplevel(self)
+        win.title(_('Pre-screening de Solicitudes — Juego + Last Z Radar + Historial local'))
+        win.geometry('980x660')
+        win.configure(bg='#282c34')
+
+        # Fila 1: Verificacion manual por nombre o UID (funciona incluso sin solicitudes)
+        bar1 = ttk.Frame(win)
+        bar1.pack(fill='x', padx=8, pady=(8, 4))
+        ttk.Label(bar1, text=_('Investigar solicitante (1 req):')).pack(side='left')
+        v_msrv = tk.StringVar(value=self.var_q_srv.get().strip())
+        ttk.Entry(bar1, textvariable=v_msrv, width=5).pack(side='left', padx=(4, 2))
+        v_mq = tk.StringVar()
+        e_mq = ttk.Entry(bar1, textvariable=v_mq, width=22)
+        e_mq.pack(side='left', padx=(0, 4))
+
+        # Fila 2: Acciones sobre solicitudes del juego
+        bar2 = ttk.Frame(win)
+        bar2.pack(fill='x', padx=8, pady=(0, 4))
+        lbl_a = ttk.Label(win, text='', foreground='#7f848e')
+
+        # Estado en memoria de esta ventana: uid/key -> {'game': dict, 'screen': dict}
+        items = {}
+        order = []
+
+        cols = ('verdict', 'name', 'hq', 'power', 'prev_ally', 'renames',
+                'ex_mem', 'troops', 'combat')
+        hdrs = {
+            'verdict': _('Estado'), 'name': _('Solicitante'), 'hq': 'HQ',
+            'power': _('Poder'), 'prev_ally': _('Alianza previa'),
+            'renames': _('Renames'), 'ex_mem': _('Ex-miembro'),
+            'troops': _('Tropas / Esc. #1'), 'combat': _('Combate'),
+        }
+        wids = {'verdict': 84, 'name': 140, 'hq': 42, 'power': 76,
+                'prev_ally': 130, 'renames': 72, 'ex_mem': 110,
+                'troops': 170, 'combat': 68}
+        wrap = ttk.Frame(win)
+        wrap.pack(fill='both', expand=True, padx=8, pady=(0, 4))
+        tv = ttk.Treeview(wrap, columns=cols, show='headings', selectmode='browse', height=10)
+        for c in cols:
+            tv.heading(c, text=hdrs[c])
+            tv.column(c, width=wids[c],
+                      anchor=('e' if c in ('power', 'combat')
+                              else 'w' if c in ('name', 'prev_ally', 'troops') else 'center'),
+                      stretch=(c in ('name', 'troops')))
+        sb = ttk.Scrollbar(wrap, orient='vertical', command=tv.yview)
+        tv.configure(yscrollcommand=sb.set)
+        sb.pack(side='right', fill='y')
+        tv.pack(side='left', fill='both', expand=True)
+
+        # Panel inferior de expediente detallado
+        ttk.Label(
+            win, text=_('Expediente de cruce (Last Z Radar + Historial local lastz.db):'),
+            font=('Segoe UI', 9, 'bold'),
+        ).pack(anchor='w', padx=10, pady=(2, 2))
+        det_wrap = ttk.Frame(win)
+        det_wrap.pack(fill='both', expand=True, padx=8, pady=(0, 4))
+        txt = tk.Text(det_wrap, wrap='word', font=('Consolas', 9), height=11,
+                      bg='#21252b', fg='#abb2bf', relief='flat', padx=10, pady=8)
+        txt.tag_config('green', foreground='#98c379', font=('Consolas', 9, 'bold'))
+        txt.tag_config('yellow', foreground='#e5c07b', font=('Consolas', 9, 'bold'))
+        txt.tag_config('red', foreground='#e06c75', font=('Consolas', 9, 'bold'))
+        txt.tag_config('hdr', foreground='#61afef', font=('Consolas', 10, 'bold'))
+        sb2 = ttk.Scrollbar(det_wrap, command=txt.yview)
+        txt.configure(yscrollcommand=sb2.set)
+        sb2.pack(side='right', fill='y')
+        txt.pack(side='left', fill='both', expand=True)
+
+        lbl_a.pack(fill='x', padx=10, pady=(0, 6))
+
+        def _verdict_label(sc):
+            if not sc:
+                return _('⏳ Pendiente')
+            return {'green': _('🟢 Sólido'), 'yellow': _('🟡 Revisar'),
+                    'red': _('🔴 Alerta')}.get(sc.get('verdict'), '—')
+
+        def render_list():
+            sel = tv.selection()
+            tv.delete(*tv.get_children())
+            for k in order:
+                rec = items[k]
+                g = rec.get('game') or {}
+                sc = rec.get('screen')
+                nm = (sc or {}).get('name') or g.get('name') or k
+                hq = (sc or {}).get('hq') or g.get('hq') or ''
+                pwr = (sc or {}).get('power') or g.get('power') or 0
+                if sc:
+                    ally_s = ('[%s] %s' % (sc['prev_ally_tag'], sc['prev_ally_name'])).strip() if (
+                        sc.get('prev_ally_tag') or sc.get('prev_ally_name')) else '—'
+                    ren_s = str(len(sc.get('previous_names') or [])) if sc.get('previous_names') else '0'
+                    lh = sc.get('local_hist')
+                    ex_s = (_('SÍ (%s)') % lh.get('last_date', '?')) if (lh and lh.get('is_ex_member')) else (
+                        _('Actual') if (lh and lh.get('is_current_member')) else _('No'))
+                    ss = sc.get('squad_summary') or {}
+                    tr_s = ('%s · %s' % (ir.fmt_power(ss['sq1_power']), ss['short_label'])) if ss.get('sq1_power') else '—'
+                    cmb_s = ('%.0f%%' % sc['combat_pct']) if sc.get('combat_pct') else '—'
+                else:
+                    ally_s = ren_s = ex_s = tr_s = cmb_s = '—'
+                tv.insert(
+                    '', 'end', iid=k,
+                    values=(
+                        _verdict_label(sc), nm, hq or '—',
+                        ir.fmt_power(pwr) if pwr else '—',
+                        ally_s, ren_s, ex_s, tr_s, cmb_s,
+                    ),
+                )
+            if sel and sel[0] in items:
+                tv.selection_set(sel[0])
+                render_detail(sel[0])
+
+        def render_detail(key=None):
+            if not key:
+                sel = tv.selection()
+                key = sel[0] if sel else None
+            txt.config(state='normal')
+            txt.delete('1.0', 'end')
+            if not key or key not in items:
+                txt.insert('end', _('Selecciona un solicitante o ingresa un nombre/UID arriba para investigar su perfil previo.\n'))
+                txt.config(state='disabled')
+                return
+            rec = items[key]
+            sc = rec.get('screen')
+            if not sc:
+                g = rec.get('game') or {}
+                txt.insert('end', _('Solicitante pendiente: %s (HQ%s · %s · UID %s)\n') % (
+                    g.get('name', '?'), g.get('hq', '?'),
+                    ir.fmt_power(g.get('power', 0)), g.get('uid', '—')), 'hdr')
+                txt.insert('end', _('Pulsa "Verificar seleccionado (1 req)" o haz doble clic para cruzar con Last Z Radar + historial local.\n'))
+                txt.config(state='disabled')
+                return
+
+            v = sc.get('verdict', 'yellow')
+            txt.insert('end', '%s  %s  (HQ%s · Srv #%s · UID %s)\n' % (
+                _verdict_label(sc), sc.get('name', '?'), sc.get('hq', '?'),
+                sc.get('server', '?'), sc.get('uid', '—')), v)
+            coords = ir.format_game_coords(sc.get('pos_x'), sc.get('pos_y'))
+            txt.insert(
+                'end',
+                'Poder: %s (pico %s · caída -%.0f%%)  |  Kills: %s  |  Combate: %.0f%%  |  Coords: %s\n' % (
+                    ir.fmt_power(sc.get('power', 0)), ir.fmt_power(sc.get('max_power', 0)),
+                    float(sc.get('drop_pct', 0)), ir.fmt_power(sc.get('kills', 0)),
+                    float(sc.get('combat_pct', 0)), coords),
+            )
+            ally_s = ('[%s] %s (R%s)' % (
+                sc['prev_ally_tag'], sc['prev_ally_name'], sc.get('prev_ally_rank') or '?')
+                if (sc.get('prev_ally_tag') or sc.get('prev_ally_name')) else _('Sin alianza previa'))
+            ss = sc.get('squad_summary') or {}
+            sq_s = ('%s · %s' % (ir.fmt_power(ss['sq1_power']), ss['short_label'])) if ss.get('sq1_power') else '—'
+            txt.insert('end', _('Alianza previa: %s  |  Escuadrón #1: %s\n') % (ally_s, sq_s))
+            if sc.get('previous_names'):
+                txt.insert('end', _('Nombres anteriores: %s\n') % ', '.join(sc['previous_names']), 'yellow')
+            lh = sc.get('local_hist')
+            if lh:
+                txt.insert(
+                    'end',
+                    _('Historial local (lastz.db): %s · %s -> %s (%d cortes) · VS prom %s/día (%dd) · contrib máx %d\n') % (
+                        _('EX-MIEMBRO') if lh.get('is_ex_member') else _('MIEMBRO ACTUAL'),
+                        lh.get('first_date', '?'), lh.get('last_date', '?'),
+                        lh.get('days_tracked', 0), ir.fmt_power(lh.get('vs_avg', 0)),
+                        lh.get('vs_days', 0), lh.get('max_contrib_sem', 0)),
+                    'red' if (lh.get('is_ex_member') and lh.get('vs_total', 0) == 0) else 'yellow',
+                )
+            txt.insert('end', '\n' + _('Hallazgos / Alertas:\n'), 'hdr')
+            for sev, msg in (sc.get('flags') or []):
+                txt.insert('end', '  • %s\n' % msg, sev if sev in ('green', 'yellow', 'red') else '')
+            if sc.get('radar_error'):
+                txt.insert('end', '\n  [Radar API] %s\n' % sc['radar_error'], 'red')
+            txt.config(state='disabled')
+
+        def reload_pending():
+            data = ir.load_pending_applies(self.rank_dir)
+            apps = data.get('applicants') or []
+            for a in apps:
+                k = str(a.get('uid') or a.get('name') or '')
+                if not k:
+                    continue
+                if k not in items:
+                    items[k] = {'game': a, 'screen': None}
+                    order.append(k)
+                else:
+                    items[k]['game'] = a
+            ts_s = ir.fmt_age(data.get('ts')) if data.get('ts') else _('sin lectura aún')
+            lbl_a.config(
+                text=_('Solicitudes pendientes en juego: %d (lectura: %s) · Modo 100%% solo-lectura (nunca acepta ni rechaza).') % (
+                    len(apps), ts_s))
+            render_list()
+            self._refresh_apply_badge()
+
+        def run_screen(keys_to_run):
+            cli = self._ensure_key()
+            if not cli:
+                return
+            lbl_a.config(text=_('Investigando %d solicitante(s)...') % len(keys_to_run))
+            def work():
+                for idx, k in enumerate(keys_to_run, 1):
+                    rec = items.get(k) or {}
+                    g = rec.get('game') or {}
+                    sc = ir.screen_applicant(
+                        cli, self.rank_dir,
+                        uid=g.get('uid', ''), name=g.get('name', ''),
+                        server=(g.get('server') or None), game_info=g,
+                    )
+                    if isinstance(sc, dict) and not sc.get('ambiguous'):
+                        items[k]['screen'] = sc
+                    win.after(0, lambda i=idx, tot=len(keys_to_run), kk=k: (
+                        self._update_quota_badge(cli.last_quota, True),
+                        render_list(),
+                        tv.selection_set(kk) if kk in items else None,
+                        render_detail(kk),
+                        lbl_a.config(text=_('Verificado %d/%d') % (i, tot)),
+                    ))
+            threading.Thread(target=work, daemon=True).start()
+
+        def do_manual():
+            q = v_mq.get().strip()
+            srv_s = v_msrv.get().strip()
+            if not q:
+                messagebox.showinfo(_('Investigar solicitante'),
+                                    _('Escribe el nombre exacto o UID del solicitante.'),
+                                    parent=win)
+                return
+            cli = self._ensure_key()
+            if not cli:
+                return
+            lbl_a.config(text=_('Buscando e investigando "%s" (Radar + historial local)...') % q)
+            def work():
+                uid = q if (q.isdigit() and len(q) >= 8) else ''
+                nm = '' if uid else q
+                srv = int(srv_s) if srv_s.isdigit() else None
+                sc = ir.screen_applicant(cli, self.rank_dir, uid=uid, name=nm, server=srv)
+                if isinstance(sc, dict) and sc.get('ambiguous'):
+                    matches = sc.get('matches') or []
+                    msg = '\n'.join(
+                        'Srv #%s · %s (UID %s)' % (m.get('server', '?'), m.get('name', '?'), m.get('uid', ''))
+                        for m in matches[:12] if isinstance(m, dict)
+                    ) or _('Varios jugadores coinciden — indica el número de servidor.')
+                    win.after(0, lambda: messagebox.showinfo(_('Coincidencias'), msg, parent=win))
+                    return
+                key = str(sc.get('uid') or sc.get('name') or q)
+                def finish():
+                    if key not in items:
+                        items[key] = {'game': {}, 'screen': sc}
+                        order.insert(0, key)
+                    else:
+                        items[key]['screen'] = sc
+                    self._update_quota_badge(cli.last_quota, True)
+                    render_list()
+                    tv.selection_set(key)
+                    render_detail(key)
+                    lbl_a.config(text=_('Pre-screening completado para %s.') % sc.get('name', q))
+                win.after(0, finish)
+            threading.Thread(target=work, daemon=True).start()
+
+        def do_copy_r4():
+            sel = tv.selection()
+            if not sel or not items.get(sel[0], {}).get('screen'):
+                messagebox.showinfo(_('Copiar informe'),
+                                    _('Primero verifica un solicitante para generar el informe.'),
+                                    parent=win)
+                return
+            rep = ir.format_screening_report(items[sel[0]]['screen'])
+            win.clipboard_clear()
+            win.clipboard_append(rep)
+            lbl_a.config(text=_('Informe R4/R5 copiado al portapapeles.'))
+
+        def do_open_full(_e=None):
+            sel = tv.selection()
+            if not sel:
+                return
+            k = sel[0]
+            sc = (items.get(k) or {}).get('screen')
+            if not sc:
+                run_screen([k])
+                return
+            if sc.get('player'):
+                self._open_player_card(sc['player'])
+
+        e_mq.bind('<Return>', lambda _e: do_manual())
+        ttk.Button(bar1, text=_('🔍 Investigar perfil'), command=do_manual).pack(side='left', padx=2)
+        ttk.Button(bar1, text=_('↻ Recargar solicitudes'), command=reload_pending).pack(side='right', padx=2)
+
+        ttk.Button(
+            bar2, text=_('Verificar seleccionado (1 req)'),
+            command=lambda: run_screen(list(tv.selection())) if tv.selection() else None,
+        ).pack(side='left', padx=2)
+        ttk.Button(
+            bar2, text=_('Verificar pendientes'),
+            command=lambda: run_screen([k for k in order if not items[k].get('screen')]) if order else None,
+        ).pack(side='left', padx=2)
+        ttk.Button(bar2, text=_('📋 Copiar informe R4/R5'), command=do_copy_r4).pack(side='left', padx=6)
+        ttk.Button(bar2, text=_('🔍 Ficha + 4 Escuadrones'), command=do_open_full).pack(side='left', padx=2)
+
+        tv.bind('<<TreeviewSelect>>', lambda _e: render_detail())
+        tv.bind('<Double-1>', do_open_full)
+        reload_pending()

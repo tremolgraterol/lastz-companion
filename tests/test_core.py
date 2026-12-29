@@ -1455,11 +1455,76 @@ class TestIntelRadar(unittest.TestCase):
                 tab._refresh_table()
                 tab._open_alliance_dossier('ally_abc')
                 tab._open_player_card(cli.cache.get_player('1001', max_age_sec=0))
+                tab._open_applicants_window()
                 root.update_idletasks()
                 root.destroy()
             except Exception as e:
                 if 'no display' not in str(e).lower():
                     raise
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
+    def test_applicant_screening_cross_reference(self):
+        import intel_radar as ir
+        import db as _db
+        import tempfile, shutil, json, time
+        td = tempfile.mkdtemp(prefix='lz_screen_')
+        try:
+            # Crear lastz.db con un ex-miembro que se fue hace dias y cambio de nombre
+            con = _db.connect(td, run_migrate=True)
+            con.execute(
+                "INSERT INTO member_metrics(fecha,uid,nombre,rango,nivel,poder,matanzas,contrib_dia,contrib_sem,online,offline_ms,ts) "
+                "VALUES ('2026-12-20','9001','OldNick',2,25,95000000,12000,0,0,0,0,'2026-12-20T12:00:00')"
+            )
+            con.execute(
+                "INSERT INTO member_metrics(fecha,uid,nombre,rango,nivel,poder,matanzas,contrib_dia,contrib_sem,online,offline_ms,ts) "
+                "VALUES ('2026-12-29','9999','CurrentGuy',4,28,150000000,500000,500,25000,1,0,'2026-12-29T12:00:00')"
+            )
+            con.commit()
+            con.close()
+
+            # Guardar pending_applies.json simulando lectura del watch
+            with open(os.path.join(td, 'pending_applies.json'), 'w', encoding='utf-8') as f:
+                json.dump({'ts': int(time.time()), 'count': 1, 'applicants': [
+                    {'uid': '9001', 'name': 'FreshRenamed', 'power': 75_000_000, 'hq': 26, 'kills': 15_000, 'server': 501}
+                ]}, f)
+            pa = ir.load_pending_applies(td)
+            self.assertEqual(pa['count'], 1)
+
+            # Historial local detecta al ex-miembro por UID aunque cambio de nombre
+            lh = ir.lookup_local_history(td, uid='9001', names=['FreshRenamed', 'OldNick'])
+            self.assertIsNotNone(lh)
+            self.assertTrue(lh['is_ex_member'])
+            self.assertEqual(lh['last_name'], 'OldNick')
+
+            # Evaluacion con Radar (caida de poder + rename + ex-miembro sin aporte -> RED)
+            radar_p = {
+                'uid': '9001', 'name': 'FreshRenamed', 'server': 501,
+                'power': 75_000_000, 'max_power': 110_000_000, 'kills': 15_000,
+                'hq_level': 26, 'alliance_tag': 'RIV',
+                'army_power': 15_000_000, 'hero_power': 5_000_000,
+                'vehicle_power': 5_000_000, 'science_power': 10_000_000,
+                'building_power': 40_000_000,
+                'previous_names': ['OldNick'],
+                'raw': {'alliance': {'tag': 'RIV', 'name': 'Rival Clan', 'rank': 2}},
+            }
+            ev = ir.evaluate_applicant(player=radar_p, local_hist=lh, game_info=pa['applicants'][0])
+            self.assertEqual(ev['verdict'], 'red')
+            rep = ir.format_screening_report(ev)
+            self.assertIn('EX-MIEMBRO', rep)
+            self.assertIn('OldNick', rep)
+            self.assertIn('[RIV]', rep)
+
+            # Perfil limpio y fuerte -> GREEN
+            good_p = {
+                'uid': '8888', 'name': 'StrongFighter', 'server': 501,
+                'power': 160_000_000, 'max_power': 162_000_000, 'kills': 1_500_000,
+                'hq_level': 29, 'army_power': 80_000_000, 'hero_power': 35_000_000,
+                'vehicle_power': 15_000_000, 'science_power': 15_000_000,
+                'building_power': 15_000_000, 'previous_names': [], 'raw': {},
+            }
+            ev2 = ir.evaluate_applicant(player=good_p, local_hist=None)
+            self.assertEqual(ev2['verdict'], 'green')
         finally:
             shutil.rmtree(td, ignore_errors=True)
 

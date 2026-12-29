@@ -1096,3 +1096,37 @@ for _, item in ipairs(tabs) do
 end
 return table.concat(out, '\n')
 """
+
+# Solicitudes pendientes de ingreso a la alianza (100% SOLO LECTURA).
+# Nunca acepta ni rechaza solicitudes — solo consulta la lista para pre-screening.
+LUA_APPLY_REQ = "pcall(SFSNetwork.SendMessage, MsgDefines.AlApplyList) return 'ok'"
+
+LUA_APPLY_DUMP = r"""
+local am = DataCenter and DataCenter.AllianceMemberDataManager
+if not am then return '' end
+local out = {}
+local seen = {}
+local function scan(tbl)
+  if type(tbl) ~= 'table' then return end
+  for k, m in pairs(tbl) do
+    if type(m) == 'table' then
+      local uid = tostring(m.uid or m.playerId or m.userId or k or '')
+      local nm = tostring(m.name or m.playerName or ''):gsub('[\r\n\t|]+', ' ')
+      if nm ~= '' and not seen[uid .. '|' .. nm] then
+        seen[uid .. '|' .. nm] = true
+        local pwr = tonumber(m.power or m.fightPower or 0) or 0
+        local hq  = tonumber(m.mainCityLv or m.cityLv or m.hqLevel or m.level or 0) or 0
+        local kil = tonumber(m.armyKill or m.kill or m.kills or 0) or 0
+        local srv = tonumber(m.curServerId or m.serverId or m.server or 0) or 0
+        local ts  = tonumber(m.applyTime or m.createTime or m.time or 0) or 0
+        out[#out+1] = string.format('%s\t%s\t%.0f\t%d\t%.0f\t%d\t%.0f',
+          uid, nm, pwr, hq, kil, srv, ts)
+        if #out >= 50 then return end
+      end
+    end
+  end
+end
+scan(am.memberApplyList)
+scan(am.cacheApplyList)
+return table.concat(out, '\n')
+"""

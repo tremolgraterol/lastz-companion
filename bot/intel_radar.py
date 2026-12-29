@@ -1407,3 +1407,341 @@ tr:hover{{background:#2f3542;}}
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write(doc)
     return out_path
+
+
+# ---------------- Pre-screening de Solicitudes (Cruce 3 fuentes) ----------------
+
+_FARM_NAME_RE = re.compile(r'(?:^|[\s_\-])(?:f4rm|farm)(?:$|[\s_\-\d])|[\s_\-]f\d*$', re.I)
+
+
+def load_pending_applies(rank_dir):
+    """Lee ranking/pending_applies.json escrito por el watch en modo solo-lectura."""
+    fp = os.path.join(rank_dir, 'pending_applies.json')
+    if not os.path.exists(fp):
+        return {'ts': 0, 'count': 0, 'applicants': []}
+    try:
+        with open(fp, encoding='utf-8') as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return {'ts': 0, 'count': 0, 'applicants': []}
+        apps = data.get('applicants') if isinstance(data.get('applicants'), list) else []
+        return {
+            'ts': int(data.get('ts') or 0),
+            'count': len(apps),
+            'applicants': apps,
+        }
+    except Exception:
+        return {'ts': 0, 'count': 0, 'applicants': []}
+
+
+def lookup_local_history(rank_dir, uid='', names=None):
+    """Consulta SOLO LECTURA sobre ranking/lastz.db para detectar si el solicitante
+    es ex-miembro (por UID, nombre actual o cualquiera de sus previous_names)."""
+    dbp = os.path.join(rank_dir, 'lastz.db')
+    if not os.path.exists(dbp):
+        return None
+    clean_uid = str(uid or '').strip()
+    cand_names = []
+    seen_l = set()
+    for n in (names or []):
+        s = str(n or '').strip()
+        if s and s.lower() not in seen_l:
+            seen_l.add(s.lower())
+            cand_names.append(s)
+    if not clean_uid and not cand_names:
+        return None
+
+    try:
+        con = sqlite3.connect(dbp, timeout=10)
+        con.row_factory = sqlite3.Row
+        con.execute('PRAGMA busy_timeout=10000')
+        con.execute('PRAGMA query_only=ON')
+    except Exception:
+        return None
+
+    try:
+        latest_row = con.execute('SELECT MAX(fecha) AS mx FROM member_metrics').fetchone()
+        latest_date = str(latest_row['mx'] or '') if latest_row else ''
+
+        rows = []
+        if clean_uid:
+            rows = con.execute(
+                'SELECT * FROM member_metrics WHERE uid=? ORDER BY fecha ASC',
+                (clean_uid,),
+            ).fetchall()
+        if not rows and cand_names:
+            ph = ','.join('?' for _ in cand_names)
+            rows = con.execute(
+                'SELECT * FROM member_metrics WHERE LOWER(nombre) IN (%s) ORDER BY fecha ASC' % ph,
+                [n.lower() for n in cand_names],
+            ).fetchall()
+
+        matched_uid = str(rows[-1]['uid']) if rows else clean_uid
+        all_names_seen = list({str(r['nombre']) for r in rows if r['nombre']})
+        for n in cand_names:
+            if n not in all_names_seen:
+                all_names_seen.append(n)
+
+        # Buscar historial VS en nuestra alianza ('mia') para esos nombres
+        vs_days = 0
+        vs_total = 0
+        if all_names_seen:
+            ph = ','.join('?' for _ in all_names_seen)
+            vrows = con.execute(
+                """SELECT dia, MAX(score) AS sc
+                   FROM vs_snapshots
+                   WHERE alianza='mia' AND LOWER(nombre) IN (%s)
+                   GROUP BY dia""" % ph,
+                [n.lower() for n in all_names_seen],
+            ).fetchall()
+            vs_days = len(vrows)
+            vs_total = sum(int(v['sc'] or 0) for v in vrows)
+
+        # Verificar tabla former_locations
+        fl = None
+        if matched_uid:
+            fl_r = con.execute(
+                'SELECT * FROM former_locations WHERE uid=?', (matched_uid,)
+            ).fetchone()
+            if fl_r:
+                fl = dict(fl_r)
+
+        if not rows and not vs_days and not fl:
+            return None
+
+        last = dict(rows[-1]) if rows else {}
+        first = dict(rows[0]) if rows else {}
+        last_date = str(last.get('fecha') or '')
+        is_current = bool(last_date and latest_date and last_date == latest_date)
+        is_ex = bool(rows) and not is_current
+        max_contrib = max((int(r['contrib_sem'] or 0) for r in rows), default=0)
+
+        return {
+            'found': True,
+            'is_current_member': is_current,
+            'is_ex_member': is_ex,
+            'uid': matched_uid,
+            'last_name': str(last.get('nombre') or ''),
+            'names_seen': sorted(set(str(r['nombre']) for r in rows if r['nombre'])),
+            'first_date': str(first.get('fecha') or ''),
+            'last_date': last_date,
+            'days_tracked': len(rows),
+            'last_rank': int(last.get('rango') or 0),
+            'last_hq': int(last.get('nivel') or 0),
+            'last_power': int(last.get('poder') or 0),
+            'last_kills': int(last.get('matanzas') or 0),
+            'max_contrib_sem': max_contrib,
+            'vs_days': vs_days,
+            'vs_total': vs_total,
+            'vs_avg': int(vs_total / vs_days) if vs_days else 0,
+            'former_loc': fl,
+        }
+    except Exception:
+        return None
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+
+
+def evaluate_applicant(player=None, local_hist=None, game_info=None):
+    """Combina Juego + Last Z Radar + Historial local y genera semaforo + alertas."""
+    p = player if isinstance(player, dict) else {}
+    g = game_info if isinstance(game_info, dict) else {}
+    lh = local_hist if isinstance(local_hist, dict) else None
+    raw = p.get('raw') if isinstance(p.get('raw'), dict) else {}
+
+    uid = str(p.get('uid') or g.get('uid') or (lh or {}).get('uid') or '')
+    name = str(g.get('name') or p.get('name') or (lh or {}).get('last_name') or '?')
+    server = int(p.get('server') or g.get('server') or 0)
+    hq = int(g.get('hq') or p.get('hq_level') or (lh or {}).get('last_hq') or 0)
+    power = int(g.get('power') or p.get('power') or (lh or {}).get('last_power') or 0)
+    radar_power = int(p.get('power') or 0)
+    max_power = int(p.get('max_power') or max(power, radar_power))
+    kills = int(max(int(g.get('kills') or 0), int(p.get('kills') or 0)))
+
+    ally_obj = raw.get('alliance') if isinstance(raw.get('alliance'), dict) else {}
+    prev_ally_tag = str(p.get('alliance_tag') or ally_obj.get('tag') or '')
+    prev_ally_name = str(ally_obj.get('name') or '')
+    prev_ally_rank = int(ally_obj.get('rank') or 0)
+    prev_names = list(p.get('previous_names') or [])
+
+    army_p = int(p.get('army_power') or 0)
+    hero_p = int(p.get('hero_power') or 0)
+    veh_p = int(p.get('vehicle_power') or 0)
+    sci_p = int(p.get('science_power') or 0)
+    bld_p = int(p.get('building_power') or 0)
+    tot_src = army_p + hero_p + veh_p + sci_p + bld_p
+    combat_pct = round(100.0 * (army_p + hero_p) / tot_src, 1) if tot_src > 0 else 0.0
+    drop_pct = (
+        round(100.0 * (max_power - min(power, radar_power or power)) / max_power, 1)
+        if max_power > 0 and min(power, radar_power or power) < max_power else 0.0
+    )
+
+    ss = p.get('squad_summary') or summarize_player_squads(p)
+    loc = raw.get('location') if isinstance(raw.get('location'), dict) else {}
+    px = p.get('pos_x') if p.get('pos_x') is not None else (
+        raw.get('x') if raw.get('x') is not None else loc.get('x'))
+    py = p.get('pos_y') if p.get('pos_y') is not None else (
+        raw.get('y') if raw.get('y') is not None else loc.get('y'))
+
+    flags = []
+    severity = 0  # 0=green, 1=yellow, 2=red
+
+    # 1. Patron de granja en el nombre
+    if _FARM_NAME_RE.search(name):
+        flags.append(('red', 'Posible cuenta granja/farm por nombre'))
+        severity = max(severity, 2)
+
+    # 2. Historial local (Ex-miembro)
+    if lh and lh.get('is_ex_member'):
+        extra_nm = ''
+        if lh.get('last_name') and lh['last_name'].lower() != name.lower():
+            extra_nm = ' (antes "%s")' % lh['last_name']
+        if lh.get('vs_total', 0) == 0 and lh.get('max_contrib_sem', 0) < 1000:
+            flags.append((
+                'red',
+                'EX-MIEMBRO%s (salió %s) · SIN aporte previo (VS=0, contrib=%d)' % (
+                    extra_nm, lh.get('last_date', '?'), lh.get('max_contrib_sem', 0)),
+            ))
+            severity = max(severity, 2)
+        else:
+            flags.append((
+                'yellow',
+                'EX-MIEMBRO%s (salió %s) · VS prom %s/día (%dd) · contrib máx %d' % (
+                    extra_nm, lh.get('last_date', '?'),
+                    fmt_power(lh.get('vs_avg', 0)), lh.get('vs_days', 0),
+                    lh.get('max_contrib_sem', 0)),
+            ))
+            severity = max(severity, 1)
+    elif lh and lh.get('is_current_member'):
+        flags.append(('yellow', 'Ya figura como miembro actual en la base local'))
+        severity = max(severity, 1)
+
+    # 3. Cambios de nombre previos
+    if prev_names:
+        flags.append(('yellow', 'Nombres anteriores: ' + ', '.join(str(x) for x in prev_names[:6])))
+        severity = max(severity, 1)
+
+    # 4. Alianza previa/actual en Radar
+    if prev_ally_tag or prev_ally_name:
+        rk_s = (' (R%d)' % prev_ally_rank) if prev_ally_rank else ''
+        flags.append(('yellow', 'Alianza previa/actual: [%s] %s%s' % (
+            prev_ally_tag or '?', prev_ally_name, rk_s)))
+        severity = max(severity, 1)
+
+    # 5. Caida fuerte desde poder pico (posible quemado)
+    if drop_pct >= 20.0:
+        flags.append(('yellow', 'Cayó -%.0f%% desde su pico (%s -> %s · posible quemado)' % (
+            drop_pct, fmt_power(max_power), fmt_power(min(power, radar_power or power)))))
+        severity = max(severity, 1)
+
+    # 6. Ratio combate vs edificios/farm
+    if tot_src > 0 and hq >= 22 and combat_pct < 35.0:
+        flags.append(('red', 'Ratio combate bajo (Ejército+Héroes %.0f%% — perfil tipo granja)' % combat_pct))
+        severity = max(severity, 2)
+
+    # 7. Matanzas muy bajas para su HQ
+    if hq >= 26 and kills < 50_000 and (p or g.get('kills')):
+        flags.append(('yellow', 'Matanzas bajas para HQ%d (%s)' % (hq, fmt_power(kills))))
+        severity = max(severity, 1)
+
+    if not flags and p:
+        flags.append(('green', 'Sin alertas — perfil limpio y consistente'))
+    elif not p:
+        flags.append(('yellow', 'Sin ficha en Last Z Radar (solo datos locales/juego)'))
+        severity = max(severity, 1)
+
+    verdict = ('red' if severity >= 2 else 'yellow' if severity == 1 else 'green')
+    return {
+        'uid': uid,
+        'name': name,
+        'server': server,
+        'hq': hq,
+        'power': power,
+        'radar_power': radar_power,
+        'max_power': max_power,
+        'drop_pct': drop_pct,
+        'kills': kills,
+        'combat_pct': combat_pct,
+        'prev_ally_tag': prev_ally_tag,
+        'prev_ally_name': prev_ally_name,
+        'prev_ally_rank': prev_ally_rank,
+        'previous_names': prev_names,
+        'squad_summary': ss,
+        'pos_x': px,
+        'pos_y': py,
+        'visiting': bool(p.get('visiting')),
+        'loc_server': int(p.get('loc_server') or server),
+        'shield_active': bool(p.get('shield_active')),
+        'player': p or None,
+        'local_hist': lh,
+        'game_info': g or None,
+        'verdict': verdict,
+        'flags': flags,
+    }
+
+
+def screen_applicant(client, rank_dir, uid='', name='', server=None,
+                     game_info=None, max_age_sec=3600):
+    """Ejecuta el cruce completo (Juego + Last Z Radar 1 req + lastz.db local)."""
+    plr = None
+    radar_err = ''
+    if client and client.has_key():
+        try:
+            if uid and str(uid).strip().isdigit():
+                plr, _c = client.get_player(str(uid).strip(), max_age_sec=max_age_sec)
+            elif name:
+                res = client.get_player_by_name(str(name).strip(), server=server)
+                if isinstance(res, dict) and res.get('ambiguous'):
+                    return {'ambiguous': True, 'matches': res.get('matches') or []}
+                plr = res if isinstance(res, dict) and res.get('uid') else None
+        except RadarError as e:
+            radar_err = str(e)
+
+    names = []
+    if name:
+        names.append(name)
+    if isinstance(game_info, dict) and game_info.get('name'):
+        names.append(game_info['name'])
+    if isinstance(plr, dict):
+        if plr.get('name'):
+            names.append(plr['name'])
+        names.extend(plr.get('previous_names') or [])
+
+    eff_uid = str((plr or {}).get('uid') or uid or (game_info or {}).get('uid') or '')
+    lh = lookup_local_history(rank_dir, uid=eff_uid, names=names)
+    ev = evaluate_applicant(player=plr, local_hist=lh, game_info=game_info)
+    if radar_err:
+        ev['radar_error'] = radar_err
+    return ev
+
+
+def format_screening_report(res):
+    """Resumen compacto listo para copiar y pegar en sala R4/R5 o Discord."""
+    icon = {'green': '🟢', 'yellow': '🟡', 'red': '🔴'}.get(res.get('verdict'), '⚪')
+    lbl = {'green': 'SOLIDO', 'yellow': 'REVISAR', 'red': 'ALERTA'}.get(res.get('verdict'), '?')
+    ally_s = ('[%s] %s' % (res['prev_ally_tag'], res['prev_ally_name'])).strip() if (
+        res.get('prev_ally_tag') or res.get('prev_ally_name')) else 'Sin alianza previa'
+    ss = res.get('squad_summary') or {}
+    sq_s = ('%s (%s)' % (fmt_power(ss['sq1_power']), ss['short_label'])) if ss.get('sq1_power') else '—'
+    coords = format_game_coords(res.get('pos_x'), res.get('pos_y'))
+    lines = [
+        '%s Pre-screening: %s (HQ%s · Srv #%s) — %s' % (
+            icon, res.get('name', '?'), res.get('hq', '?'), res.get('server', '?'), lbl),
+        'Poder: %s (pico %s) | Kills: %s | Combate: %.0f%% | Coords: %s' % (
+            fmt_power(res.get('power', 0)), fmt_power(res.get('max_power', 0)),
+            fmt_power(res.get('kills', 0)), float(res.get('combat_pct', 0)), coords),
+        'Alianza previa: %s | Esc. #1: %s' % (ally_s, sq_s),
+    ]
+    if res.get('previous_names'):
+        lines.append('Nombres anteriores: ' + ', '.join(str(x) for x in res['previous_names'][:6]))
+    lh = res.get('local_hist')
+    if lh and lh.get('is_ex_member'):
+        lines.append('Historial local: EX-MIEMBRO (salió %s · VS prom %s/día · contrib máx %d)' % (
+            lh.get('last_date', '?'), fmt_power(lh.get('vs_avg', 0)), lh.get('max_contrib_sem', 0)))
+    for _sev, msg in (res.get('flags') or []):
+        lines.append('  • ' + msg)
+    return '\n'.join(lines)
+

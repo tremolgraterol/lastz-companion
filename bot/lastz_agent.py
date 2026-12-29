@@ -96,6 +96,8 @@ from config import (
     _tech_names,
 )
 from lua_scripts import (
+    LUA_APPLY_DUMP,
+    LUA_APPLY_REQ,
     LUA_DISMISS_REWARD,
     LUA_DONATE_ONE,
     LUA_DONATER_DUMP,
@@ -317,6 +319,56 @@ class LastZAgent(FridaTransport):
                 .replace('HEAL_SU_PLACEHOLDER',
                          'true' if CFG.get('heal_speedup', True) else 'false')
                 .replace('SU_PLAN_PLACEHOLDER', self._su_plan_lua()))
+
+    def _apply_snapshot(self, state, force=False):
+        """Snapshot solo-lectura de solicitudes pendientes -> ranking/pending_applies.json.
+        Nunca acepta ni rechaza solicitudes — solo alimenta la ventana Intel."""
+        now_t = time.time()
+        cad = int(CFG.get('apply_snap_secs', 180))
+        if not force and now_t - state.get('apply_snap_ts', 0) < cad:
+            return
+        state['apply_snap_ts'] = int(now_t)
+        r = self.exec(LUA_APPLY_REQ)
+        if not r or r.startswith('ERR'):
+            return
+        time.sleep(1.2)
+        raw = self.exec(LUA_APPLY_DUMP)
+        if raw is None or raw.startswith('ERR'):
+            return
+        applies = []
+        for line in raw.splitlines():
+            f = line.split('\t')
+            if len(f) < 7:
+                continue
+            uid, nm = f[0].strip(), f[1].strip()
+            if not nm:
+                continue
+            try:
+                pwr = int(float(f[2] or 0))
+                hq = int(float(f[3] or 0))
+                kil = int(float(f[4] or 0))
+                srv = int(float(f[5] or 0))
+                ts = int(float(f[6] or 0))
+            except ValueError:
+                pwr = hq = kil = srv = ts = 0
+            applies.append({
+                'uid': uid, 'name': nm, 'power': pwr, 'hq': hq,
+                'kills': kil, 'server': srv, 'apply_ts': ts,
+            })
+        os.makedirs(_RANK_DIR, exist_ok=True)
+        fp = os.path.join(_RANK_DIR, 'pending_applies.json')
+        tmp = fp + '.tmp'
+        payload = {'ts': int(now_t), 'count': len(applies), 'applicants': applies}
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, fp)
+        prev_cnt = state.get('apply_count')
+        if prev_cnt != len(applies):
+            state['apply_count'] = len(applies)
+            self._watch_state_save(state)
+            if applies:
+                print('[watch] solicitudes pendientes: %d (solo lectura -> Intel)'
+                      % len(applies), flush=True)
 
     def _kofi_check(self, state):
         """Polling de donaciones Ko-fi (via webhook.site)."""
@@ -1305,6 +1357,10 @@ class LastZAgent(FridaTransport):
                         self._former_loc_tick(state)
                     except Exception as e:
                         print('[watch] former_loc err: %s' % e, flush=True)
+                    try:
+                        self._apply_snapshot(state)
+                    except Exception as e:
+                        print('[watch] apply_snapshot err: %s' % e, flush=True)
                 # --- cerrar popups de recompensa: cada tick ---
                 d = self.exec(LUA_DISMISS_REWARD)
                 if d and not d.rstrip().endswith('=0'):

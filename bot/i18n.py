@@ -457,6 +457,54 @@ EN = {
     '📍 Copiar %s': '📍 Copy %s', '🗺 Ver en Mapa ↗': '🗺 Open Map ↗',
     'Buscar jugador:': 'Search player:', 'Rango:': 'Rank:', 'HQ:': 'HQ:',
     'Mostrando %d / %d': 'Showing %d / %d',
+    '🧾 Solicitudes': '🧾 Applies',
+    '🧾 Solicitudes (%d)': '🧾 Applies (%d)',
+    'Pre-screening de Solicitudes — Juego + Last Z Radar + Historial local':
+    'Applicant Screening — Game + Last Z Radar + Local History',
+    'Investigar solicitante (1 req):': 'Screen applicant (1 req):',
+    'Estado': 'Status', 'Solicitante': 'Applicant',
+    'Alianza previa': 'Prev. Alliance', 'Renames': 'Renames',
+    'Ex-miembro': 'Ex-Member', 'Combate': 'Combat',
+    'Expediente de cruce (Last Z Radar + Historial local lastz.db):':
+    'Cross-reference Dossier (Last Z Radar + Local lastz.db history):',
+    '⏳ Pendiente': '⏳ Pending', '🟢 Sólido': '🟢 Solid',
+    '🟡 Revisar': '🟡 Review', '🔴 Alerta': '🔴 Alert',
+    'SÍ (%s)': 'YES (%s)', 'Actual': 'Current', 'No': 'No',
+    'Selecciona un solicitante o ingresa un nombre/UID arriba para investigar su perfil previo.\n':
+    'Select an applicant or enter a name/UID above to screen their prior profile.\n',
+    'Solicitante pendiente: %s (HQ%s · %s · UID %s)\n':
+    'Pending applicant: %s (HQ%s · %s · UID %s)\n',
+    'Pulsa "Verificar seleccionado (1 req)" o haz doble clic para cruzar con Last Z Radar + historial local.\n':
+    'Click "Screen selected (1 req)" or double-click to cross-check Last Z Radar + local history.\n',
+    'Sin alianza previa': 'No prior alliance',
+    'Alianza previa: %s  |  Escuadrón #1: %s\n': 'Prev. Alliance: %s  |  Squad #1: %s\n',
+    'Nombres anteriores: %s\n': 'Previous names: %s\n',
+    'Historial local (lastz.db): %s · %s -> %s (%d cortes) · VS prom %s/día (%dd) · contrib máx %d\n':
+    'Local history (lastz.db): %s · %s -> %s (%d snapshots) · VS avg %s/day (%dd) · max contrib %d\n',
+    'EX-MIEMBRO': 'EX-MEMBER', 'MIEMBRO ACTUAL': 'CURRENT MEMBER',
+    'Hallazgos / Alertas:\n': 'Findings / Alerts:\n',
+    'sin lectura aún': 'no read yet',
+    'Solicitudes pendientes en juego: %d (lectura: %s) · Modo 100%% solo-lectura (nunca acepta ni rechaza).':
+    'Pending in-game applications: %d (last read: %s) · 100%% read-only (never accepts/rejects).',
+    'Investigando %d solicitante(s)...': 'Screening %d applicant(s)...',
+    'Verificado %d/%d': 'Screened %d/%d',
+    'Investigar solicitante': 'Screen applicant',
+    'Escribe el nombre exacto o UID del solicitante.': 'Enter exact player name or UID.',
+    'Buscando e investigando "%s" (Radar + historial local)...':
+    'Looking up & screening "%s" (Radar + local history)...',
+    'Varios jugadores coinciden — indica el número de servidor.':
+    'Multiple players match — specify the server number.',
+    'Pre-screening completado para %s.': 'Screening completed for %s.',
+    'Copiar informe': 'Copy report',
+    'Primero verifica un solicitante para generar el informe.':
+    'Screen an applicant first to generate the report.',
+    'Informe R4/R5 copiado al portapapeles.': 'R4/R5 report copied to clipboard.',
+    '🔍 Investigar perfil': '🔍 Screen profile',
+    '↻ Recargar solicitudes': '↻ Reload applies',
+    'Verificar seleccionado (1 req)': 'Screen selected (1 req)',
+    'Verificar pendientes': 'Screen pending',
+    '📋 Copiar informe R4/R5': '📋 Copy R4/R5 report',
+    '🔍 Ficha + 4 Escuadrones': '🔍 Full Profile + 4 Squads',
 }
 
 ABOUT_EN = (
