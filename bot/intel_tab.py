@@ -145,11 +145,18 @@ class IntelTab(ttk.Frame):
         self.lbl_count = ttk.Label(flt, text='', foreground='#7f848e')
         self.lbl_count.pack(side='left', padx=2)
 
-        ttk.Label(
-            flt,
-            text=_('HQ: 30+·27-29·24-26·≤23'),
-            foreground='#7f848e', font=('Segoe UI', 8),
-        ).pack(side='right')
+        # Leyenda compacta de indicadores de color
+        leg = tk.Frame(flt, bg='#282c34')
+        leg.pack(side='right')
+        for txt_l, fg_l in (
+            ('● S(≥13B/15HQ30)', '#e06c75'),
+            ('● A(≥10B)', '#e5c07b'),
+            ('● B(≥5B)', '#61afef'),
+            ('● C(≥1B)', '#98c379'),
+            ('★ ' + _('Tu Srv'), '#c678dd'),
+        ):
+            tk.Label(leg, text=txt_l, bg='#282c34', fg=fg_l,
+                     font=('Segoe UI', 8)).pack(side='left', padx=3)
 
         # Tabla principal (anchos ajustados para 960px sin recortes)
         cols = ('pos', 'srv', 'rk', 'tag', 'name', 'power', 'members',
@@ -174,6 +181,13 @@ class IntelTab(ttk.Frame):
         wrap = ttk.Frame(self)
         wrap.pack(fill='both', expand=True, padx=8, pady=(0, 4))
         self.tv = ttk.Treeview(wrap, columns=cols, show='headings', selectmode='browse')
+        self.tv.tag_configure('tier_S', foreground='#e06c75')
+        self.tv.tag_configure('tier_A', foreground='#e5c07b')
+        self.tv.tag_configure('tier_B', foreground='#61afef')
+        self.tv.tag_configure('tier_C', foreground='#98c379')
+        self.tv.tag_configure('tier_small', foreground='#7f848e')
+        self.tv.tag_configure('my_srv_S', foreground='#ff7b89')
+        self.tv.tag_configure('my_srv', foreground='#c678dd')
         for c in cols:
             self.tv.heading(c, text=hdrs[c],
                             command=lambda col=c: self._sort_by(col))
@@ -274,12 +288,18 @@ class IntelTab(ttk.Frame):
 
     def _refresh_table(self):
         sums = self.cache.server_summaries(include_indexed=True)
+        tiers = ir.compute_server_tiers(self.cache)
+        my_srv = self._get_my_server() or 0
         srv_vals = [_('Todos')] + ['#%d' % s['server'] for s in sums]
         self.cmb_flt_srv['values'] = srv_vals
         if self.var_flt_srv.get() not in srv_vals:
             self.var_flt_srv.set(_('Todos'))
 
-        # Franja de tarjetas por servidor (incluye indexados con 0 alianzas)
+        # Franja de tarjetas por servidor con indicador de color S2 (S/A/B/C + tu servidor)
+        tier_colors = {
+            'S': '#e06c75', 'A': '#e5c07b', 'B': '#61afef',
+            'C': '#98c379', '?': '#7f848e',
+        }
         for w in self.srv_strip.winfo_children():
             w.destroy()
         if not sums:
@@ -294,23 +314,35 @@ class IntelTab(ttk.Frame):
                 sv = s['server']
                 ca = s['cached_alliances']
                 ka = s['known_alliances'] or ca
+                ti = tiers.get(sv) or {'tier': '?', 't5_pwr': 0, 't5_h30': 0}
+                t_key = ti['tier']
+                t_col = tier_colors.get(t_key, '#7f848e')
+                is_mine = (my_srv > 0 and sv == my_srv)
                 active = (self.var_flt_srv.get() == ('#%d' % sv))
-                done_all = (ka > 0 and ca >= ka)
                 bg = '#2c3848' if active else '#21252b'
-                fg_t = '#98c379' if done_all else ('#61afef' if active else '#e5c07b')
-                card = tk.Frame(self.srv_strip, bg=bg, bd=1, relief='solid',
-                                highlightbackground='#3e4451', cursor='hand2')
+                border_col = '#c678dd' if is_mine else t_col
+                card = tk.Frame(
+                    self.srv_strip, bg=bg, bd=0,
+                    highlightthickness=2 if (active or is_mine) else 1,
+                    highlightbackground=border_col, cursor='hand2',
+                )
                 card.pack(side='left', padx=(0, 4), pady=2)
-                t1 = '#%d · %d/%d' % (sv, ca, ka) if ka else '#%d' % sv
-                t2 = (ir.fmt_power(s['total_power']) if ca > 0
-                      else ('%d jug' % s['known_players'] if s['known_players'] else '0 al'))
+                # Barra superior de color del Tier S2
+                bar_top = tk.Frame(card, bg=t_col, height=3)
+                bar_top.pack(fill='x')
+                star = '★' if is_mine else ''
+                badge = (' [%s]' % t_key) if t_key != '?' else ''
+                t1 = '%s#%d%s' % (star, sv, badge)
+                t2 = ('%s · %d×30' % (ir.fmt_power(ti['t5_pwr']), ti['t5_h30'])
+                      if ca > 0 else ('0/%d' % ka))
                 lbl1 = tk.Label(
-                    card, text=t1, bg=bg, fg=fg_t,
+                    card, text=t1, bg=bg,
+                    fg='#c678dd' if is_mine else t_col,
                     font=('Segoe UI', 8, 'bold'), padx=5, pady=1)
                 lbl1.pack(anchor='w')
                 lbl2 = tk.Label(
                     card, text=t2, bg=bg, fg='#abb2bf',
-                    font=('Segoe UI', 8), padx=5, pady=1)
+                    font=('Segoe UI', 7), padx=5, pady=1)
                 lbl2.pack(anchor='w', pady=(0, 1))
 
                 def _pick(_e, target='#%d' % sv):
@@ -334,7 +366,7 @@ class IntelTab(ttk.Frame):
                         command=lambda: webbrowser.open(ir.map_web_url(server_id)))
                     m.tk_popup(ev.x_root, ev.y_root)
 
-                for w in (card, lbl1, lbl2):
+                for w in (card, bar_top, lbl1, lbl2):
                     w.bind('<Button-1>', _pick)
                     w.bind('<Button-3>', _srv_menu)
 
@@ -376,16 +408,21 @@ class IntelTab(ttk.Frame):
             rk_s = ('#%d' % a['srv_rank']) if a.get('srv_rank') else '—'
             hq_am = ('%.1f/%d' % (a['hq_avg'], a['hq_max'])) if a.get('hq_max') else '—'
             age_ts = a.get('radar_updated_at') or a.get('fetched_at')
+            atier = ir.classify_alliance_threat(a)
+            is_my_s = (my_srv > 0 and a['server'] == my_srv)
+            row_tag = 'my_srv' if (is_my_s and atier in ('A', 'B', 'C')) else ('tier_' + atier)
+            srv_lbl = ('★#%d' % a['server']) if is_my_s else ('#%d' % a['server'])
             self.tv.insert(
                 '', 'end', iid=a['id'],
                 values=(
-                    i, '#%d' % a['server'], rk_s, a['tag'], a['name'],
+                    i, srv_lbl, rk_s, a['tag'], a['name'],
                     ir.fmt_power(a['power']),
                     '%d/%d' % (a['member_count'], a['max_members']),
                     hq_am, a.get('hq_compact', '—'),
                     ir.fmt_power(a['top_power']),
                     a['leader'], ir.fmt_age(age_ts),
                 ),
+                tags=(row_tag,),
             )
         hidden = max(0, total_in_scope - len(rows)) if not q else 0
         cnt_txt = _('%d alianzas (%d srvs)') % (len(rows), len(sums))
@@ -907,6 +944,10 @@ class IntelTab(ttk.Frame):
         wrap = ttk.Frame(win)
         wrap.pack(fill='both', expand=True, padx=8, pady=4)
         tv = ttk.Treeview(wrap, columns=cols, show='headings', selectmode='browse')
+        tv.tag_configure('m_whale', foreground='#e06c75')
+        tv.tag_configure('m_strong', foreground='#e5c07b')
+        tv.tag_configure('m_mid', foreground='#61afef')
+        tv.tag_configure('m_low', foreground='#7f848e')
 
         def sort_roster(col):
             if sort_st['col'] == col:
@@ -1005,6 +1046,14 @@ class IntelTab(ttk.Frame):
 
             tv.delete(*tv.get_children())
             for i, r in enumerate(enriched_rows, 1):
+                if r['hq'] >= 30 or r['power'] >= 200_000_000:
+                    mtag = 'm_whale'
+                elif r['hq'] >= 27 or r['power'] >= 120_000_000:
+                    mtag = 'm_strong'
+                elif r['hq'] >= 24:
+                    mtag = 'm_mid'
+                else:
+                    mtag = 'm_low'
                 tv.insert(
                     '', 'end', iid=r['uid'] or ('row_%d' % i),
                     values=(
@@ -1014,6 +1063,7 @@ class IntelTab(ttk.Frame):
                         ir.fmt_power(r['sq1']) if r['sq1'] else '—',
                         r['troops'], r['shield_txt'], r['loc_txt'],
                     ),
+                    tags=(mtag,),
                 )
             lbl_d_cnt.config(
                 text=_('Mostrando %d / %d') % (len(enriched_rows), len(members)))

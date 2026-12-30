@@ -1351,6 +1351,61 @@ def player_web_url(server, uid):
         SITE_BASE, int(server), urllib.parse.quote(str(uid), safe=''))
 
 
+def classify_alliance_threat(alliance):
+    """Clasifica una alianza en S / A / B / C / small segun poder y HQ30+."""
+    pwr = int(alliance.get('power') or 0)
+    h30 = int(alliance.get('hq30_count') or 0)
+    if pwr >= 13_000_000_000 or h30 >= 15:
+        return 'S'
+    if pwr >= 10_000_000_000 or h30 >= 5:
+        return 'A'
+    if pwr >= 5_000_000_000:
+        return 'B'
+    if pwr >= 1_000_000_000:
+        return 'C'
+    return 'small'
+
+
+def compute_server_tiers(cache, servers=None):
+    """Calcula el Tier S2 (S/A/B/C) de cada servidor basado en sus Top 5 alianzas:
+    Top5 Power 35% + HQ30+ 30% + HQ27-29 20% + Top5 Kills 15%."""
+    sums = cache.server_summaries(servers=servers, include_indexed=True)
+    if not sums:
+        return {}
+    metrics = {}
+    for s in sums:
+        sv = int(s['server'])
+        top5 = cache.list_alliances(servers=[sv], limit=5)
+        t5_pwr = sum(int(a['power'] or 0) for a in top5)
+        t5_h30 = sum(int(a['hq30_count'] or 0) for a in top5)
+        t5_h27 = sum(int(a['hq_27_29'] or 0) for a in top5)
+        t5_kil = sum(int(a['total_kills'] or 0) for a in top5)
+        metrics[sv] = {
+            'server': sv, 't5_pwr': t5_pwr, 't5_h30': t5_h30,
+            't5_h27': t5_h27, 't5_kil': t5_kil,
+            'cached': int(s['cached_alliances']),
+        }
+    active = [m for m in metrics.values() if m['cached'] > 0]
+    mx_p = max((m['t5_pwr'] for m in active), default=1) or 1
+    mx_30 = max((m['t5_h30'] for m in active), default=1) or 1
+    mx_27 = max((m['t5_h27'] for m in active), default=1) or 1
+    mx_k = max((m['t5_kil'] for m in active), default=1) or 1
+    out = {}
+    for sv, m in metrics.items():
+        if m['cached'] <= 0:
+            out[sv] = dict(m, s2_score=0.0, tier='?')
+            continue
+        sc = round(
+            35.0 * m['t5_pwr'] / mx_p +
+            30.0 * m['t5_h30'] / mx_30 +
+            20.0 * m['t5_h27'] / mx_27 +
+            15.0 * m['t5_kil'] / mx_k, 1,
+        )
+        tier = 'S' if sc >= 85 else ('A' if sc >= 70 else ('B' if sc >= 55 else 'C'))
+        out[sv] = dict(m, s2_score=sc, tier=tier)
+    return out
+
+
 def export_alliances_csv(alliances, out_path):
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, 'w', newline='', encoding='utf-8-sig') as f:

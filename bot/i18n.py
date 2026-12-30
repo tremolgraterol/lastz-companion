@@ -524,6 +524,7 @@ EN = {
     'Local 0-req cross-check for "%s" (cache + lastz.db)...',
     '🔍 Investigar (1 req)': '🔍 Screen (1 req)',
     '⚡ Solo caché (0 req)': '⚡ Cache only (0 req)',
+    'Tu Srv': 'Your Srv',
 }
 
 ABOUT_EN = (

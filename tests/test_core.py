@@ -1551,6 +1551,16 @@ class TestIntelRadar(unittest.TestCase):
             self.assertTrue(ev_off.get('from_alliance_cache'))
             self.assertEqual(ev_off['prev_ally_tag'], 'BIG')
             self.assertEqual(ev_off['hq'], 29)
+
+            # Clasificadores de color por amenaza S2 (servidor y alianza)
+            self.assertEqual(ir.classify_alliance_threat({'power': 14_000_000_000, 'hq30_count': 2}), 'S')
+            self.assertEqual(ir.classify_alliance_threat({'power': 11_000_000_000, 'hq30_count': 1}), 'A')
+            self.assertEqual(ir.classify_alliance_threat({'power': 6_000_000_000, 'hq30_count': 0}), 'B')
+            self.assertEqual(ir.classify_alliance_threat({'power': 2_000_000_000, 'hq30_count': 0}), 'C')
+            stiers = ir.compute_server_tiers(cli.cache)
+            self.assertIn(501, stiers)
+            # Sin HQ30 (0/30 pts) pero maximo en poder/HQ27-29/kills -> 70.0 -> Tier A
+            self.assertEqual(stiers[501]['tier'], 'A')
         finally:
             shutil.rmtree(td, ignore_errors=True)
 

@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.53] - 2026-12-30
+### Improved
+- **S2 Threat color indicators across Intel server cards, alliances table & member dossier (`bot/intel_radar.py`, `bot/intel_tab.py`):**
+  - Server cards now show a top color accent bar + `[S / A / B / C]` S2 Threat badge (`Top 5 power + HQ30+ + HQ27–29 + PvP kills`), Top 5 power & `HQ30+` count, plus `★` purple highlight for your own server.
+  - Main Alliances table rows are color-coded by threat level (`🔴 S ≥13B or 15+ HQ30`, `🟡 A ≥10B or 5+ HQ30`, `🔵 B ≥5B`, `🟢 C ≥1B`, `⚪ small`, `🟣 ★ Your Server`) with an inline color legend.
+  - Alliance Dossier member rows are color-coded by combat tier (`🔴 Whale HQ30+/200M+`, `🟡 Strong HQ27–29/120M+`, `🔵 Mid HQ24–26`, `⚪ Low ≤HQ23`).
+
 ## [1.0.52] - 2026-12-29
 ### Improved
 - **~82% Intel API quota savings (`bot/intel_radar.py`, `bot/intel_tab.py`):**
