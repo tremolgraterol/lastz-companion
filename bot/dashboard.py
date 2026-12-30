@@ -199,8 +199,8 @@ class App(tk.Tk):
         super().__init__()
         self.title('lastz-companion')
         _apply_icon(self)
-        self.geometry('960x760')
-        self.minsize(780, 580)
+        self.geometry('980x810')
+        self.minsize(780, 620)
         # Ventana normal por defecto (no tapa navegadores ni otras apps);
         # traer al frente solo al abrir y permitir fijar opcionalmente con 📌.
         self.lift()
@@ -255,7 +255,7 @@ class App(tk.Tk):
                 14, 27, text='⚔ lastz-companion', anchor='w',
                 fill=T['fg'], font=('Segoe UI', 14, 'bold'))
             self._hdr_cv.create_text(
-                194, 29, text='v' + _ver, anchor='w',
+                206, 29, text='v' + _ver, anchor='w',
                 fill=T['accent'], font=('Segoe UI', 9, 'bold'))
             # Controles compactos (idioma + tema + pin)
             ctrl = tk.Frame(self._hdr_cv, bg=hdr_bg)
@@ -277,7 +277,7 @@ class App(tk.Tk):
                 ctrl, text='📌', variable=self.var_pin,
                 command=lambda: self.attributes('-topmost', self.var_pin.get()),
             ).pack(side='left')
-            self._hdr_cv.create_window(252, 27, window=ctrl, anchor='w')
+            self._hdr_cv.create_window(264, 27, window=ctrl, anchor='w')
 
             # Chips de estado transparentes a la derecha sobre las montanas/aurora
             self._chip_vals = {'vs': '—', 'online': '—', 'watch': '—', 'game': '—'}
@@ -332,6 +332,22 @@ class App(tk.Tk):
                     font=('Segoe UI', 9))
                 self.chips[key].pack(side='right', padx=5)
 
+        # ---------- barra inferior: SIEMPRE visible (empacada side='bottom' antes del notebook) ----------
+        bar = ttk.Frame(self)
+        bar.pack(side='bottom', fill='x', padx=8, pady=(2, 8))
+        ttk.Button(bar, text=_('↻ Reiniciar bot'),
+                   command=self._restart_bot).pack(side='left')
+        ttk.Button(bar, text=_('⟳ Reiniciar app'),
+                   command=self._restart_app).pack(side='left', padx=6)
+        ttk.Button(bar, text=_('Configuración'),
+                   command=lambda: subprocess.Popen(self._config_cmd())
+                   ).pack(side='left', padx=6)
+        ttk.Button(bar, text='☕ Ko-fi',
+                   command=self._open_kofi).pack(side='left', padx=6)
+        ttk.Button(bar, text=_('Cerrar'), command=self._on_close).pack(side='right')
+        ttk.Separator(self, orient='horizontal').pack(
+            side='bottom', fill='x', padx=8, pady=(2, 2))
+
         # ---------- pestanas ----------
         nb = ttk.Notebook(self)
         self.nb = nb
@@ -344,22 +360,6 @@ class App(tk.Tk):
         self._tab_intel(nb)
         self._tab_logs(nb)
         self._tab_about(nb)
-
-        # ---------- barra inferior: reinicios ----------
-        bar = ttk.Frame(self)
-        bar.pack(fill='x', padx=8, pady=(0, 8))
-        ttk.Button(bar, text=_('↻ Reiniciar bot'),
-                   command=self._restart_bot).pack(side='left')
-        ttk.Button(bar, text=_('⟳ Reiniciar app'),
-                   command=self._restart_app).pack(side='left', padx=6)
-        ttk.Button(bar, text=_('Configuración'),
-                   command=lambda: subprocess.Popen(self._config_cmd())
-                   ).pack(side='left', padx=6)
-        ttk.Button(bar, text='☕ Ko-fi',
-                   command=self._open_kofi).pack(side='left', padx=6)
-        ttk.Button(bar, text=_('Cerrar'), command=self._on_close).pack(side='right')
-        ttk.Separator(self, orient='horizontal').pack(
-            fill='x', padx=8, pady=(0, 4))
 
         # estado del log (seed inicial desde .watch_state.json para no
         # depender de que el watch re-imprima ally/me/vs tras reiniciar UI)
@@ -398,18 +398,24 @@ class App(tk.Tk):
         BG, PANEL, FIELD = T['bg'], T['panel'], T['field']
         FG, DIM, BORDER = T['fg'], T['dim'], T['border']
         ACCENT, ON_ACCENT = T['accent'], T['on_accent']
+        BTN_BG = T.get('btn_bg', FIELD)
+        BTN_HOVER = T.get('btn_hover', BORDER)
+        BTN_BORDER = T.get('btn_border', BORDER)
+        BTN_FG = T.get('btn_fg', FG)
         s.configure('.', background=BG, foreground=FG,
                     fieldbackground=FIELD, bordercolor=BORDER)
         s.configure('TFrame', background=BG)
         s.configure('TLabel', background=BG, foreground=FG)
-        s.configure('TButton', background=FIELD, foreground=FG,
+        s.configure('TButton', background=BTN_BG, foreground=BTN_FG,
                     padding=(14, 6), borderwidth=1,
-                    lightcolor=FIELD, darkcolor=FIELD)
+                    bordercolor=BTN_BORDER,
+                    lightcolor=BTN_BORDER, darkcolor=BTN_BG)
         s.map('TButton',
-              background=[('active', BORDER), ('pressed', ACCENT)],
-              lightcolor=[('active', BORDER), ('pressed', ACCENT)],
-              darkcolor=[('active', BORDER), ('pressed', ACCENT)],
-              foreground=[('pressed', ON_ACCENT)])
+              background=[('active', BTN_HOVER), ('pressed', ACCENT), ('disabled', FIELD)],
+              bordercolor=[('active', ACCENT), ('pressed', ACCENT), ('disabled', BORDER)],
+              lightcolor=[('active', ACCENT), ('pressed', ACCENT), ('disabled', FIELD)],
+              darkcolor=[('active', BTN_HOVER), ('pressed', ACCENT), ('disabled', FIELD)],
+              foreground=[('pressed', ON_ACCENT), ('disabled', DIM)])
         s.configure('TNotebook', background=BG, borderwidth=0,
                     bordercolor=BORDER, tabmargins=(6, 6, 6, 0))
         # clam dibuja borde 3D con lightcolor/darkcolor y da padding
@@ -581,17 +587,17 @@ class App(tk.Tk):
                 self._hero_img = None
         if self._hero_img:
             hcv = tk.Canvas(
-                f, height=58, bg=T['field'], highlightthickness=1,
+                f, height=50, bg=T['field'], highlightthickness=1,
                 highlightbackground=T['border'], bd=0)
-            hcv.pack(fill='x', padx=10, pady=(6, 2))
-            hcv.create_image(0, -13, image=self._hero_img, anchor='nw')
+            hcv.pack(fill='x', padx=10, pady=(4, 2))
+            hcv.create_image(0, -17, image=self._hero_img, anchor='nw')
             badge_txt = T.get('badge_en' if lang() == 'en' else 'badge') or ''
             if badge_txt:
                 hcv.create_text(
-                    16, 20, text=badge_txt, anchor='w',
+                    16, 17, text=badge_txt, anchor='w',
                     fill=T['accent'], font=('Segoe UI', 11, 'bold'))
             hcv.create_text(
-                16, 40,
+                16, 36,
                 text=_('Panel táctico de temporada · Datos en vivo + Intel + Rutina'),
                 anchor='w', fill=T['fg'], font=('Segoe UI', 8))
 

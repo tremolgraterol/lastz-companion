@@ -4,6 +4,12 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.55] - 2026-12-30
+### Fixed & Improved
+- **Always-visible bottom action bar + arctic medium-blue button theme (`bot/dashboard.py`, `bot/themes.py`, `img/themes/`):**
+  - Packed the bottom toolbar (`side='bottom'`) before the notebook and bumped default height to `980x810` so `Restart bot / Restart app / Settings / Ko-fi / Close` never get pushed off-screen when seasonal banners are enabled.
+  - Added dedicated button palette tokens (`btn_bg: #1f3b5c`, `btn_hover: #2b517a`, `btn_border: #4582b5`, `btn_fg: #eaf6ff`) so all buttons stand out with an arctic medium-blue frost aesthetic matching **`❄ S2 Everfrost`**, and fixed spacing between the app title and version label.
+
 ## [1.0.54] - 2026-12-30
 ### Added
 - **Modular Seasonal UI Templates & **`❄ S2 Everfrost`** Theme (`bot/themes.py`, `img/themes/`, `bot/dashboard.py`, `bot/intel_tab.py`):**
