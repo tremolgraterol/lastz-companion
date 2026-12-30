@@ -2329,7 +2329,7 @@ class App(tk.Tk):
     # ================= TAB TECH (asesor privado — nunca al chat) =================
     TECH_COLS = [
         ('nombre', _('Rama'), 185),
-        ('pro', _('Progreso'), 120),
+        ('pro', _('Progreso'), 142),
         ('stage', _('Etapa'), 64),
         ('badges_lbl', _('Costo'), 104),
         ('status_lbl', _('Estado'), 98),
@@ -2558,8 +2558,8 @@ class App(tk.Tk):
         self.tv_tech.delete(*self.tv_tech.get_children())
         for r in rows:
             pct = max(0.0, min(100.0, float(r.get('pro') or 0.0)))
-            filled = int(round(pct / 12.5))
-            pbar = '%s%s %5.1f%%' % ('█' * filled, '░' * (8 - filled), pct)
+            filled = int(round(pct * 6.0 / 100.0))
+            pbar = '%s%s  %5.1f%%' % ('█' * filled, '░' * (6 - filled), pct)
             vals = (
                 r['nombre'],
                 pbar,

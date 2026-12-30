@@ -48,9 +48,19 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
   <img src="img/info.jpeg" width="760" alt="Resumen visual de lastz-companion">
 </p>
 
+### Panel de Escritorio (temas `❄ S2 Everfrost` y `Clásico`)
+
 <p align="center">
-  <img src="img/dashboard-status.png" width="760" alt="Panel visual de lastz-companion">
+  <img src="img/dashboard-status.png" width="840" alt="Panel visual de lastz-companion — Estado">
 </p>
+
+| Informes (KPIs clicables · Score · Deltas · VS) | Asesor Tech (21 ramas · KPIs y barras) |
+| :---: | :---: |
+| ![Informes](img/dashboard-reports.png) | ![Tech](img/dashboard-tech.png) |
+| **Intel (Tiers S2 · Servidores · Solicitudes)** | **Actividad (Presencia en vivo · Horas)** |
+| ![Intel](img/dashboard-intel.png) | ![Actividad](img/dashboard-activity.png) |
+
+<sub>Todas las capturas usan datos de demostración anonimizados. Cambia entre los temas <b>❄ S2 Everfrost</b> y <b>Clásico</b> desde la barra superior — agrega carpetas en <code>img/themes/</code> para futuras temporadas.</sub>
 
 ## Uso rápido
 

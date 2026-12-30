@@ -50,9 +50,19 @@ of its publisher; no game assets are used here.</sub>
   <img src="img/info.jpeg" width="760" alt="lastz-companion overview">
 </p>
 
+### Desktop Dashboard (`❄ S2 Everfrost` & `Classic` themes)
+
 <p align="center">
-  <img src="img/dashboard-status.png" width="760" alt="lastz-companion dashboard">
+  <img src="img/dashboard-status.png" width="840" alt="lastz-companion — Status">
 </p>
+
+| Reports (KPI filters · Score · Deltas · VS) | Tech Advisor (21 branches · KPI filters) |
+| :---: | :---: |
+| ![Reports](img/dashboard-reports.png) | ![Tech](img/dashboard-tech.png) |
+| **Intel (S2 Threat Tiers · Rival Scouting · Applies)** | **Activity (Live Presence · Today / Week / Total)** |
+| ![Intel](img/dashboard-intel.png) | ![Activity](img/dashboard-activity.png) |
+
+<sub>All screenshots use anonymized demo data. Switch between <b>❄ S2 Everfrost</b> and <b>Classic</b> themes directly from the header bar — drop new folders under <code>img/themes/</code> for future seasons.</sub>
 
 ## Quick start
 
