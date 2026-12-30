@@ -41,7 +41,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 | **`chatbot`** | Lee chat de alianza + grupo de oficiales R4/R5; responde preguntas del juego con LLM local alimentado por una base de conocimiento destilada (`game_knowledge.md`). **Briefing diario del VS** publicado solo en el chat de alianza. Los oficiales (R4/R5) pueden pedir reportes en vivo desde el chat con `!reporte`, `!top`, `!vs`, `!sinaporte`, `!bajas`, `!inactivos`, `!jugador <nombre>` y `!comandos` |
 | **`do`** | **Lenguaje natural → Lua en el juego.** El LLM lee la API interna documentada (`game_api.md`), genera el código y lo ejecuta |
 | **`rank`** | Las 4 tablas del ranking de alianza (poder, matanzas, contrib. diaria/semanal) + roster — **datos exactos del servidor, sin capturas ni OCR**. También se capturan automáticamente cada ~30 min en SQLite (`lastz.db`) para la pestaña **Informes** |
-| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`, ventana normal con pin opcional `📌`): **Estado** (tarjetas KPI compactas en tu alianza con `#pos / N`, barra en vivo del **Duelo VS de hoy** + Top 5, mosaico clickable de **Salud de la alianza** + eventos recientes), **Actividad** (presencia en vivo con búsqueda, filtros, orden, horas Hoy/Semana/Total y Ficha de jugador), **Informes** (seguimiento general unificado con columna **`Alianza`** siempre visible, barra KPI clickable incl. **`Ex-miembros`**, `Score 0–100`, `Horas`, `Poder (+Δ)`, `Matanzas (+Δ)`, `Contrib.`, `VS sem`, `Off`, **Ficha detallada del jugador** al hacer doble clic/`Enter` con historial diario/VS y copia en 1 clic / clic derecho / `Ctrl+C`, búsqueda por nombre o tag de alianza, **selector de semana ISO** y **Exportar CSV**), **Tech** (asesor privado de tecnología leyendo tus 21 ramas reales — nunca al chat), **Intel** (inteligencia de servidores/alianzas rivales y **Pre-screening de Solicitudes** 100% aislado usando la API oficial de Last Z Radar v1), **Logs** y **Configuración** gráfica (selector de idioma `auto / es / en`) |
+| **`dashboard`** | Panel de escritorio (`lastz-companion.exe`, ventana normal con pin opcional `📌` y selector **`🎨` de tema de temporada**): **Estado** (franja de temporada, tarjetas KPI compactas con `#pos / N`, barra en vivo del **Duelo VS de hoy** + Top 5, mosaico clicable de **Salud de la alianza** + eventos recientes), **Actividad** (presencia en vivo con búsqueda, filtros, orden, horas Hoy/Semana/Total y Ficha de jugador), **Informes** (seguimiento general unificado con columna **`Alianza`** siempre visible, barra KPI clicable tematizada incl. **`Ex-miembros`**, `Score 0–100`, `Horas`, `Poder (+Δ)`, `Matanzas (+Δ)`, `Contrib.`, `VS sem`, `Off`, **Ficha detallada del jugador** al hacer doble clic/`Enter` con historial diario/VS y copia en 1 clic / clic derecho / `Ctrl+C`, búsqueda por nombre o tag de alianza, **selector de semana ISO** y **Exportar CSV**), **Tech** (asesor privado de tus 21 ramas con **5 tarjetas KPI clicables**, barra de progreso global, tarjeta de recomendación diaria y barras visuales de progreso — nunca al chat), **Intel** (scouting de servidores/alianzas con **Tiers S2 `S/A/B/C`** y **Pre-screening de Solicitudes** 100% aislado usando la API oficial de Last Z Radar v1), **Logs**, **Acerca de** y **Configuración** gráfica (idioma `auto / es / en`, temas de temporada, respaldos automáticos de SQLite y restauración) |
 | **`presencia`** | Observador de conexiones: quién se conecta y cuándo → mapa de zonas horarias de tu alianza, solapamiento contigo, actividad por día |
 
 <p align="center">
@@ -131,9 +131,8 @@ tocarlo nunca más:
 │    · cierra popups · noticias oficiales ~8min               │
 ├─────────────────────────────────────────────────────────────┤
 │ 4. PANEL VISUAL  (dashboard.py — doble click)                 │
-│    pestañas: Estado · Actividad · Informes · Logs             │
-│    estado juego/watch + actividad en vivo + imágenes del      │
-│    proyecto (presencia/actividad/informe) + VS del día        │
+│    pestañas: Estado · Actividad · Informes · Tech · Intel · │
+│    Logs · Acerca de — temas S2 Everfrost/Clásico + KPIs     │
 ├─────────────────────────────────────────────────────────────┤
 │ 5. AUTO-UPDATE  (auto_bot hace git pull --ff-only cada 5min) │
 │    si el repo sube mejoras: reinicia watch y dashboard solo   │
@@ -297,10 +296,11 @@ bot/
   alliance_data.py  VS_TIPS, análisis de presencia y exportación de rank/VS/actividad
   reports.py        seguimiento general, baremo y disparadores de reportes R4/R5
   db.py             almacenamiento SQLite (ranking/lastz.db): presencia, VS, rankings, Ko-fi
-  dashboard.py      panel visual Tkinter (Estado · Actividad · Informes · Tech · Intel · Logs)
+  dashboard.py      panel visual Tkinter (Estado · Actividad · Informes · Tech · Intel · Logs · Acerca de)
+  themes.py         cargador modular de temas de temporada (img/themes/<temporada>/theme.json + banner/hero)
   intel_radar.py    cliente aislado de Last Z Radar API v1, caché SQLite y pre-screening de solicitudes
-  intel_tab.py      pestaña aislada Intel (dossiers de servidores/alianzas, tropas, Hive/mapa, solicitudes)
-  config_gui.py     interfaz gráfica de configuración
+  intel_tab.py      pestaña aislada Intel (Tiers S2, dossiers de servidores/alianzas, tropas, Hive/mapa, solicitudes)
+  config_gui.py     interfaz gráfica de configuración (chatbot, LLM, Intel key, temas, respaldo y restauración SQLite)
   i18n.py           traducciones de la interfaz (auto / en / es)
   kofi.py           webhook Ko-fi y avisos de apoyo
   auto_bot.*        vigilante de proceso / auto-arranque con Windows
@@ -308,10 +308,20 @@ bot/
   game_api.md       API interna verificada (skill del LLM + docs)
   game_knowledge.md conocimiento del juego para el chatbot (editable)
   config.json       config: LLM, modelo, modo de chat, briefing VS, cooldown
-ranking/            baremo semanal de cargos, informes, BD SQLite e historial CSV
+img/themes/         paquetes modulares de temas visuales (s2_everfrost, classic, futuras S3/S4)
+ranking/            baremo semanal de cargos, informes, BD SQLite, backups/ e historial CSV
 tests/              pruebas unitarias automatizadas (corren sin frida)
 tools/              utilidades sueltas
 ```
+
+## Temas de Temporada y Respaldos Automáticos
+
+- **Temas modulares por temporada (`bot/themes.py`, `img/themes/`):**
+  - Cambia en 1 clic entre **`❄ S2 Everfrost`** (azul polar nocturno, acentos cian, cabecera aurora 1920px, franja de fortaleza helada y botones azul ártico) y **`Clásico`** (One Dark) desde el selector **`🎨`** en la barra superior o en **Configuración**.
+  - Para futuras temporadas (S3, S4 o eventos) basta con añadir una carpeta en `img/themes/<temporada>/` con `theme.json` y opcionalmente `banner.png` / `hero.png`, sin recompilar.
+- **Respaldo automático semanal y restauración (`ranking/backups/`):**
+  - Al iniciar cada nueva semana ISO (o cada 7 días), el `watch` crea automáticamente una copia de seguridad de `ranking/lastz.db` en `ranking/backups/` con rotación segura.
+  - Los botones manuales **Respaldar ahora** y **Restaurar respaldo** viven protegidos dentro de **Configuración** (nunca expuestos en la pantalla principal para evitar restauraciones accidentales).
 
 ## Intel y Pre-screening de Solicitudes (Last Z Radar API)
 

@@ -6,15 +6,15 @@
 
 # lastz-companion
 
-**Last Z: Survival Shooter 用のコパイロット** — 日課自動化ボット、同盟管理ツール、ローカル LLM チャットボット。ゲームプロセス内へのライブ Lua インジェクションで動作するため、クリック操作・マクロ・OCR は不要です。
+**Last Z: Survival Shooter 向けの多機能コパイロット** — 日課自動化ボット、同盟管理ツール、非公開の研究アドバイザー、完全分離型のサーバー偵察（Intel）、ローカル LLM チャットボットを搭載。すべてゲームプロセス内へのライブ Lua インジェクションで動作し、クリック・マクロ・OCR は一切不要です。
 
-<sub>ファンプロジェクト（非公式）。*Last Z: Survival Shooter* は各権利者の商標です。ゲームアセットは一切含まれていません。</sub>
+<sub>非公式ファンプロジェクトです。*Last Z: Survival Shooter* は各権利者の商標であり、ゲームアセットは含まれていません。</sub>
 
 🌐 **言語切替付きドキュメントサイト**:
 [tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
 
 > オンラインゲームの自動化は利用規約（ToS）に違反する可能性があります。
-> 自己責任でご利用ください。本プロジェクトは**毎日の単純作業を減らし、同盟幹部のコミュニティ運営を支援すること**を目的としています。
+> ご自身の責任でご利用ください — 本プロジェクトは **毎日の単純クリックを減らし、同盟幹部（R4/R5）の運営を支援すること** を目的としています。
 
 [![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 
@@ -26,47 +26,62 @@
 
 | | |
 |---|---|
-| **`daily`** | 日課を一括実行：同盟技術寄付、ヘルプ、メール（18グループ）、デイリークエスト、活躍度、同盟ギフト、VIP、バトルパス、PVE、資源・燃料回収、レーダーイベント |
-| **`watch`** | 24時間常駐デーモン：45秒ごとにヘルプ・完了レーダー・メール・ギフト・**病院の分割治療**・**報酬ポップアップ自動閉じ**・**公式ニュース＆ギフトコード通知**・**襲撃アラート**（Windows通知＋警告音）。キューはイベント駆動（1秒未満）＋60秒バックアップ |
-| **`dashboard`** | デスクトップパネル（`lastz-companion.exe`）：**Status**（ゲーム・watch・同盟・プレイヤー・オンライン人数・本日のVS）、**Activity**（リアルタイム接続状況）、**Reports**（戦力・撃破数・週間/日間貢献・HQ・階級・VS を **ISO週セレクター**・検索・ファーム除外・**CSV出力**付きで `lastz.db` から表示）、**Logs**、および上部の **言語切替 `🌐 EN / ES / Auto`** |
-| **`chatbot`** | 同盟チャット＋R4/R5幹部チャットを監視し、ローカル LLM（`LM Studio` + `game_knowledge.md`）でゲーム質問に回答。毎日の **VS ブリーフィング**を自動投稿 |
-| **`rank`** | 同盟ランキング4種（戦力・撃破・日間/週間貢献）＋メンバー一覧を **OCRなしの正確なサーバーデータ**で取得し、約30分ごとに SQLite（`lastz.db`）へ自動保存 |
-| **`do`** | **自然言語 → ゲーム内 Lua 実行。** LLM が内部APIドキュメント（`bot/game_api.md`）を参照してコードを生成・実行 |
-| **`presencia`** | オンライン監視：誰がいつ接続しているかを記録し、同盟のタイムゾーン分布と活動時間帯を可視化 |
+| **`daily`** | 日課を一括実行：同盟技術寄付、ヘルプ支援、メール（18グループ）、デイリー任務、活躍度、同盟ギフト、VIP、バトルパス、PVE、資源・燃料回収、レーダーイベント |
+| **`watch`** | 24時間常駐デーモン：45秒ごとに新規ヘルプ・完了レーダー・メール・ギフト・**病院バッチ治療（約2時間枠）**・**報酬ポップアップ自動閉じ**・**公式ニュース＆ギフトコード取得**・**着弾攻撃アラート**（Windows通知＋警報音）。キューはイベント駆動（1秒未満）＋60秒補完 |
+| **`dashboard`** | デスクトップ画面（`lastz-companion.exe`、`📌` 最前面固定＆**`🎨` シーズンテーマ切替 `❄ S2 Everfrost` / `Classic`**）：**Status**（同盟内 KPI `#順位/N`、本日の**VS デュエル**バー＋Top 5、クリック可能な**同盟健全度**＋ライブログ）、**Activity**（オンライン状況と本日/週間/累計時間）、**Reports**（**元メンバー**含むクリック可能 KPI フィルター、`Score 0–100`、`Δ戦力`、`Δ撃破`、`貢献`、`VS`、ダブルクリックで**プレイヤー詳細カード**＆**CSV出力**）、**Tech**（21研究ツリー対応の**5枚KPIフィルター**＆進捗バー付き非公開アドバイザー — チャット送信なし）、**Intel**（分離偵察＋加入申請チェック）、**Logs**、**About**、**Settings** |
+| **`🛰 Intel`** | 公式 [Last Z Radar API v1](https://api.lastzradar.com/) 専用・**100% 分離型の偵察モジュール**（Frida 不使用、チャット連携なし、独立 SQLite キャッシュ `intel_cache.db`、ゲーム未起動でも動作）：**S2 脅威ティア（`S / A / B / C` ＋ `★ 自サーバー`）**、30日間コールドキャッシュ＆**`⚡ Competitive`**（クォータ約82%節約）、同盟ドシエ（HQ分布・兵種/Tier・4部隊・Hive座標・ライブマップ）＆ **3情報源クロス加入申請スクリーニング（`🧾 Applies`・完全読み取り専用）**＋**`⚡ Cache only (0 req)`** |
+| **`chatbot`** | 同盟チャット＋R4/R5 幹部チャットを監視し、ローカル LLM（`LM Studio` + `game_knowledge.md`、`?` なしでも多言語対応）で質問に回答。**毎日の VS 戦略リマインダー**自動投稿＋チャットコマンド（`!duel`, `!vs`, `!report`, `!top`, `!nooutput`, `!loss`, `!inactive`, `!player <名前>`, `!cmds`） |
+| **`rank`** | 同盟ランキング全4タブ（戦力・撃破・日/週貢献）＋メンバー一覧を **OCR なしでサーバー実値そのまま** 取得し、約30分ごとに SQLite（`ranking/lastz.db`）へ保存（**毎週自動バックアップ** `ranking/backups/` 付き） |
+| **`do`** | **自然言語 → ゲーム内 Lua 実行。** LLM が検証済み API（`bot/game_api.md`）を参照してコードを生成・実行 |
 
 <p align="center">
   <img src="img/info.jpeg" width="760" alt="lastz-companion 概要">
 </p>
 
+### デスクトップパネル（`❄ S2 Everfrost` ＆ `Classic` テーマ）
+
 <p align="center">
-  <img src="img/dashboard-status.png" width="760" alt="lastz-companion ダッシュボード">
+  <img src="img/dashboard-status.png" width="840" alt="lastz-companion ダッシュボード — Status">
 </p>
+
+| Reports（KPI フィルター・Score・差分・VS） | Tech アドバイザー（21研究・KPI・進捗バー） |
+| :---: | :---: |
+| ![Reports](img/dashboard-reports.png) | ![Tech](img/dashboard-tech.png) |
+| **Intel（S2 脅威ティア・競合偵察・申請審査）** | **Activity（ライブ接続状況・プレイ時間）** |
+| ![Intel](img/dashboard-intel.png) | ![Activity](img/dashboard-activity.png) |
+
+<sub>すべてのスクリーンショットは匿名化されたデモデータを使用しています。ヘッダーの <b>🎨</b> から <b>❄ S2 Everfrost</b> と <b>Classic</b> をワンクリック切替でき、将来のシーズンも <code>img/themes/</code> にフォルダを追加するだけで対応可能です。</sub>
 
 ## クイックスタート
 
 ### 1. Windows インストーラー（推奨・Python 不要）
-1. 最新リリースから [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest)（またはポータブル版 `lastz-companion.zip`）をダウンロードします。
-2. インストール後、ゲーム（`Survival.exe`）を起動した状態で **lastz-companion** を開きます。
-3. 画面上部の **`🌐 EN / ES / Auto`** でUI言語を1クリック切替、下部の **Settings** でチャットボット・LLM・`heal_speedup`・`donate_gold_cap`（無課金向けに初期値 **`0`** ダイヤ/日）を設定できます。
+1. 最新 Release から [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest)（またはポータブル版 `lastz-companion.zip`）をダウンロードします。
+2. ゲーム（`Survival.exe`）を起動した状態で **lastz-companion** を実行します。更新時も `config.json` と `ranking/lastz.db` は保持されます。
+3. 上部バーで言語（**`🌐 EN / ES / Auto`**）とテーマ（**`🎨 S2 Everfrost / Classic`**）を選択し、**Settings** でチャットボット、LLM、`heal_speedup`、`donate_gold_cap`（無課金向けに初期値 **`0`** ダイヤ/日）、**Last Z Radar API Key**（ローカルの `config.local.json` のみに保存）、**SQLite バックアップ/復元**を設定できます。
 
-> **ウイルス対策ソフト / SmartScreen について**: Frida によるプロセス接続はヒューリスティック検出で警告が出る場合があります。全ソースコードは公開・監査可能です。詳細は [Wiki FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ) をご覧ください。
+> **ウイルス対策 / SmartScreen について**: 公式バイナリは **SignPath による Authenticode 署名済み** ですが、Frida インジェクションの特性上、初回起動時に警告が出る場合があります。全ソースコードは公開・監査可能です。詳細は [Wiki FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ) をご覧ください。
 
-### 2. ソースから実行（開発者向け）
-[`install.bat`](install.bat) をダブルクリックすると、Python（未導入なら `winget` で自動導入）と `frida` をセットアップします：
+### 2. ソースコードから実行（開発者向け）
+[`install.bat`](install.bat) をダブルクリックすると、必要に応じて Python（`winget` 経由）と `frida` を自動インストールします：
 
 ```bash
 pip install frida
 cd bot
-python -u lastz_agent.py daily        # 日課を一括実行
-python -u lastz_agent.py watch        # 常駐デーモン
-python -u dashboard.py                # ダッシュボード起動
+python -u lastz_agent.py daily        # 日課一括実行
+python -u lastz_agent.py watch        # 24時間常駐デーモン
+python -u dashboard.py                # デスクトップパネル起動
 ```
 
-## 詳細ドキュメント・Wiki
+## Score 算出ロジック（0–100）＆ Intel 概要
+
+- **公平な Score（`0–100`）：** `Score = (成果 × 0.85) + (有効活動 × 0.15)` — ファーム垢を除いたパーセンタイル評価（週間VS 25、週間貢献 22、`Δ撃破` 15、`Δ戦力` 10、日次貢献 8、4週VS 5）＋**戦闘保護**（戦闘による戦力減少を不当減点しません）。成果ゼロの放置接続は `0` 点です。
+- **Last Z Radar Intel（`🛰 Intel`）：** `https://api.lastzradar.com/` で無料 API キー（`1,000 req/日` 無料）を取得し **🛰 Intel → 🔑 Key** に登録します。**`⚡ Competitive`** でクォータを約82%節約し、**`🧾 Applies`** で申請者を読み取り専用（ゲーム＋Radar＋`lastz.db`）で事前確認できます。
+
+## 詳細ドキュメント＆Wiki
 
 - [Wiki（日本語トップ＆FAQ）](https://github.com/tremolgraterol/lastz-companion/wiki/Home.ja)
-- 技術リファレンス: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
+- 詳細技術リファレンス：[README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
 
-## 作者・ライセンス
+## 作者＆ライセンス
 
-オープンソースコミュニティプロジェクト。ライセンス：**MIT**。
+オープンソース・コミュニティプロジェクト。ライセンス：**MIT**。

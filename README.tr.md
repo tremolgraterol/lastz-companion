@@ -6,15 +6,15 @@
 
 # lastz-companion
 
-**Last Z: Survival Shooter için yardımcı pilotunuz** — rutin botu, ittifak yönetim araçları ve yerel LLM sohbet botu. Tamamı oyun süreci içinde canlı Lua enjeksiyonu ile çalışır: tıklama yok, makro yok, OCR yok.
+**Last Z: Survival Shooter için yardımcı pilotunuz** — günlük rutin botu, ittifak yönetim araçları, özel teknoloji danışmanı, izole sunucu istihbarat modülü ve yerel LLM sohbet botu. Tümü oyun sürecine canlı Lua enjeksiyonu ile çalışır: tıklama yok, makro yok, OCR yok.
 
-<sub>Hayran projesidir, resmi bir bağlantısı yoktur. *Last Z: Survival Shooter* yayıncısının ticari markasıdır; burada oyun varlıkları kullanılmaz.</sub>
+<sub>Hayran projesidir, resmi bir bağlantısı yoktur. *Last Z: Survival Shooter* yayıncısının tescilli markasıdır; burada hiçbir oyun varlığı kullanılmaz.</sub>
 
 🌐 **Dil seçicili dokümantasyon sitesi**:
 [tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
 
-> Bir çevrimiçi oyunu otomatikleştirmek Hizmet Şartlarını (ToS) ihlal edebilir.
-> Kullanım sorumluluğu size aittir — bu proje **tekrarlayan günlük tıklamaları azaltmak ve ittifak yöneticilerinin topluluğu yönetmesine yardımcı olmak** için yapılmıştır.
+> Çevrimiçi bir oyunu otomatikleştirmek Hizmet Şartlarını (ToS) ihlal edebilir.
+> Risk size aittir — bu proje **tekrarlayan günlük tıklamaları azaltmak ve ittifak subaylarının (R4/R5) topluluklarını yönetmesine yardımcı olmak** için geliştirilmiştir.
 
 [![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 
@@ -26,47 +26,62 @@
 
 | | |
 |---|---|
-| **`daily`** | Tam günlük rutin: teknoloji bağışı, ittifak yardımı, posta (18 grup), görevler, aktivite, hediyeler, VIP, savaş bileti, PVE, kaynak & yakıt toplama, radar etkinlikleri |
-| **`watch`** | 7/24 daemon: her 45 sn yeni yardımlar · biten radarlar · posta · hediyeler · **hastane toplu iyileştirme** · **ödül pencerelerini kapatma** · **resmi haberler & hediye kodları** · **saldırı uyarısı** (Windows bildirimi + alarm sesi). Olay tabanlı kuyruklar (<1 sn) + 60 sn yedek kontrol |
-| **`dashboard`** | Masaüstü paneli (`lastz-companion.exe`): **Status** (oyun, watch, ittifak, oyuncu, çevrimiçi, bugünkü VS), **Activity** (canlı çevrimiçi), **Reports** (Güç, Öldürme, Haftalık/Günlük Katkı, HQ, Rütbe & VS — **ISO hafta seçici**, arama, farm filtresi ve `lastz.db` üzerinden **CSV dışa aktarma**), **Logs** ve üstte **hızlı dil seçici `🌐 EN / ES / Auto`** |
-| **`chatbot`** | İttifak sohbetini + R4/R5 yönetici odasını izler; oyun sorularını yerel LLM (`LM Studio`, `game_knowledge.md`) ile yanıtlar. Günlük **VS brifingi** otomatik yayınlanır |
-| **`rank`** | 4 ittifak sıralama sekmesi (güç, öldürme, günlük/haftalık katkı) + üye listesi — **OCR olmadan kesin sunucu verisi**, her ~30 dk SQLite (`lastz.db`) içine kaydedilir |
-| **`do`** | **Doğal dil → oyun içi Lua.** LLM belgelenmiş API'yi (`bot/game_api.md`) okuyup kodu üretir ve çalıştırır |
-| **`presencia`** | Çevrimiçi gözlemci: kim ne zaman çevrimiçi → ittifak saat dilimi ve aktivite haritası |
+| **`daily`** | Tam günlük rutin: teknoloji bağışları, ittifak yardımları, posta (18 grup), görevler, etkinlik, hediyeler, VIP, savaş bileti, PVE, kaynak & yakıt toplama, radar olayları |
+| **`watch`** | 7/24 arka plan servisi: her 45sn yeni yardımlar · biten radarlar · posta · hediyeler · **hastane toplu iyileştirme (~2s)** · **ödül pencerelerini kapatma** · **resmi haberler ve hediye kodları** · **saldırı uyarıları** (Windows bildirimi + sesli alarm). Olay güdümlü kuyruklar (<1sn) + 60sn yedek tarama |
+| **`dashboard`** | Masaüstü paneli (`lastz-companion.exe`, `📌` sabitleme ve **`🎨` sezonluk tema seçici `❄ S2 Everfrost` / `Classic`**): **Status** (ittifak KPI kartları `#sıra/N`, canlı **Bugünkü VS Düellosu** çubuğu + İlk 5, tıklanabilir **İttifak Sağlığı** + canlı olaylar), **Activity** (Bugün/Hafta/Toplam çevrimiçi süreleri), **Reports** (**Eski Üyeler** dahil tıklanabilir KPI filtreleri, `Score 0–100`, `ΔGüç`, `ΔÖldürme`, `Katkı`, `VS`, çift tıklama ile **Oyuncu Detay Kartı** & **CSV Dışa Aktarma**), **Tech** (21 araştırma dalınız için **5 tıklanabilir KPI kartı** ve ilerleme çubuklu özel danışman — sohbete asla gönderilmez), **Intel** (izole rakip analizi + başvuru tarama), **Logs**, **About** ve grafik **Settings** |
+| **`🛰 Intel`** | Resmi [Last Z Radar API v1](https://api.lastzradar.com/) üzerine kurulu **%100 izole istihbarat modülü** (Frida yok, sohbet bağlantısı yok, ayrı SQLite önbelleği `intel_cache.db`, oyun kapalıyken de çalışır): **S2 Tehdit Seviyeleri (`S / A / B / C` + `★ Sunucunuz`)**, 30 günlük soğuk önbellek & **`⚡ Competitive`** (~%82 kota tasarrufu), ittifak dosyaları (HQ dağılımı, asker türleri, 4 birlik, Hive koordinatları, canlı harita) ve **3 Kaynaklı Başvuru Ön Tarama (`🧾 Applies`, %100 salt okunur)** + **`⚡ Cache only (0 req)`** modu |
+| **`chatbot`** | İttifak sohbeti + R4/R5 subay odasını izler; oyun sorularını yerel LLM (`LM Studio`, `game_knowledge.md`, `?` olmadan da çok dilli) ile yanıtlar. Otomatik **günlük VS hatırlatıcıları** + sohbet içi rapor komutları (`!duel`, `!vs`, `!report`, `!top`, `!nooutput`, `!loss`, `!inactive`, `!player <ad>`, `!cmds`) |
+| **`rank`** | 4 ittifak sıralama sekmesinin tamamı (güç, öldürme, günlük/haftalık katkı) + üye listesi — **OCR olmadan kesin sunucu verileri**, her ~30 dk SQLite (`ranking/lastz.db`) içine kaydedilir ve **haftalık otomatik yedekleme** (`ranking/backups/`) yapar |
+| **`do`** | **Doğal dil → oyun içi Lua.** LLM belgelenmiş API'yi (`bot/game_api.md`) okur, kodu üretir ve çalıştırır |
 
 <p align="center">
-  <img src="img/info.jpeg" width="760" alt="lastz-companion özeti">
+  <img src="img/info.jpeg" width="760" alt="lastz-companion genel bakış">
 </p>
 
+### Masaüstü Paneli (`❄ S2 Everfrost` & `Classic` Temaları)
+
 <p align="center">
-  <img src="img/dashboard-status.png" width="760" alt="lastz-companion paneli">
+  <img src="img/dashboard-status.png" width="840" alt="lastz-companion paneli — Status">
 </p>
+
+| Reports (KPI Filtreleri · Score · Delta · VS) | Tech Danışmanı (21 Dal · KPI Kartları) |
+| :---: | :---: |
+| ![Reports](img/dashboard-reports.png) | ![Tech](img/dashboard-tech.png) |
+| **Intel (S2 Seviyeleri · Rakip Tarama · Başvurular)** | **Activity (Canlı Çevrimiçi · Saatler)** |
+| ![Intel](img/dashboard-intel.png) | ![Activity](img/dashboard-activity.png) |
+
+<sub>Tüm ekran görüntüleri anonimleştirilmiş demo verileri içerir. Üst çubuktan <b>❄ S2 Everfrost</b> ve <b>Classic</b> temaları arasında anında geçiş yapabilir, gelecek sezonlar için <code>img/themes/</code> klasörüne yeni paketler ekleyebilirsiniz.</sub>
 
 ## Hızlı Başlangıç
 
-### 1. Windows Kurulum Dosyası (önerilen — Python gerekmez)
-1. En son sürümden [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (veya taşınabilir `lastz-companion.zip`) dosyasını indirin.
-2. Kurun ve oyun (`Survival.exe`) açıkken **lastz-companion** uygulamasını başlatın.
-3. Üstteki **`🌐 EN / ES / Auto`** ile dili tek tıkla değiştirin veya alttaki **Settings** düğmesinden sohbet botu, LLM, `heal_speedup` ve `donate_gold_cap` (F2P güvenliği için varsayılan **`0`** elmas/gün) ayarlarını yapın.
+### 1. Windows Kurulumu (önerilen — Python gerektirmez)
+1. Son sürümden [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (veya taşınabilir `lastz-companion.zip`) dosyasını indirin.
+2. Oyun (`Survival.exe`) açıkken **lastz-companion** uygulamasını kurup başlatın. Güncellemelerde `config.json` ve `ranking/lastz.db` dosyalarınız korunur.
+3. Üst çubuktan dili (**`🌐 EN / ES / Auto`**) ve temayı (**`🎨 S2 Everfrost / Classic`**) seçin. **Settings** içinden sohbet botu, LLM, `heal_speedup`, `donate_gold_cap` (F2P için varsayılan **`0`** elmas/gün), özel **Last Z Radar API Key** (yalnızca yerel `config.local.json` içinde saklanır) ve **SQLite Yedekleme / Geri Yükleme** ayarlarını yönetin.
 
-> **Antivirüs/SmartScreen**: süreç enjeksiyonu (Frida) sezgisel uyarı verebilir. Tüm kod açık kaynak ve denetlenebilirdir. Ayrıntılar [Wiki SSS](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ) sayfasında.
+> **Antivirüs/SmartScreen**: Resmi sürümler **SignPath ile Authenticode imzalıdır**, ancak Frida enjeksiyonu ilk çalıştırmada sezgisel uyarı tetikleyebilir. Tüm kod açık kaynaklı ve denetlenebilir. Ayrıntılar [Wiki SSS](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ) sayfasında.
 
 ### 2. Kaynak Koddan (Geliştiriciler)
-[`install.bat`](install.bat) dosyasına çift tıklayın — Python'u (gerekirse `winget` ile) ve `frida`'yı kurar:
+[`install.bat`](install.bat) dosyasına çift tıklayın — gerekirse Python'ı (`winget` ile) ve `frida`'yı kurar:
 
 ```bash
 pip install frida
 cd bot
 python -u lastz_agent.py daily        # tam günlük rutin
-python -u lastz_agent.py watch        # otonom daemon
-python -u dashboard.py                # görsel panel
+python -u lastz_agent.py watch        # 7/24 otonom servis
+python -u dashboard.py                # görsel masaüstü paneli
 ```
 
-## Tam Dokümantasyon ve Wiki
+## Score Metodolojisi (0–100) & Intel Özeti
+
+- **Adil Score (`0–100`):** `Score = (Üretim × 0.85) + (Etkili Aktivite × 0.15)` — farm hesapları hariç yüzdelik dilimler (Haftalık VS 25, Haftalık Katkı 22, `ΔÖldürme` 15, `ΔGüç` 10, Günlük Katkı 8, 4 Haftalık VS 5) + **savaş koruması**; üretim olmadan AFK çevrimiçi kalmak `0` puan verir.
+- **Last Z Radar Intel (`🛰 Intel`):** `https://api.lastzradar.com/` üzerinden ücretsiz API anahtarı (`1.000 istek/gün` ücretsiz) alıp **🛰 Intel → 🔑 Key** bölümüne yapıştırın. **`⚡ Competitive`** ~%82 kota tasarrufu sağlar; **`🧾 Applies`** başvuruları salt okunur olarak Oyun + Radar + `lastz.db` ile karşılaştırır.
+
+## Tam Dokümantasyon & Wiki
 
 - [Wiki (rehberler & SSS)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.tr)
-- Teknik referans: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
+- Tam teknik referans: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
 
-## Geliştirici ve Lisans
+## Yazar & Lisans
 
 Açık kaynaklı topluluk projesi. Lisans: **MIT**.

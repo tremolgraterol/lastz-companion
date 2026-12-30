@@ -43,7 +43,7 @@ of its publisher; no game assets are used here.</sub>
 | **`chatbot`** | Reads alliance chat + R4/R5 officers room; answers game questions with a local LLM fed by a distilled knowledge base (`game_knowledge.md`). Daily **VS briefing** posted to alliance chat automatically. Officers (R4/R5) can trigger live chat reports with `!report`, `!top`, `!vs`, `!nooutput`, `!loss`, `!inactive`, `!player <name>` and `!cmds` |
 | **`do`** | **Natural language → Lua in the game.** The LLM reads the documented internal API (`game_api.md`), generates the code and executes it |
 | **`rank`** | All 4 alliance ranking tabs (power, kills, daily/weekly contribution) + roster — **exact server data, no screenshots, no OCR**. Also captured automatically every ~30 min into SQLite (`lastz.db`) for the **Reports** tab |
-| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin): **Status** (compact alliance KPI cards with `#rank / N`, live **Today's VS Duel** tug-of-war bar + Top 5, clickable **Alliance Health** tiles + live recent watch events), **Activity** (searchable/sortable live presence with Today/Week/Total hours & sessions + Player Card), **Reports** (unified general tracking with always-visible **`Alliance`** column, clickable KPI filter bar incl. **`Former`** members, `Score 0–100`, `Hours`, `Power (+Δ)`, `Kills (+Δ)`, `Contrib.`, `VS wk`, `Off`, **interactive Player Detail Card** on double-click/`Enter` with timeline & 1-click Copy / right-click / `Ctrl+C`, search by name or alliance tag, **ISO week selector** & **Export CSV**), **Tech** (private research advisor reading your real 21 branches — never sent to chat), **Intel** (100% isolated rival/server scouting & 3-way **Applicant Screening** powered by the official Last Z Radar API v1), **Logs**, and graphical **Settings** (`auto / es / en` UI language switcher) |
+| **`dashboard`** | Live desktop panel (`lastz-companion.exe`, normal window with optional `📌` pin & 1-click **`🎨` seasonal theme switcher**): **Status** (seasonal hero banner, compact alliance KPI cards with `#rank / N`, live **Today's VS Duel** tug-of-war bar + Top 5, clickable **Alliance Health** tiles + live recent watch events), **Activity** (searchable/sortable live presence with Today/Week/Total hours & sessions + Player Card), **Reports** (unified general tracking with always-visible **`Alliance`** column, themed clickable KPI filter bar incl. **`Former`** members, `Score 0–100`, `Hours`, `Power (+Δ)`, `Kills (+Δ)`, `Contrib.`, `VS wk`, `Off`, **interactive Player Detail Card** on double-click/`Enter` with timeline & 1-click Copy / right-click / `Ctrl+C`, search by name or alliance tag, **ISO week selector** & **Export CSV**), **Tech** (private research advisor reading your real 21 branches with a **5-card clickable KPI filter strip**, global progress bar, daily VS badge recommendation card & inline visual progress bars — never sent to chat), **Intel** (100% isolated rival/server scouting with **S2 Threat Tiers `S/A/B/C`** & 3-way **Applicant Screening** powered by the official Last Z Radar API v1), **Logs**, **About**, and graphical **Settings** (`auto / es / en` language, seasonal themes, automatic SQLite backups & restore) |
 | **`presencia`** | Presence observer: who connects and when → timezone map of your alliance, who overlaps with you online, activity by day |
 
 <p align="center">
@@ -133,9 +133,9 @@ need to touch it again:
 │    · closes popups · official news ~8min                    │
 ├─────────────────────────────────────────────────────────────┤
 │ 4. VISUAL PANEL  (dashboard.py — double-click)              │
-│    tabs: Status · Activity · Reports · Logs                 │
-│    live game/watch status + project images (presence,       │
-│    activity, weekly report) + today's VS score              │
+│    tabs: Status · Activity · Reports · Tech · Intel · Logs  │
+│    seasonal themes (S2 Everfrost / Classic) + live KPIs +   │
+│    VS Duel + 21-branch Tech advisor + isolated Intel tab    │
 ├─────────────────────────────────────────────────────────────┤
 │ 5. AUTO-UPDATE  (auto_bot runs git pull --ff-only /5min)    │
 │    repo pushes new code → watch & dashboard restart alone   │
@@ -295,10 +295,11 @@ bot/
   alliance_data.py  VS_TIPS, presence analysis, rank/VS/activity exports
   reports.py        general tracking report, baremo scoring & R4/R5 chat triggers
   db.py             SQLite storage (ranking/lastz.db): presence, VS, rankings, Ko-fi
-  dashboard.py      live Tkinter desktop panel (Status · Activity · Reports · Tech · Intel · Logs)
+  dashboard.py      live Tkinter desktop panel (Status · Activity · Reports · Tech · Intel · Logs · About)
+  themes.py         modular seasonal theme loader (img/themes/<season>/theme.json + banner/hero)
   intel_radar.py    isolated Last Z Radar official API v1 client, SQLite cache & applicant screening
-  intel_tab.py      isolated Intel tab UI (server/alliance dossiers, squads, Hive/map coords, applies)
-  config_gui.py     graphical settings window
+  intel_tab.py      isolated Intel tab UI (S2 Threat Tiers, server/alliance dossiers, squads, Hive/map coords, applies)
+  config_gui.py     graphical settings window (chatbot, LLM, Intel key, themes, SQLite backup & restore)
   i18n.py           UI translations (auto / en / es)
   kofi.py           Ko-fi webhook & supporter notifications
   auto_bot.*        process watchdog / Windows-startup autostart
@@ -306,10 +307,20 @@ bot/
   game_api.md       verified internal API (LLM skill + docs)
   game_knowledge.md game knowledge for the chatbot (editable, no code)
   config.json       settings: LLM, model, chat mode, VS briefing, cooldown
-ranking/            weekly officer scoring, reports, SQLite DB & CSV history
+img/themes/         pluggable seasonal UI packs (s2_everfrost, classic, future S3/S4)
+ranking/            weekly officer scoring, reports, SQLite DB, backups/ & CSV history
 tests/              automated unit tests (run cleanly without frida)
 tools/              loose utilities
 ```
+
+## Seasonal Themes & Automatic Database Backups
+
+- **Pluggable Seasonal Themes (`bot/themes.py`, `img/themes/`):**
+  - Switch between **`❄ S2 Everfrost`** (midnight polar navy, cyan frost accents, 1920px aurora header & frozen-fortress hero banner, arctic blue buttons) and **`Classic`** (One Dark) directly from the **`🎨`** selector in the header bar or **Settings**.
+  - Future seasons (S3, S4, special events) only require dropping a new folder under `img/themes/<season>/` containing `theme.json` plus optional `banner.png` / `hero.png` — zero recompilation needed.
+- **Automatic SQLite Backups & Restore (`ranking/backups/`):**
+  - Every new ISO week (or once per 7 days), the watch automatically snapshots `ranking/lastz.db` into `ranking/backups/` (keeping the latest snapshots rotated safely).
+  - Manual **Backup now** and **Restore backup** controls live safely inside **Settings** (never exposed as one-click buttons on the main screen to avoid accidental restores).
 
 ## Intel & Applicant Screening (Last Z Radar API)
 

@@ -6,7 +6,7 @@
 
 # lastz-companion
 
-**Kopilot kamu untuk Last Z: Survival Shooter** — bot rutinitas, alat manajemen aliansi, dan chatbot LLM lokal. Semuanya berjalan lewat injeksi Lua langsung di proses game: tanpa klik, tanpa makro, tanpa OCR.
+**Kopilot untuk Last Z: Survival Shooter** — bot rutinitas harian, manajemen aliansi, penasihat riset pribadi, modul Intel server terisolasi, dan chatbot LLM lokal. Semuanya berjalan melalui injeksi Lua langsung di dalam proses game: tanpa klik, tanpa makro, tanpa OCR.
 
 <sub>Proyek penggemar, tidak berafiliasi. *Last Z: Survival Shooter* adalah merek dagang penerbitnya; tidak ada aset game yang digunakan di sini.</sub>
 
@@ -14,7 +14,7 @@
 [tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
 
 > Mengotomatiskan game online dapat melanggar Ketentuan Layanan (ToS).
-> Gunakan dengan risiko sendiri — proyek ini dibuat untuk **mengurangi klik harian yang berulang dan membantu pengurus aliansi mengelola komunitasnya**.
+> Gunakan atas risiko sendiri — proyek ini dibuat untuk **mengurangi klik harian yang berulang dan membantu perwira aliansi (R4/R5) mengelola komunitas mereka**.
 
 [![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 
@@ -26,47 +26,62 @@
 
 | | |
 |---|---|
-| **`daily`** | Rutinitas harian lengkap: donasi tech, bantu sekutu, surat (18 grup), misi, aktivitas, hadiah, VIP, battle pass, PVE, panen sumber daya & bahan bakar, event radar |
-| **`watch`** | Daemon 24/7: tiap 45 detik bantu sekutu · klaim radar selesai · surat · hadiah · **penyembuhan rumah sakit bertahap** · **menutup popup hadiah** · **berita resmi & kode hadiah** · **peringatan serangan masuk** (notifikasi Windows + suara). Antrean berbasis event (<1 detik) + sapuan cadangan 60 detik |
-| **`dashboard`** | Panel desktop (`lastz-companion.exe`): **Status** (game, watch, aliansi, pemain, online, VS hari ini), **Activity** (kehadiran langsung), **Reports** (Power, Kills, Kontribusi Mingguan/Harian, HQ, Rank & VS dengan **pemilih minggu ISO**, pencarian, filter farm & **Export CSV** dari `lastz.db`), **Logs**, dan **pemilih bahasa cepat `🌐 EN / ES / Auto`** |
-| **`chatbot`** | Memantau chat aliansi + ruang perwira R4/R5; menjawab pertanyaan game dengan LLM lokal (`LM Studio`, `game_knowledge.md`). **Briefing VS harian** otomatis |
-| **`rank`** | 4 tabel peringkat aliansi (power, kills, kontribusi harian/mingguan) + daftar anggota — **data server akurat tanpa OCR**, tersimpan otomatis tiap ~30 menit ke SQLite (`lastz.db`) |
-| **`do`** | **Bahasa alami → Lua di dalam game.** LLM membaca API terdokumentasi (`bot/game_api.md`), membuat kode dan menjalankannya |
-| **`presencia`** | Pengamat kehadiran: siapa online dan kapan → peta zona waktu dan aktivitas aliansi |
+| **`daily`** | Rutinitas harian lengkap: donasi teknologi, bantuan sekutu, surat (18 grup), misi harian, aktivitas, hadiah aliansi, VIP, battle pass, PVE, panen sumber daya & bahan bakar, event radar |
+| **`watch`** | Daemon 24/7: tiap 45d bantuan baru · radar selesai · surat · hadiah · **penyembuhan rumah sakit per batch (~2j)** · **tutup popup hadiah otomatis** · **berita resmi & kode hadiah** · **peringatan serangan masuk** (notifikasi Windows + suara alarm). Antrean berbasis event (<1d) + cadangan 60d |
+| **`dashboard`** | Panel desktop (`lastz-companion.exe`, pin opsional `📌` & **pemilih tema musiman `🎨 ❄ S2 Everfrost` / `Classic`**): **Status** (KPI aliansi `#peringkat/N`, bar **Duel VS Hari Ini** + Top 5, kartu **Kesehatan Aliansi** + log live), **Activity** (kehadiran online Hari Ini/Minggu/Total), **Reports** (filter KPI dapat diklik termasuk **Mantan Anggota**, `Score 0–100`, `ΔPower`, `ΔKills`, `Contrib.`, `VS`, **Kartu Detail Pemain** via klik ganda & **Ekspor CSV**), **Tech** (penasihat pribadi 21 cabang riset dengan **5 kartu KPI** & bar progres — tidak pernah dikirim ke chat), **Intel** (scouting rival + penyaringan pelamar), **Logs**, **About** & **Settings** |
+| **`🛰 Intel`** | **Modul intelijen 100% terisolasi** menggunakan [Last Z Radar API v1 resmi](https://api.lastzradar.com/) (tanpa Frida, tanpa koneksi chat, cache SQLite terpisah `intel_cache.db`, tetap berjalan saat game ditutup): **Tier Ancaman S2 (`S / A / B / C` + `★ Server Anda`)**, cache dingin 30 hari & tombol **`⚡ Competitive`** (hemat ~82% kuota), dossier aliansi (distribusi HQ, tipe pasukan, 4 squad, koordinat Hive, peta live) & **Penyaringan Pelamar 3 Sumber (`🧾 Applies`, 100% baca-saja)** termasuk mode **`⚡ Cache only (0 req)`** |
+| **`chatbot`** | Memantau chat aliansi + ruang perwira R4/R5; menjawab pertanyaan game dengan LLM lokal (`LM Studio`, `game_knowledge.md`, multibahasa tanpa `?`). **Pengingat VS harian** otomatis + laporan chat langsung (`!duel`, `!vs`, `!report`, `!top`, `!nooutput`, `!loss`, `!inactive`, `!player <nama>`, `!cmds`) |
+| **`rank`** | Ke-4 tab peringkat aliansi (power, kills, kontribusi harian/mingguan) + daftar anggota — **data server akurat tanpa OCR**, disimpan otomatis tiap ~30 menit ke SQLite (`ranking/lastz.db`) dengan **backup mingguan otomatis** (`ranking/backups/`) |
+| **`do`** | **Bahasa alami → Lua di dalam game.** LLM membaca API terdokumentasi (`bot/game_api.md`), membuat kode, dan menjalankannya |
 
 <p align="center">
   <img src="img/info.jpeg" width="760" alt="Ringkasan lastz-companion">
 </p>
 
+### Dashboard Desktop (Tema `❄ S2 Everfrost` & `Classic`)
+
 <p align="center">
-  <img src="img/dashboard-status.png" width="760" alt="Dashboard lastz-companion">
+  <img src="img/dashboard-status.png" width="840" alt="Dashboard lastz-companion — Status">
 </p>
+
+| Reports (Filter KPI · Score · Delta · VS) | Penasihat Tech (21 cabang · Filter KPI) |
+| :---: | :---: |
+| ![Reports](img/dashboard-reports.png) | ![Tech](img/dashboard-tech.png) |
+| **Intel (Tier S2 · Scouting · Pelamar)** | **Activity (Kehadiran Live · Jam Online)** |
+| ![Intel](img/dashboard-intel.png) | ![Activity](img/dashboard-activity.png) |
+
+<sub>Semua tangkapan layar menggunakan data demo anonim. Beralih antara tema <b>❄ S2 Everfrost</b> dan <b>Classic</b> langsung dari bilah atas — cukup tambahkan folder baru di <code>img/themes/</code> untuk musim mendatang.</sub>
 
 ## Mulai Cepat
 
 ### 1. Installer Windows (direkomendasikan — tanpa Python)
 1. Unduh [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (atau ZIP portabel `lastz-companion.zip`) dari Release terbaru.
-2. Instal lalu buka **lastz-companion** saat game (`Survival.exe`) sedang berjalan.
-3. Ubah bahasa lewat dropdown **`🌐 EN / ES / Auto`** di bagian atas, atau klik **Settings** di bawah (mode chatbot, LLM, `heal_speedup`, `donate_gold_cap` default **`0`** berlian/hari agar aman bagi F2P).
+2. Instal dan jalankan **lastz-companion** saat game (`Survival.exe`) terbuka. File `config.json` dan `ranking/lastz.db` tetap aman saat pembaruan.
+3. Atur bahasa (**`🌐 EN / ES / Auto`**) dan tema (**`🎨 S2 Everfrost / Classic`**) di bilah atas. Buka **Settings** untuk mode chatbot, LLM, `heal_speedup`, `donate_gold_cap` (default **`0`** berlian/hari untuk F2P), **API Key Last Z Radar** (disimpan hanya di `config.local.json`), serta **Backup & Pulihkan SQLite**.
 
-> **Antivirus/SmartScreen**: injeksi proses (Frida) terkadang memicu peringatan heuristik. Seluruh kode sumber terbuka dan dapat diaudit. Detail di [FAQ Wiki](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
+> **Antivirus/SmartScreen**: Rilis resmi **ditandatangani Authenticode melalui SignPath**, namun injeksi Frida terkadang memicu peringatan heuristik saat pertama kali dijalankan. Semua kode bersifat open-source dan dapat diaudit. Detail di [FAQ Wiki](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
 
-### 2. Dari Kode Sumber (Developer)
-Klik ganda [`install.bat`](install.bat) — otomatis memasang Python (via `winget` jika belum ada) dan `frida`:
+### 2. Dari Kode Sumber (Pengembang)
+Klik ganda [`install.bat`](install.bat) — otomatis menginstal Python (jika belum ada via `winget`) dan `frida`:
 
 ```bash
 pip install frida
 cd bot
-python -u lastz_agent.py daily        # rutinitas harian
-python -u lastz_agent.py watch        # daemon otomatis
-python -u dashboard.py                # panel visual
+python -u lastz_agent.py daily        # rutinitas harian lengkap
+python -u lastz_agent.py watch        # daemon otomatis 24/7
+python -u dashboard.py                # panel desktop visual
 ```
+
+## Metodologi Score (0–100) & Ringkasan Intel
+
+- **Score Adil (`0–100`):** `Score = (Output × 0.85) + (Aktivitas Efektif × 0.15)` — persentil akun utama (farm dikecualikan: VS mingguan 25, Kontrib mingguan 22, `ΔKills` 15, `ΔPower` 10, Kontrib harian 8, VS 4 minggu 5) dengan **perlindungan perang**; online AFK tanpa output bernilai `0` poin.
+- **Last Z Radar Intel (`🛰 Intel`):** Buat API key gratis di `https://api.lastzradar.com/` (`1.000 req/hari` gratis) dan simpan di **🛰 Intel → 🔑 Key**. **`⚡ Competitive`** menghemat ~82% kuota; **`🧾 Applies`** memeriksa pelamar secara baca-saja dari Game + Radar + `lastz.db`.
 
 ## Dokumentasi Lengkap & Wiki
 
 - [Wiki (panduan & FAQ)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.id)
-- Referensi teknis: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
+- Referensi teknis lengkap: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
 
 ## Penulis & Lisensi
 
-Proyek komunitas sumber terbuka. Lisensi: **MIT**.
+Proyek komunitas open-source. Lisensi: **MIT**.

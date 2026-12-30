@@ -6,15 +6,15 @@
 
 # lastz-companion
 
-**Dein Copilot für Last Z: Survival Shooter** — Routine-Bot, Allianz-Management-Tools und lokaler LLM-Chatbot. Alles per Live-Lua-Injektion direkt im Spielprozess: keine Klicks, keine Makros, kein OCR.
+**Dein Copilot für Last Z: Survival Shooter** — Routine-Bot, Allianz-Management-Tools, privater Forschungsberater, isoliertes Server-Intel und ein lokaler LLM-Chatbot. Alles per Live-Lua-Injektion direkt im Spielprozess: ohne Klicks, ohne Makros, ohne OCR.
 
-<sub>Fan-Projekt, nicht affiliiert. *Last Z: Survival Shooter* ist eine Marke des Herausgebers; hier werden keine Spiel-Assets verwendet.</sub>
+<sub>Fan-Projekt, nicht affiliiert. *Last Z: Survival Shooter* ist eine Marke des jeweiligen Herausgebers; es werden keine Spiel-Assets verwendet.</sub>
 
 🌐 **Dokumentationsseite mit Sprachauswahl**:
 [tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
 
 > Das Automatisieren eines Online-Spiels kann gegen dessen Nutzungsbedingungen (ToS) verstoßen.
-> Nutzung auf eigene Gefahr — dieses Projekt dient dazu, **wiederkehrende tägliche Klicks zu reduzieren und Allianz-Offizieren bei der Verwaltung ihrer Community zu helfen**.
+> Nutzung auf eigene Gefahr — dieses Projekt dient dazu, **repetitive tägliche Klicks zu reduzieren und Allianz-Offizieren (R4/R5) bei der Verwaltung ihrer Gemeinschaft zu helfen**.
 
 [![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest) [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 
@@ -22,34 +22,44 @@
 
 ---
 
-## Was es kann
+## Funktionen
 
 | | |
 |---|---|
-| **`daily`** | Komplette Tagesroutine: Tech-Spenden, Allianzhilfe, Post (18 Gruppen), Quests, Aktivität, Geschenke, VIP, Battle Pass, PVE, Ressourcen & Treibstoff, Radar-Events |
-| **`watch`** | 24/7-Daemon: alle 45s neue Hilfen · fertige Radare · Post · Geschenke · **Krankenhaus-Heilung in Stapeln** · **schließt Belohnungs-Popups** · **offizielle News & Gift-Codes** · **Angriffsalarm** (Windows-Benachrichtigung + Ton). Event-gesteuerte Warteschlangen (<1s) + 60s-Fallback |
-| **`dashboard`** | Desktop-Panel (`lastz-companion.exe`): **Status** (Spiel, Watch, Allianz, Spieler, Online, VS heute), **Aktivität** (Live-Präsenz), **Berichte / Reports** (Macht, Kills, Wochen-/Tagesbeitrag, HQ, Rang & VS mit **ISO-Wochenauswahl**, Suche, Farm-Filter & **CSV-Export** aus `lastz.db`), **Logs** und **Schnell-Sprachumschalter `🌐 EN / ES / Auto`** |
-| **`chatbot`** | Liest Allianz-Chat + R4/R5-Offiziersraum; beantwortet Spielfragen mit lokalem LLM (`LM Studio`, `game_knowledge.md`). Tägliches **VS-Briefing** automatisch im Chat |
-| **`rank`** | Alle 4 Allianz-Ranglisten (Macht, Kills, Tages-/Wochenbeitrag) + Roster — **exakte Serverdaten, kein OCR**, automatisch alle ~30 Min in SQLite (`lastz.db`) gespeichert |
-| **`do`** | **Natürliche Sprache → Lua im Spiel.** Das LLM nutzt die dokumentierte API (`bot/game_api.md`), generiert Code und führt ihn aus |
-| **`presencia`** | Präsenz-Beobachter: wer wann online ist → Zeitzonen-Karte und Aktivitätsanalyse deiner Allianz |
+| **`daily`** | Komplette Tagesroutine: Tech-Spenden, Allianzhilfe, Post (18 Gruppen), Quests, Aktivität, Geschenke, VIP, Battle Pass, PVE, Ressourcen & Treibstoff, Radar-Ereignisse |
+| **`watch`** | 24/7-Daemon: alle 45s neue Hilfen · fertige Radare · Post · Geschenke · **Krankenhaus-Stapelheilung (~2h)** · **schließt Belohnungs-Popups** · **offizielle News & Geschenkcodes** · **Angriffswarnungen** (Windows-Benachrichtigung + Alarmton). Warteschlangen reagieren ereignisgesteuert (<1s) + 60s-Fallback |
+| **`dashboard`** | Desktop-Panel (`lastz-companion.exe`, mit `📌`-Pin und **`🎨` Saison-Themes `❄ S2 Everfrost` / `Classic`**): **Status** (Allianz-KPIs `#Rang/N`, Live-**VS-Duell-Balken** + Top 5, klickbare **Allianz-Gesundheit** + Live-Events), **Activity** (Live-Präsenz mit Heute/Woche/Gesamt-Stunden), **Reports** (klickbare KPI-Filter inkl. **Ehemalige**, `Score 0–100`, `ΔPower`, `ΔKills`, `Contrib.`, `VS`, interaktive **Spieler-Detailkarte** per Doppelklick & **CSV-Export**), **Tech** (privater Berater für alle 21 Zweige mit **5 klickbaren KPI-Karten** & Fortschrittsbalken — niemals im Chat), **Intel** (isoliertes Scouting + Bewerber-Check), **Logs**, **About** & grafische **Settings** |
+| **`🛰 Intel`** | **100 % isoliertes Scouting-Modul** über die offizielle [Last Z Radar API v1](https://api.lastzradar.com/) (kein Frida, keine Chat-Verbindung, eigener SQLite-Cache `intel_cache.db`, funktioniert auch bei geschlossenem Spiel): **S2-Bedrohungsstufen (`S / A / B / C` + `★ Dein Server`)**, 30-Tage-Cold-Cache & **`⚡ Competitive`** (~82 % Kontingent-Ersparnis), Allianz-Dossiers (HQ-Verteilung, Truppentypen, 4 Trupps, Hive-Koordinaten, Live-Map) & **3-Quellen-Bewerber-Screening (`🧾 Applies`, 100 % schreibgeschützt)** inkl. **`⚡ Cache only (0 req)`** |
+| **`chatbot`** | Überwacht Allianz-Chat + R4/R5-Offiziersraum; beantwortet Spielfragen per lokalem LLM (`LM Studio`, `game_knowledge.md`, mehrsprachig auch ohne `?`). Automatische **tägliche VS-Erinnerungen** + Live-Chat-Berichte (`!duel`, `!vs`, `!report`, `!top`, `!nooutput`, `!loss`, `!inactive`, `!player <Name>`, `!cmds`) |
+| **`rank`** | Alle 4 Allianz-Ranglisten (Macht, Kills, tägliche/wöchentliche Spenden) + Mitgliederliste — **exakte Serverdaten ohne OCR**, automatisch alle ~30 Min. in SQLite (`ranking/lastz.db`) mit **automatischem wöchentlichem Backup** (`ranking/backups/`) |
+| **`do`** | **Natürliche Sprache → Lua im Spiel.** Das LLM liest die dokumentierte API (`bot/game_api.md`), erzeugt den Code und führt ihn aus |
 
 <p align="center">
   <img src="img/info.jpeg" width="760" alt="lastz-companion Übersicht">
 </p>
 
+### Desktop-Dashboard (`❄ S2 Everfrost` & `Classic` Themes)
+
 <p align="center">
-  <img src="img/dashboard-status.png" width="760" alt="lastz-companion Dashboard">
+  <img src="img/dashboard-status.png" width="840" alt="lastz-companion — Status">
 </p>
+
+| Reports (KPI-Filter · Score · Deltas · VS) | Tech-Berater (21 Zweige · KPI-Filter) |
+| :---: | :---: |
+| ![Reports](img/dashboard-reports.png) | ![Tech](img/dashboard-tech.png) |
+| **Intel (S2-Stufen · Rivalen-Scouting · Bewerber)** | **Activity (Live-Präsenz · Stunden)** |
+| ![Intel](img/dashboard-intel.png) | ![Activity](img/dashboard-activity.png) |
+
+<sub>Alle Screenshots verwenden anonymisierte Demodaten. Wechsel zwischen <b>❄ S2 Everfrost</b> und <b>Classic</b> direkt in der Kopfleiste — neue Saison-Pakete einfach in <code>img/themes/</code> ablegen.</sub>
 
 ## Schnellstart
 
 ### 1. Windows-Installer (empfohlen — kein Python nötig)
-1. Lade [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (oder die portable `lastz-companion.zip`) aus dem neuesten Release herunter.
-2. Installieren und **lastz-companion** starten (das Spiel `Survival.exe` muss geöffnet sein).
-3. Sprache direkt oben über **`🌐 EN / ES / Auto`** wechseln oder **Settings** unten öffnen (Chatbot-Modus, LLM, `heal_speedup`, `donate_gold_cap` standardmäßig **`0`** Diamanten/Tag für F2P-Sicherheit).
+1. Lade [`lastz-companion-setup.exe`](https://github.com/tremolgraterol/lastz-companion/releases/latest) (oder das portable `lastz-companion.zip`) aus dem neuesten Release herunter.
+2. Installiere und starte **lastz-companion** bei geöffnetem Spiel (`Survival.exe`). `config.json` und `ranking/lastz.db` bleiben bei Updates erhalten.
+3. Stelle Sprache (**`🌐 EN / ES / Auto`**) und Theme (**`🎨 S2 Everfrost / Classic`**) in der Kopfleiste ein. In **Settings** findest du Chatbot-Modus, LLM, `heal_speedup`, `donate_gold_cap` (standardmäßig **`0`** Diamanten/Tag für F2P), die private **Last Z Radar API Key** (nur lokal in `config.local.json`) sowie **Datenbank-Backup & Wiederherstellung**.
 
-> **Antivirus/SmartScreen**: Prozess-Injektion (Frida) kann Heuristiken auslösen. Der gesamte Code ist Open Source und überprüfbar. Details im [Wiki-FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
+> **Antivirus/SmartScreen**: Offizielle Releases sind **Authenticode-signiert via SignPath**, dennoch kann Frida-Injektion beim ersten Start eine Heuristik-Meldung auslösen. Der gesamte Code ist Open Source und prüfbar. Details in der [Wiki-FAQ](https://github.com/tremolgraterol/lastz-companion/wiki/FAQ).
 
 ### 2. Aus dem Quellcode (Entwickler)
 Doppelklick auf [`install.bat`](install.bat) — installiert Python (falls nötig via `winget`) und `frida`:
@@ -57,15 +67,20 @@ Doppelklick auf [`install.bat`](install.bat) — installiert Python (falls nöti
 ```bash
 pip install frida
 cd bot
-python -u lastz_agent.py daily        # Tagesroutine
-python -u lastz_agent.py watch        # Autonomer Daemon
-python -u dashboard.py                # Visuelles Panel
+python -u lastz_agent.py daily        # komplette Tagesroutine
+python -u lastz_agent.py watch        # autonomer 24/7-Daemon
+python -u dashboard.py                # visuelles Desktop-Panel
 ```
+
+## Score-Methodik (0–100) & Intel-Kurzüberblick
+
+- **Fairer Score (`0–100`):** `Score = (Output × 0.85) + (Effektive Aktivität × 0.15)` — Perzentile ohne Farm-Accounts (VS Woche 25, Spenden Woche 22, `ΔKills` 15, `ΔPower` 10, Spenden Tag 8, VS 4 Wochen 5) mit **Kriegsschutz** bei Machtverlust im Kampf; AFK-Onlinezeit ohne Output ergibt `0` Punkte.
+- **Last Z Radar Intel (`🛰 Intel`):** Kostenlosen API-Key unter `https://api.lastzradar.com/` erzeugen und in **🛰 Intel → 🔑 Key** speichern (`1.000 Req/Tag` gratis). **`⚡ Competitive`** spart ~82 % Kontingent; **`🧾 Applies`** prüft Bewerber rein lesend gegen Spiel + Radar + `lastz.db`.
 
 ## Vollständige Dokumentation & Wiki
 
 - [Wiki (alle Themen & FAQ)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.de)
-- Technische Referenz: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
+- Vollständige technische Referenz: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
 
 ## Autor & Lizenz
 
