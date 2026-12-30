@@ -4,6 +4,7 @@ captures/
 ranking/historial/
 *.png
 !img/*.png
+!img/themes/**/*.png
 nul
 
 # datos privados de alianza (no publicar)
