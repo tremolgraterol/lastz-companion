@@ -20,11 +20,16 @@ import intel_radar as ir
 class IntelTab(ttk.Frame):
     """Pestana aislada de inteligencia de servidores vecinos, alianzas y ballenas."""
 
-    def __init__(self, parent, base_dir, rank_dir, get_my_server=None):
+    def __init__(self, parent, base_dir, rank_dir, get_my_server=None, theme=None):
         super().__init__(parent)
         self.base_dir = base_dir
         self.rank_dir = rank_dir
         self._get_my_server = get_my_server or (lambda: 0)
+        self.theme = theme or {
+            'bg': '#282c34', 'panel': '#2c313a', 'field': '#21252b',
+            'fg': '#abb2bf', 'dim': '#7f848e', 'border': '#3e4451',
+            'accent': '#61afef',
+        }
         self.cache = ir.IntelCache(rank_dir)
         self._stop_ev = threading.Event()
         self._busy = False
@@ -76,7 +81,7 @@ class IntelTab(ttk.Frame):
         self.btn_applies.pack(side='left', padx=(4, 2))
 
         self.lbl_quota = tk.Label(
-            top, text=_('Sin API key'), bg='#21252b', fg='#e5c07b',
+            top, text=_('Sin API key'), bg=self.theme['field'], fg='#e5c07b',
             font=('Segoe UI', 9, 'bold'), padx=8, pady=3)
         self.lbl_quota.pack(side='right', padx=(4, 0))
 
@@ -116,7 +121,7 @@ class IntelTab(ttk.Frame):
                    command=self._open_svs).pack(side='right', padx=2)
 
         # Fila 3: Franja de servidores (incluye indexados con 0 alianzas + clic derecho)
-        self.srv_strip = tk.Frame(self, bg='#282c34')
+        self.srv_strip = tk.Frame(self, bg=self.theme['bg'])
         self.srv_strip.pack(fill='x', padx=8, pady=(2, 4))
 
         # Fila 4: Filtros locales sobre la cache
@@ -146,7 +151,7 @@ class IntelTab(ttk.Frame):
         self.lbl_count.pack(side='left', padx=2)
 
         # Leyenda compacta de indicadores de color
-        leg = tk.Frame(flt, bg='#282c34')
+        leg = tk.Frame(flt, bg=self.theme['bg'])
         leg.pack(side='right')
         for txt_l, fg_l in (
             ('● S(≥13B/15HQ30)', '#e06c75'),
@@ -155,7 +160,7 @@ class IntelTab(ttk.Frame):
             ('● C(≥1B)', '#98c379'),
             ('★ ' + _('Tu Srv'), '#c678dd'),
         ):
-            tk.Label(leg, text=txt_l, bg='#282c34', fg=fg_l,
+            tk.Label(leg, text=txt_l, bg=self.theme['bg'], fg=fg_l,
                      font=('Segoe UI', 8)).pack(side='left', padx=3)
 
         # Tabla principal (anchos ajustados para 960px sin recortes)
@@ -319,7 +324,7 @@ class IntelTab(ttk.Frame):
                 t_col = tier_colors.get(t_key, '#7f848e')
                 is_mine = (my_srv > 0 and sv == my_srv)
                 active = (self.var_flt_srv.get() == ('#%d' % sv))
-                bg = '#2c3848' if active else '#21252b'
+                bg = self.theme['panel'] if active else self.theme['field']
                 border_col = '#c678dd' if is_mine else t_col
                 card = tk.Frame(
                     self.srv_strip, bg=bg, bd=0,

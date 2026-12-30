@@ -1561,6 +1561,18 @@ class TestIntelRadar(unittest.TestCase):
             self.assertIn(501, stiers)
             # Sin HQ30 (0/30 pts) pero maximo en poder/HQ27-29/kills -> 70.0 -> Tier A
             self.assertEqual(stiers[501]['tier'], 'A')
+
+            # Sistema de temas de temporada (img/themes/s2_everfrost + classic)
+            import themes as _th
+            all_t = _th.list_themes()
+            tids = [t['id'] for t in all_t]
+            self.assertIn('classic', tids)
+            self.assertIn('s2_everfrost', tids)
+            s2 = _th.get_theme('s2_everfrost')
+            self.assertTrue(os.path.exists(s2['banner_path']))
+            self.assertTrue(os.path.exists(s2['hero_path']))
+            _th.save_ui_theme_id('s2_everfrost', td)
+            self.assertEqual(_th.read_ui_theme_id(td), 's2_everfrost')
         finally:
             shutil.rmtree(td, ignore_errors=True)
 

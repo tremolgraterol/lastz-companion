@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk
 from i18n import _, lang, ABOUT_EN
 from intel_tab import IntelTab
+import themes as _themes
 
 try:
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -204,7 +205,10 @@ class App(tk.Tk):
         # traer al frente solo al abrir y permitir fijar opcionalmente con 📌.
         self.lift()
         self.after(50, self.focus_force)
-        self.configure(bg='#282c34')
+        self._all_themes = _themes.list_themes(BASE_DIR)
+        self._cur_theme_id = _themes.read_ui_theme_id(BASE_DIR, default='s2_everfrost')
+        self.theme = _themes.get_theme(self._cur_theme_id, BASE_DIR)
+        self.configure(bg=self.theme['bg'])
         self._style_dark()
         # lockfile: auto_bot lo usa para reiniciar el dashboard tras un
         # git pull (repo actualizado -> codigo nuevo -> relanzar)
@@ -214,40 +218,119 @@ class App(tk.Tk):
             pass
         self.protocol('WM_DELETE_WINDOW', self._on_close)
 
-        # ---------- cabecera de estado ----------
-        head = ttk.Frame(self)
-        head.pack(fill='x', padx=10, pady=(10, 4))
-        ttk.Label(head, text='⚔ lastz-companion',
-                  font=('Segoe UI', 14, 'bold')).pack(side='left')
+        # ---------- cabecera de estado (con banner artistico de temporada si existe) ----------
+        T = self.theme
+        self._banner_img = None
+        if T.get('banner_path') and os.path.exists(T['banner_path']):
+            try:
+                self._banner_img = tk.PhotoImage(file=T['banner_path'])
+            except Exception:
+                self._banner_img = None
+
+        hdr_bg = '#0e1622' if self._banner_img else T['bg']
         try:
             _ver = open(os.path.join(BASE_DIR, 'VERSION'),
                         encoding='utf-8').read().strip() or '1.0'
         except Exception:
             _ver = '1.0'
-        ttk.Label(head, text='v' + _ver, foreground='#7f848e',
-                  font=('Segoe UI', 9)).pack(side='left', padx=(8, 10))
-        # selector rapido de idioma visible en cabecera (1 clic -> guarda y reinicia)
         self._lang_map = {'EN': 'en', 'ES': 'es', 'Auto': 'auto'}
         self._lang_rev = {'en': 'EN', 'es': 'ES', 'auto': 'Auto'}
         self._cur_ui_lang = self._read_ui_lang_cfg()
         self.var_hdr_lang = tk.StringVar(
             value=self._lang_rev.get(self._cur_ui_lang, 'Auto'))
-        ttk.Label(head, text='🌐', font=('Segoe UI', 10)).pack(side='left')
-        self.cmb_hdr_lang = ttk.Combobox(
-            head, textvariable=self.var_hdr_lang, width=5, state='readonly',
-            values=['EN', 'ES', 'Auto'])
-        self.cmb_hdr_lang.pack(side='left', padx=(2, 6))
-        self.cmb_hdr_lang.bind('<<ComboboxSelected>>', self._on_quick_lang)
+        lbl_key = 'name_en' if lang() == 'en' else 'name'
+        self._theme_lbl_to_id = {t.get(lbl_key, t['id']): t['id'] for t in self._all_themes}
+        self._theme_id_to_lbl = {v: k for k, v in self._theme_lbl_to_id.items()}
+        self.var_hdr_theme = tk.StringVar(
+            value=self._theme_id_to_lbl.get(self.theme['id'], self.theme.get(lbl_key, self.theme['id'])))
         self.var_pin = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            head, text='📌', variable=self.var_pin,
-            command=lambda: self.attributes('-topmost', self.var_pin.get()),
-        ).pack(side='left', padx=(0, 4))
-        self.chips = {}
-        for key, label in (('game', _('🎮 juego')), ('watch', '🤖 watch'),
-                           ('online', _('👥 online')), ('vs', _('⚔ VS hoy'))):
-            self.chips[key] = ttk.Label(head, text='%s: —' % label)
-            self.chips[key].pack(side='right', padx=6)
+
+        if self._banner_img:
+            self._hdr_cv = tk.Canvas(
+                self, height=54, bg=hdr_bg, highlightthickness=0, bd=0)
+            self._hdr_cv.pack(fill='x', padx=0, pady=(0, 4))
+            self._hdr_cv.create_image(0, 0, image=self._banner_img, anchor='nw')
+            # Titulo transparente directo sobre el arte de temporada
+            self._hdr_cv.create_text(
+                14, 27, text='⚔ lastz-companion', anchor='w',
+                fill=T['fg'], font=('Segoe UI', 14, 'bold'))
+            self._hdr_cv.create_text(
+                194, 29, text='v' + _ver, anchor='w',
+                fill=T['accent'], font=('Segoe UI', 9, 'bold'))
+            # Controles compactos (idioma + tema + pin)
+            ctrl = tk.Frame(self._hdr_cv, bg=hdr_bg)
+            tk.Label(ctrl, text='🌐', bg=hdr_bg, fg=T['fg'],
+                     font=('Segoe UI', 9)).pack(side='left')
+            self.cmb_hdr_lang = ttk.Combobox(
+                ctrl, textvariable=self.var_hdr_lang, width=4, state='readonly',
+                values=['EN', 'ES', 'Auto'])
+            self.cmb_hdr_lang.pack(side='left', padx=(2, 6))
+            self.cmb_hdr_lang.bind('<<ComboboxSelected>>', self._on_quick_lang)
+            tk.Label(ctrl, text='🎨', bg=hdr_bg, fg=T['accent'],
+                     font=('Segoe UI', 9)).pack(side='left')
+            self.cmb_hdr_theme = ttk.Combobox(
+                ctrl, textvariable=self.var_hdr_theme, width=13, state='readonly',
+                values=list(self._theme_lbl_to_id.keys()))
+            self.cmb_hdr_theme.pack(side='left', padx=(2, 6))
+            self.cmb_hdr_theme.bind('<<ComboboxSelected>>', self._on_quick_theme)
+            ttk.Checkbutton(
+                ctrl, text='📌', variable=self.var_pin,
+                command=lambda: self.attributes('-topmost', self.var_pin.get()),
+            ).pack(side='left')
+            self._hdr_cv.create_window(252, 27, window=ctrl, anchor='w')
+
+            # Chips de estado transparentes a la derecha sobre las montanas/aurora
+            self._chip_vals = {'vs': '—', 'online': '—', 'watch': '—', 'game': '—'}
+            self._hdr_chips_tid = self._hdr_cv.create_text(
+                946, 27, text='', anchor='e',
+                fill='#e6f4ff', font=('Segoe UI', 9, 'bold'))
+            self._hdr_cv.bind(
+                '<Configure>',
+                lambda e: self._hdr_cv.coords(self._hdr_chips_tid, max(540, e.width - 14), 27))
+
+            class _CanvasChip:
+                def __init__(self, app, k):
+                    self._app = app
+                    self._k = k
+                def config(self, text=''):
+                    self._app._chip_vals[self._k] = text
+                    s = '   ·   '.join(
+                        self._app._chip_vals[x] for x in ('vs', 'online', 'watch', 'game'))
+                    self._app._hdr_cv.itemconfig(self._app._hdr_chips_tid, text=s)
+
+            self.chips = {k: _CanvasChip(self, k) for k in ('game', 'watch', 'online', 'vs')}
+        else:
+            head = tk.Frame(self, bg=hdr_bg)
+            head.pack(fill='x', padx=10, pady=(10, 4))
+            tk.Label(head, text='⚔ lastz-companion', bg=hdr_bg, fg=T['fg'],
+                     font=('Segoe UI', 14, 'bold')).pack(side='left')
+            tk.Label(head, text='v' + _ver, bg=hdr_bg, fg=T['dim'],
+                     font=('Segoe UI', 9)).pack(side='left', padx=(6, 8))
+            tk.Label(head, text='🌐', bg=hdr_bg, fg=T['fg'],
+                     font=('Segoe UI', 10)).pack(side='left')
+            self.cmb_hdr_lang = ttk.Combobox(
+                head, textvariable=self.var_hdr_lang, width=5, state='readonly',
+                values=['EN', 'ES', 'Auto'])
+            self.cmb_hdr_lang.pack(side='left', padx=(2, 6))
+            self.cmb_hdr_lang.bind('<<ComboboxSelected>>', self._on_quick_lang)
+            tk.Label(head, text='🎨', bg=hdr_bg, fg=T['accent'],
+                     font=('Segoe UI', 10)).pack(side='left')
+            self.cmb_hdr_theme = ttk.Combobox(
+                head, textvariable=self.var_hdr_theme, width=13, state='readonly',
+                values=list(self._theme_lbl_to_id.keys()))
+            self.cmb_hdr_theme.pack(side='left', padx=(2, 6))
+            self.cmb_hdr_theme.bind('<<ComboboxSelected>>', self._on_quick_theme)
+            ttk.Checkbutton(
+                head, text='📌', variable=self.var_pin,
+                command=lambda: self.attributes('-topmost', self.var_pin.get()),
+            ).pack(side='left', padx=(0, 4))
+            self.chips = {}
+            for key, label in (('game', _('🎮 juego')), ('watch', '🤖 watch'),
+                               ('online', _('👥 online')), ('vs', _('⚔ VS hoy'))):
+                self.chips[key] = tk.Label(
+                    head, text='%s: —' % label, bg=hdr_bg, fg=T['fg'],
+                    font=('Segoe UI', 9))
+                self.chips[key].pack(side='right', padx=5)
 
         # ---------- pestanas ----------
         nb = ttk.Notebook(self)
@@ -305,15 +388,16 @@ class App(tk.Tk):
         self._poll()
 
     def _style_dark(self):
-        """Tema oscuro moderno (One Dark) para todos los widgets ttk."""
+        """Aplica la paleta del tema de temporada activo (themes.py) a todos los ttk."""
         s = ttk.Style(self)
         try:
             s.theme_use('clam')
         except Exception:
             return
-        BG, PANEL, FIELD = '#282c34', '#2c313a', '#21252b'
-        FG, DIM, BORDER = '#abb2bf', '#7f848e', '#3e4451'
-        ACCENT, ON_ACCENT = '#61afef', '#282c34'
+        T = getattr(self, 'theme', _themes.BUILTIN_THEMES['classic'])
+        BG, PANEL, FIELD = T['bg'], T['panel'], T['field']
+        FG, DIM, BORDER = T['fg'], T['dim'], T['border']
+        ACCENT, ON_ACCENT = T['accent'], T['on_accent']
         s.configure('.', background=BG, foreground=FG,
                     fieldbackground=FIELD, bordercolor=BORDER)
         s.configure('TFrame', background=BG)
@@ -452,6 +536,16 @@ class App(tk.Tk):
         self._cur_ui_lang = chosen
         self._restart_app()
 
+    def _on_quick_theme(self, _ev=None):
+        chosen = self._theme_lbl_to_id.get(self.var_hdr_theme.get())
+        if not chosen or chosen == self.theme['id']:
+            return
+        try:
+            _themes.save_ui_theme_id(chosen, BASE_DIR)
+        except Exception:
+            pass
+        self._restart_app()
+
     def _restart_app(self):
         try:
             self.restart_app_hook()
@@ -477,8 +571,32 @@ class App(tk.Tk):
     def _tab_estado(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text=_('  📊 Estado  '))
+        T = self.theme
+        # Franja atmosferica opcional de temporada (img/themes/<id>/hero.png)
+        self._hero_img = None
+        if T.get('hero_path') and os.path.exists(T['hero_path']):
+            try:
+                self._hero_img = tk.PhotoImage(file=T['hero_path'])
+            except Exception:
+                self._hero_img = None
+        if self._hero_img:
+            hcv = tk.Canvas(
+                f, height=58, bg=T['field'], highlightthickness=1,
+                highlightbackground=T['border'], bd=0)
+            hcv.pack(fill='x', padx=10, pady=(6, 2))
+            hcv.create_image(0, -13, image=self._hero_img, anchor='nw')
+            badge_txt = T.get('badge_en' if lang() == 'en' else 'badge') or ''
+            if badge_txt:
+                hcv.create_text(
+                    16, 20, text=badge_txt, anchor='w',
+                    fill=T['accent'], font=('Segoe UI', 11, 'bold'))
+            hcv.create_text(
+                16, 40,
+                text=_('Panel táctico de temporada · Datos en vivo + Intel + Rutina'),
+                anchor='w', fill=T['fg'], font=('Segoe UI', 8))
+
         cards = ttk.Frame(f)
-        cards.pack(fill='x', padx=10, pady=(6, 3))
+        cards.pack(fill='x', padx=10, pady=(4, 3))
         self.card_game = self._card(cards, 0, 0, _('🎮 JUEGO'), fsize=12)
         self.card_watch = self._card(cards, 0, 1, _('🤖 WATCH'), fsize=12)
         self.card_online = self._card(cards, 0, 2, _('👥 ONLINE'), fsize=12)
@@ -515,28 +633,28 @@ class App(tk.Tk):
         # --- Izquierda: Duelo VS de hoy (marcador visual + Top 5 alianza) ---
         self.duel_box = ttk.LabelFrame(bottom, text=_('⚔ DUELO VS HOY (alianza)'))
         self.duel_box.grid(row=0, column=0, sticky='nsew', padx=(0, 4))
-        duel_in = tk.Frame(self.duel_box, bg='#2c313a')
+        duel_in = tk.Frame(self.duel_box, bg=T['panel'])
         duel_in.pack(fill='both', expand=True, padx=4, pady=4)
         self.lbl_duel_hdr = tk.Label(
             duel_in, text=_('Esperando snapshot del duelo de hoy…'),
-            font=('Segoe UI', 8), bg='#2c313a', fg='#9aa2b1', anchor='w')
+            font=('Segoe UI', 8), bg=T['panel'], fg=T['dim'], anchor='w')
         self.lbl_duel_hdr.pack(fill='x', padx=8, pady=(6, 2))
         self._duel_ratio = 0.5
         self.cv_duel = tk.Canvas(
-            duel_in, height=18, bg='#1f242b', highlightthickness=0)
+            duel_in, height=18, bg=T['field'], highlightthickness=0)
         self.cv_duel.pack(fill='x', padx=8, pady=(2, 2))
         self.cv_duel.bind('<Configure>', lambda _e: self._draw_duel_bar())
         self.lbl_duel_score = tk.Label(
             duel_in, text='—', font=('Segoe UI', 9, 'bold'),
-            bg='#2c313a', fg='#e5c07b', anchor='w')
+            bg=T['panel'], fg=T['warn'], anchor='w')
         self.lbl_duel_score.pack(fill='x', padx=8, pady=(0, 6))
         self.lbl_duel_top_hdr = tk.Label(
             duel_in, text=_('Top 5 hoy en la alianza:'),
-            font=('Segoe UI', 8, 'bold'), bg='#2c313a', fg='#9aa2b1', anchor='w')
+            font=('Segoe UI', 8, 'bold'), bg=T['panel'], fg=T['dim'], anchor='w')
         self.lbl_duel_top_hdr.pack(fill='x', padx=8, pady=(2, 2))
         self.lbl_duel_top = tk.Label(
             duel_in, text='—', justify='left', anchor='nw',
-            font=('Consolas', 9), bg='#21252b', fg='#dcdfe4',
+            font=('Consolas', 9), bg=T['field'], fg=T['fg'],
             padx=8, pady=6)
         self.lbl_duel_top.pack(fill='both', expand=True, padx=8, pady=(0, 8))
 
@@ -544,31 +662,31 @@ class App(tk.Tk):
         health_box = ttk.LabelFrame(
             bottom, text=_('📊 SALUD DE LA ALIANZA + ACTIVIDAD RECIENTE'))
         health_box.grid(row=0, column=1, sticky='nsew', padx=(4, 0))
-        h_in = tk.Frame(health_box, bg='#2c313a')
+        h_in = tk.Frame(health_box, bg=T['panel'])
         h_in.pack(fill='both', expand=True, padx=4, pady=4)
 
-        pills_fr = tk.Frame(h_in, bg='#2c313a')
+        pills_fr = tk.Frame(h_in, bg=T['panel'])
         pills_fr.pack(fill='x', padx=6, pady=(6, 4))
         self._status_health_widgets = {}
         health_defs = [
-            ('elite', 'elite', _('Élite'), '#e5c07b'),
-            ('eficiente', 'eficiente', _('Eficiente'), '#61afef'),
-            ('activo', 'activo', _('Activo'), '#98c379'),
-            ('sin_aporte', 'sin_aporte', _('Sin aporte'), '#e06c75'),
+            ('elite', 'elite', _('Élite'), T['warn']),
+            ('eficiente', 'eficiente', _('Eficiente'), T['accent']),
+            ('activo', 'activo', _('Activo'), T['ok']),
+            ('sin_aporte', 'sin_aporte', _('Sin aporte'), T['danger']),
             ('inactivo', 'inactivo', _('Inactivo'), '#be5046'),
-            ('perdida_poder', 'perdida_poder', _('−Poder'), '#e06c75'),
+            ('perdida_poder', 'perdida_poder', _('−Poder'), T['danger']),
         ]
         for idx, (fk, ck, title, col) in enumerate(health_defs):
             r_i, c_i = divmod(idx, 3)
             pills_fr.columnconfigure(c_i, weight=1)
-            tile = tk.Frame(pills_fr, bg='#21252b', highlightthickness=1,
-                            highlightbackground='#3b4048', cursor='hand2')
+            tile = tk.Frame(pills_fr, bg=T['field'], highlightthickness=1,
+                            highlightbackground=T['border'], cursor='hand2')
             tile.grid(row=r_i, column=c_i, sticky='nsew', padx=2, pady=2)
             lv = tk.Label(tile, text='0', font=('Segoe UI', 11, 'bold'),
-                          bg='#21252b', fg=col, padx=4, pady=1, cursor='hand2')
+                          bg=T['field'], fg=col, padx=4, pady=1, cursor='hand2')
             lv.pack(fill='x')
             lt = tk.Label(tile, text=title, font=('Segoe UI', 8),
-                          bg='#21252b', fg='#abb2bf', padx=4, pady=1,
+                          bg=T['field'], fg=T['fg'], padx=4, pady=1,
                           cursor='hand2')
             lt.pack(fill='x')
             for w_c in (tile, lv, lt):
@@ -600,39 +718,41 @@ class App(tk.Tk):
             pass
 
     def _card(self, parent, r, c, title, span=1, fsize=12):
+        T = self.theme
         fr = ttk.LabelFrame(parent, text=title)
         fr.grid(row=r, column=c, columnspan=span, sticky='nsew',
                 padx=3, pady=2)
         for i in range(span):
             parent.columnconfigure(c + i, weight=1)
         val = tk.Label(fr, text='—', font=('Segoe UI', fsize, 'bold'),
-                       bg='#2c313a', fg='#98c379', padx=6, pady=4)
+                       bg=T['panel'], fg=T['ok'], padx=6, pady=4)
         val.pack(fill='both', expand=True)
         return val
 
     def _kpi_card(self, parent, r, c, title, color):
+        T = self.theme
         parent.columnconfigure(c, weight=1, uniform='kpi')
-        box = tk.Frame(parent, bg='#2c313a', highlightthickness=1,
-                       highlightbackground='#3b4048')
+        box = tk.Frame(parent, bg=T['panel'], highlightthickness=1,
+                       highlightbackground=T['border'])
         box.grid(row=r, column=c, sticky='nsew', padx=4, pady=4)
-        top = tk.Frame(box, bg='#2c313a')
+        top = tk.Frame(box, bg=T['panel'])
         top.pack(fill='x', padx=8, pady=(6, 2))
         lbl_t = tk.Label(top, text=title, font=('Segoe UI', 8, 'bold'),
-                         bg='#2c313a', fg='#9aa2b1', anchor='w')
+                         bg=T['panel'], fg=T['dim'], anchor='w')
         lbl_t.pack(side='left')
         badge = tk.Label(top, text='—', font=('Segoe UI', 9, 'bold'),
-                         bg='#1f242b', fg=color, padx=6, pady=1)
+                         bg=T['field'], fg=color, padx=6, pady=1)
         badge.pack(side='right')
-        mid = tk.Frame(box, bg='#2c313a')
+        mid = tk.Frame(box, bg=T['panel'])
         mid.pack(fill='x', padx=8, pady=(2, 4))
         val = tk.Label(mid, text='—', font=('Segoe UI', 15, 'bold'),
-                       bg='#2c313a', fg=color, anchor='w')
+                       bg=T['panel'], fg=color, anchor='w')
         val.pack(side='left')
         sub = tk.Label(mid, text=_('esperando snapshot…'),
-                       font=('Segoe UI', 8), bg='#2c313a', fg='#abb2bf',
+                       font=('Segoe UI', 8), bg=T['panel'], fg=T['fg'],
                        anchor='e')
         sub.pack(side='right', padx=(6, 0))
-        bar = tk.Canvas(box, height=5, bg='#1f242b', highlightthickness=0)
+        bar = tk.Canvas(box, height=5, bg=T['field'], highlightthickness=0)
         bar.pack(fill='x', padx=8, pady=(0, 5))
         card = dict(val=val, sub=sub, badge=badge, bar=bar,
                     color=color, pct=0.0)
@@ -2324,19 +2444,20 @@ class App(tk.Tk):
             if len(parts) >= 2 and parts[1].isdigit():
                 return int(parts[1])
             return 0
-        self.intel_tab = IntelTab(nb, BASE_DIR, RANK, get_my_server=_my_srv)
+        self.intel_tab = IntelTab(nb, BASE_DIR, RANK, get_my_server=_my_srv, theme=self.theme)
         nb.add(self.intel_tab, text=_('  🛰 Intel  '))
 
     # ================= TAB LOGS =================
     def _tab_logs(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text=_('  📜 Logs  '))
+        T = self.theme
         self.txt = tk.Text(f, wrap='none', font=('Consolas', 9),
-                           bg='#21252b', fg='#abb2bf', state='disabled')
-        self.txt.tag_config('alert', foreground='#e06c75')
-        self.txt.tag_config('ok', foreground='#98c379')
-        self.txt.tag_config('chat', foreground='#56b6c2')
-        self.txt.tag_config('dim', foreground='#7f848e')
+                           bg=T['field'], fg=T['fg'], state='disabled')
+        self.txt.tag_config('alert', foreground=T['danger'])
+        self.txt.tag_config('ok', foreground=T['ok'])
+        self.txt.tag_config('chat', foreground=T['cyan'])
+        self.txt.tag_config('dim', foreground=T['dim'])
         sb = ttk.Scrollbar(f, command=self.txt.yview)
         self.txt.configure(yscrollcommand=sb.set)
         sb.pack(side='right', fill='y')
@@ -2346,10 +2467,11 @@ class App(tk.Tk):
     def _tab_about(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text=_('  ℹ️ Acerca de  '))
-        wrap = tk.Frame(f, bg='#2c313a')
+        T = self.theme
+        wrap = tk.Frame(f, bg=T['panel'])
         wrap.pack(fill='both', expand=True, padx=10, pady=8)
         txt = tk.Text(wrap, wrap='word', font=('Segoe UI', 10),
-                      bg='#2c313a', fg='#abb2bf', relief='flat',
+                      bg=T['panel'], fg=T['fg'], relief='flat',
                       padx=10, pady=8, state='disabled')
         txt.tag_config('h', foreground='#61afef',
                        font=('Segoe UI', 12, 'bold'))

@@ -4,6 +4,13 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.54] - 2026-12-30
+### Added
+- **Modular Seasonal UI Templates & **`❄ S2 Everfrost`** Theme (`bot/themes.py`, `img/themes/`, `bot/dashboard.py`, `bot/intel_tab.py`):**
+  - Added a pluggable seasonal theme loader reading `img/themes/<season>/theme.json` + optional `banner.png` / `hero.png` (drop future Season 3/4 packs without recompiling).
+  - Ships with **`❄ S2 Everfrost`** (midnight polar palette + cyan frost accents, full-bleed aurora & ice-spire header banner with transparent title/status overlay, and atmospheric frozen-fortress hero strip on the Status tab) alongside **`Classic` (One Dark)**.
+  - Added a 1-click **`🎨` Theme selector** right in the top bar next to the language switcher.
+
 ## [1.0.53] - 2026-12-30
 ### Improved
 - **S2 Threat color indicators across Intel server cards, alliances table & member dossier (`bot/intel_radar.py`, `bot/intel_tab.py`):**

@@ -1,0 +1,21 @@
+{
+  "id": "s2_everfrost",
+  "order": 20,
+  "name": "❄ S2 Everfrost",
+  "name_en": "❄ S2 Everfrost",
+  "badge": "❄ TEMPORADA 2 · EVERFROST ERA",
+  "badge_en": "❄ SEASON 2 · EVERFROST ERA",
+  "bg": "#121b27",
+  "panel": "#182435",
+  "field": "#0d1520",
+  "fg": "#d5e4f2",
+  "dim": "#7b95b0",
+  "border": "#28405c",
+  "accent": "#5ce1e6",
+  "on_accent": "#0c1520",
+  "ok": "#6ee7b7",
+  "warn": "#f5c97a",
+  "danger": "#f27885",
+  "purple": "#c49bff",
+  "cyan": "#5ce1e6"
+}

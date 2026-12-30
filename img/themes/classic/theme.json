@@ -1,0 +1,21 @@
+{
+  "id": "classic",
+  "order": 10,
+  "name": "Clásico",
+  "name_en": "Classic",
+  "badge": "",
+  "badge_en": "",
+  "bg": "#282c34",
+  "panel": "#2c313a",
+  "field": "#21252b",
+  "fg": "#abb2bf",
+  "dim": "#7f848e",
+  "border": "#3e4451",
+  "accent": "#61afef",
+  "on_accent": "#282c34",
+  "ok": "#98c379",
+  "warn": "#e5c07b",
+  "danger": "#e06c75",
+  "purple": "#c678dd",
+  "cyan": "#56b6c2"
+}

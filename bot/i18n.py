@@ -525,6 +525,8 @@ EN = {
     '🔍 Investigar (1 req)': '🔍 Screen (1 req)',
     '⚡ Solo caché (0 req)': '⚡ Cache only (0 req)',
     'Tu Srv': 'Your Srv',
+    'Panel táctico de temporada · Datos en vivo + Intel + Rutina':
+    'Seasonal tactical dashboard · Live data + Intel + Routine',
 }
 
 ABOUT_EN = (
