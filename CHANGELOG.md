@@ -4,6 +4,17 @@ All notable changes to **lastz-companion** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.56] - 2026-12-30
+### Fixed & Improved
+- **Full seasonal theme harmony across every widget & popup (`bot/dashboard.py`, `bot/intel_tab.py`):**
+  - Replaced all remaining hardcoded charcoal/gray blocks (`#2c313a`, `#282c34`, `#21252b`, `#3b4048`) with active theme tokens across **Reports KPI filter cards** (with arctic blue active highlight), **Status live events box**, **Player Detail Card**, **Tech advisor card**, and all **Intel popups** (Alliance Dossier, Player Profile, Applicant Screening, API Key dialog, context menus).
+- **Upgraded `🔬 Tech` tab (`bot/dashboard.py`, `bot/i18n.py`):**
+  - Added a **5-card clickable Tech KPI summary strip** (`Global progress` with live progress bar, `Completed`, `Priority`, `In progress / Hold`, `Locked`) to filter branches in 1 click.
+  - Added a left-accented tactical recommendation card, inline visual progress bars (`██████░░ 56.3%`) in the Progress column, vertical scrollbar, and `▲ / ▼` sort arrows on column headers.
+- **Full-width 1920px S2 banners + Intel micro-fixes (`img/themes/s2_everfrost/`, `bot/intel_tab.py`):**
+  - Regenerated `banner.png` (`1920×54`) and `hero.png` (`1920×50`) so maximized 1080p/1440p screens have zero right-side gap.
+  - Widened Intel `Members` and `HQ Avg/Mx` columns so headers never clip, and synced `★ Your Server` highlight immediately on startup.
+
 ## [1.0.55] - 2026-12-30
 ### Fixed & Improved
 - **Always-visible bottom action bar + arctic medium-blue button theme (`bot/dashboard.py`, `bot/themes.py`, `img/themes/`):**

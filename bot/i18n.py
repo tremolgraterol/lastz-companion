@@ -527,6 +527,11 @@ EN = {
     'Tu Srv': 'Your Srv',
     'Panel táctico de temporada · Datos en vivo + Intel + Rutina':
     'Seasonal tactical dashboard · Live data + Intel + Routine',
+    'Progreso global': 'Global progress',
+    'Completadas': 'Completed',
+    'Prioridad': 'Priority',
+    'En curso / Espera': 'In progress / Hold',
+    'Bloqueadas': 'Locked',
 }
 
 ABOUT_EN = (

@@ -28,7 +28,9 @@ class IntelTab(ttk.Frame):
         self.theme = theme or {
             'bg': '#282c34', 'panel': '#2c313a', 'field': '#21252b',
             'fg': '#abb2bf', 'dim': '#7f848e', 'border': '#3e4451',
-            'accent': '#61afef',
+            'accent': '#61afef', 'ok': '#98c379', 'warn': '#e5c07b',
+            'danger': '#e06c75', 'cyan': '#56b6c2',
+            'btn_bg': '#323842', 'btn_fg': '#e6edf3',
         }
         self.cache = ir.IntelCache(rank_dir)
         self._stop_ev = threading.Event()
@@ -174,8 +176,8 @@ class IntelTab(ttk.Frame):
         }
         wids = {
             'pos': 30, 'srv': 46, 'rk': 36, 'tag': 54, 'name': 142,
-            'power': 72, 'members': 56, 'hq_am': 64, 'hq_dist': 102,
-            'top': 68, 'leader': 110, 'age': 50,
+            'power': 74, 'members': 70, 'hq_am': 80, 'hq_dist': 102,
+            'top': 70, 'leader': 110, 'age': 50,
         }
         anc = {
             'pos': 'center', 'srv': 'center', 'rk': 'center', 'tag': 'center',
@@ -258,6 +260,7 @@ class IntelTab(ttk.Frame):
             self.var_servers.set(ir.default_server_range_for(my_s))
         if not self.var_q_srv.get().strip():
             self.var_q_srv.set(str(my_s))
+        self._refresh_table()
 
     def _update_quota_badge(self, q, has_key=True):
         if not has_key:
@@ -311,7 +314,7 @@ class IntelTab(ttk.Frame):
             tk.Label(
                 self.srv_strip,
                 text=_('Sin servidores indexados aún — pulsa Escanear (o busca 1 alianza) para empezar.'),
-                bg='#21252b', fg='#7f848e', font=('Segoe UI', 9),
+                bg=self.theme['field'], fg=self.theme['dim'], font=('Segoe UI', 9),
                 padx=10, pady=6, anchor='w',
             ).pack(fill='x')
         else:
@@ -356,7 +359,10 @@ class IntelTab(ttk.Frame):
                     self._refresh_table()
 
                 def _srv_menu(ev, server_id=sv):
-                    m = tk.Menu(self, tearoff=0, bg='#2c313a', fg='#abb2bf')
+                    m = tk.Menu(self, tearoff=0, bg=self.theme['panel'],
+                                fg=self.theme['fg'],
+                                activebackground=self.theme.get('btn_bg', self.theme['border']),
+                                activeforeground='#ffffff')
                     m.add_command(
                         label=_('▶ Escanear solo servidor #%d') % server_id,
                         command=lambda: self._start_scan(override_servers=[server_id]))
@@ -750,7 +756,7 @@ class IntelTab(ttk.Frame):
     def _open_key_dialog(self):
         win = tk.Toplevel(self)
         win.title(_('Last Z Radar — API Key (privada)'))
-        win.configure(bg='#282c34')
+        win.configure(bg=self.theme['bg'])
         win.resizable(False, False)
         win.transient(self.winfo_toplevel())
         win.grab_set()
@@ -836,7 +842,9 @@ class IntelTab(ttk.Frame):
         if not a:
             return
         hx, hy = a.get('hive_x'), a.get('hive_y')
-        menu = tk.Menu(self, tearoff=0, bg='#2c313a', fg='#abb2bf')
+        menu = tk.Menu(self, tearoff=0, bg=self.theme['panel'], fg=self.theme['fg'],
+                       activebackground=self.theme.get('btn_bg', self.theme['border']),
+                       activeforeground='#ffffff')
         menu.add_command(label=_('Abrir dossier'),
                          command=lambda: self._open_alliance_dossier(iid))
         menu.add_command(label=_('Copiar resumen'),
@@ -865,10 +873,11 @@ class IntelTab(ttk.Frame):
         ally = self.cache.get_alliance(alliance_id, max_age_sec=0)
         if not ally:
             return
+        T = self.theme
         win = tk.Toplevel(self)
         win.title('[%s] %s — Srv #%d' % (ally['tag'], ally['name'], ally['server']))
         win.geometry('980x640')
-        win.configure(bg='#282c34')
+        win.configure(bg=T['bg'])
 
         members = sorted(
             [m for m in (ally.get('members') or []) if isinstance(m, dict)],
@@ -880,13 +889,14 @@ class IntelTab(ttk.Frame):
         rk_s = ('  ·  Rank #%d' % ally['srv_rank']) if ally.get('srv_rank') else ''
         age_s = ir.fmt_age(ally.get('radar_updated_at') or ally.get('fetched_at'))
 
-        hdr = tk.Frame(win, bg='#21252b', padx=12, pady=10)
+        hdr = tk.Frame(win, bg=T['field'], padx=12, pady=10,
+                       highlightthickness=1, highlightbackground=T['border'])
         hdr.pack(fill='x', padx=8, pady=(8, 4))
         tk.Label(
             hdr,
             text='[%s] %s   ·   Server #%d%s   ·   Radar: %s' % (
                 ally['tag'], ally['name'], ally['server'], rk_s, age_s),
-            bg='#21252b', fg='#61afef', font=('Segoe UI', 12, 'bold'),
+            bg=T['field'], fg=T['accent'], font=('Segoe UI', 12, 'bold'),
         ).pack(anchor='w')
         hive_txt = ('  |  Hive: %s' % ir.format_game_coords(hx, hy)) if hx is not None else ''
         tk.Label(
@@ -894,13 +904,13 @@ class IntelTab(ttk.Frame):
             text=_('Poder: %s  |  Miembros: %d/%d  |  Matanzas: %s  |  Líder: %s%s') % (
                 ir.fmt_power(ally['power']), ally['member_count'], ally['max_members'],
                 ir.fmt_power(ally['total_kills']), ally['leader'] or '—', hive_txt),
-            bg='#21252b', fg='#abb2bf', font=('Segoe UI', 9),
+            bg=T['field'], fg=T['fg'], font=('Segoe UI', 9),
         ).pack(anchor='w', pady=(3, 0))
         tk.Label(
             hdr,
             text=_('Distribución HQ (Prom %.1f · Máx %d):  %s') % (
                 hd['avg'], hd['max'], hd['detail']),
-            bg='#21252b', fg='#e5c07b', font=('Segoe UI', 9, 'bold'),
+            bg=T['field'], fg=T['warn'], font=('Segoe UI', 9, 'bold'),
         ).pack(anchor='w', pady=(4, 0))
 
         act = ttk.Frame(win)
@@ -1147,7 +1157,9 @@ class IntelTab(ttk.Frame):
             m = mem_by_uid.get(iid) or {}
             mx, my = m.get('x'), m.get('y')
             srv = ally['server']
-            menu = tk.Menu(win, tearoff=0, bg='#2c313a', fg='#abb2bf')
+            menu = tk.Menu(win, tearoff=0, bg=T['panel'], fg=T['fg'],
+                           activebackground=T.get('btn_bg', T['border']),
+                           activeforeground='#ffffff')
             menu.add_command(
                 label=_('🔍 Ver Ficha + Tropas / 4 Escuadrones'),
                 command=lambda: open_member_uid(iid))
@@ -1199,14 +1211,15 @@ class IntelTab(ttk.Frame):
         tk.Label(
             win,
             text=_('Clic derecho en cualquier miembro -> copiar coordenadas para el juego o abrir en mapa · Doble clic -> ver tropas y 4 escuadrones.'),
-            bg='#282c34', fg='#7f848e', font=('Segoe UI', 8), anchor='w',
+            bg=T['bg'], fg=T['dim'], font=('Segoe UI', 8), anchor='w',
         ).pack(fill='x', padx=10, pady=(0, 6))
 
     def _open_player_card(self, p):
+        T = self.theme
         win = tk.Toplevel(self)
         win.title('%s — Srv #%s' % (p.get('name', '?'), p.get('server', '?')))
         win.geometry('800x600')
-        win.configure(bg='#282c34')
+        win.configure(bg=T['bg'])
 
         raw = p.get('raw') if isinstance(p.get('raw'), dict) else {}
         loc = raw.get('location') if isinstance(raw.get('location'), dict) else {}
@@ -1218,7 +1231,8 @@ class IntelTab(ttk.Frame):
         c_short = ir.format_game_coords(px, py)
         c_full = ir.format_game_coords(px, py, server=srv)
 
-        hdr = tk.Frame(win, bg='#21252b', padx=12, pady=10)
+        hdr = tk.Frame(win, bg=T['field'], padx=12, pady=10,
+                       highlightthickness=1, highlightbackground=T['border'])
         hdr.pack(fill='x', padx=8, pady=(8, 4))
         tag = ('[%s] ' % p['alliance_tag']) if p.get('alliance_tag') else ''
         vip_s = (' · VIP %s' % p['vip']) if p.get('vip') else ''
@@ -1228,7 +1242,7 @@ class IntelTab(ttk.Frame):
             text='%s%s   ·   HQ%s%s · Srv #%s · %s · Radar: %s' % (
                 tag, p.get('name', '?'), p.get('hq_level', '?'), vip_s,
                 srv, c_short, age_s),
-            bg='#21252b', fg='#c678dd', font=('Segoe UI', 12, 'bold'),
+            bg=T['field'], fg='#c678dd', font=('Segoe UI', 12, 'bold'),
         ).pack(anchor='w')
 
         sh_str = '🛡 ON' if p.get('shield_active') else 'off'
@@ -1245,11 +1259,11 @@ class IntelTab(ttk.Frame):
                 ir.fmt_power(p.get('power', 0)), ir.fmt_power(p.get('max_power', 0)),
                 ir.fmt_power(p.get('kills', 0)), ir.fmt_power(p.get('troops_lost', 0)),
                 p.get('battles_won', 0), p.get('battles_lost', 0), sh_str, vis_str),
-            bg='#21252b', fg='#abb2bf', font=('Segoe UI', 9),
+            bg=T['field'], fg=T['fg'], font=('Segoe UI', 9),
         ).pack(anchor='w', pady=(3, 0))
 
         # Desglose de poder
-        br = tk.Frame(win, bg='#282c34')
+        br = tk.Frame(win, bg=T['bg'])
         br.pack(fill='x', padx=8, pady=4)
         for lbl, key, col in (
             (_('Ejército'), 'army_power', '#e06c75'),
@@ -1258,11 +1272,12 @@ class IntelTab(ttk.Frame):
             (_('Tech'), 'science_power', '#98c379'),
             (_('Edificios'), 'building_power', '#c678dd'),
         ):
-            c = tk.Frame(br, bg='#21252b', padx=10, pady=6)
+            c = tk.Frame(br, bg=T['panel'], padx=10, pady=6,
+                         highlightthickness=1, highlightbackground=T['border'])
             c.pack(side='left', fill='x', expand=True, padx=2)
-            tk.Label(c, text=lbl, bg='#21252b', fg='#7f848e',
+            tk.Label(c, text=lbl, bg=T['panel'], fg=T['dim'],
                      font=('Segoe UI', 8)).pack()
-            tk.Label(c, text=ir.fmt_power(p.get(key, 0)), bg='#21252b', fg=col,
+            tk.Label(c, text=ir.fmt_power(p.get(key, 0)), bg=T['panel'], fg=col,
                      font=('Segoe UI', 11, 'bold')).pack()
 
         prev = p.get('previous_names') or []
@@ -1270,14 +1285,14 @@ class IntelTab(ttk.Frame):
             tk.Label(
                 win,
                 text=_('Nombres anteriores: ') + ', '.join(str(x) for x in prev[:10]),
-                bg='#282c34', fg='#7f848e', font=('Segoe UI', 9), anchor='w',
+                bg=T['bg'], fg=T['dim'], font=('Segoe UI', 9), anchor='w',
             ).pack(fill='x', padx=10, pady=(2, 2))
 
         # Escuadrones + Tropas + Facciones
         ttk.Label(win, text=_('Escuadrones, Tipo de Tropas y Héroes (hasta 4):'),
                   font=('Segoe UI', 10, 'bold')).pack(anchor='w', padx=10, pady=(6, 2))
         txt = tk.Text(win, wrap='word', font=('Consolas', 9),
-                      bg='#21252b', fg='#abb2bf', relief='flat', padx=10, pady=8)
+                      bg=T['field'], fg=T['fg'], relief='flat', padx=10, pady=8)
         txt.tag_config('h', foreground='#e5c07b', font=('Consolas', 9, 'bold'))
         txt.tag_config('tr', foreground='#98c379', font=('Consolas', 9, 'bold'))
         txt.tag_config('fac', foreground='#61afef')
@@ -1358,10 +1373,11 @@ class IntelTab(ttk.Frame):
 
     # ---------------- Pre-screening de Solicitudes (3 fuentes) ----------------
     def _open_applicants_window(self):
+        T = self.theme
         win = tk.Toplevel(self)
         win.title(_('Pre-screening de Solicitudes — Juego + Last Z Radar + Historial local'))
         win.geometry('980x660')
-        win.configure(bg='#282c34')
+        win.configure(bg=T['bg'])
 
         # Fila 1: Verificacion manual por nombre o UID (funciona incluso sin solicitudes)
         bar1 = ttk.Frame(win)
@@ -1415,7 +1431,7 @@ class IntelTab(ttk.Frame):
         det_wrap = ttk.Frame(win)
         det_wrap.pack(fill='both', expand=True, padx=8, pady=(0, 4))
         txt = tk.Text(det_wrap, wrap='word', font=('Consolas', 9), height=11,
-                      bg='#21252b', fg='#abb2bf', relief='flat', padx=10, pady=8)
+                      bg=T['field'], fg=T['fg'], relief='flat', padx=10, pady=8)
         txt.tag_config('green', foreground='#98c379', font=('Consolas', 9, 'bold'))
         txt.tag_config('yellow', foreground='#e5c07b', font=('Consolas', 9, 'bold'))
         txt.tag_config('red', foreground='#e06c75', font=('Consolas', 9, 'bold'))

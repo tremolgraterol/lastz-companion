@@ -102,10 +102,10 @@ from reports import (
 class ScrollImgs(tk.Frame):
     """Lienzo con scroll vertical que muestra varias imagenes apiladas."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, bg='#2c313a'):
         super().__init__(parent)
         self.canvas = tk.Canvas(self, width=IMG_W + 64, highlightthickness=0,
-                                bg='#2c313a')
+                                bg=bg)
         sb = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=sb.set)
         sb.pack(side='right', fill='y')
@@ -590,7 +590,7 @@ class App(tk.Tk):
                 f, height=50, bg=T['field'], highlightthickness=1,
                 highlightbackground=T['border'], bd=0)
             hcv.pack(fill='x', padx=10, pady=(4, 2))
-            hcv.create_image(0, -17, image=self._hero_img, anchor='nw')
+            hcv.create_image(0, 0, image=self._hero_img, anchor='nw')
             badge_txt = T.get('badge_en' if lang() == 'en' else 'badge') or ''
             if badge_txt:
                 hcv.create_text(
@@ -702,16 +702,16 @@ class App(tk.Tk):
 
         tk.Label(
             h_in, text=_('Últimos eventos del bot (en vivo):'),
-            font=('Segoe UI', 8, 'bold'), bg='#2c313a', fg='#9aa2b1', anchor='w'
+            font=('Segoe UI', 8, 'bold'), bg=T['panel'], fg=T['dim'], anchor='w'
         ).pack(fill='x', padx=8, pady=(4, 2))
         self.txt_recent = tk.Text(
-            h_in, height=4, bg='#21252b', fg='#abb2bf',
+            h_in, height=4, bg=T['field'], fg=T['fg'],
             font=('Consolas', 8), relief='flat', wrap='word',
             padx=6, pady=3, state='disabled')
-        self.txt_recent.tag_configure('ok', foreground='#98c379')
-        self.txt_recent.tag_configure('chat', foreground='#61afef')
-        self.txt_recent.tag_configure('alert', foreground='#e06c75')
-        self.txt_recent.tag_configure('dim', foreground='#7f848e')
+        self.txt_recent.tag_configure('ok', foreground=T['ok'])
+        self.txt_recent.tag_configure('chat', foreground=T['cyan'])
+        self.txt_recent.tag_configure('alert', foreground=T['danger'])
+        self.txt_recent.tag_configure('dim', foreground=T['dim'])
         self.txt_recent.pack(fill='both', expand=True, padx=8, pady=(0, 8))
 
     def _jump_to_report_filter(self, fk):
@@ -796,7 +796,7 @@ class App(tk.Tk):
         split = int(w * r)
         cv.create_rectangle(0, 0, split, h, fill='#98c379', outline='')
         cv.create_rectangle(split, 0, w, h, fill='#e06c75', outline='')
-        cv.create_line(split, 0, split, h, fill='#21252b', width=2)
+        cv.create_line(split, 0, split, h, fill=self.theme['field'], width=2)
 
     def _rank_pct(self, rank, total):
         if not rank or not total or total <= 0:
@@ -1402,19 +1402,20 @@ class App(tk.Tk):
         self.lbl_inf.pack(side='right')
 
         # Barra KPI clickable con conteos por estado
+        T = self.theme
         kpi_bar = ttk.Frame(f)
         kpi_bar.pack(fill='x', padx=8, pady=(2, 5))
         self._inf_kpi_widgets = {}
         for idx, (fk, _ck, title, col) in enumerate(self.INF_KPI_DEFS):
             kpi_bar.columnconfigure(idx, weight=1)
-            box = tk.Frame(kpi_bar, bg='#2c313a', highlightthickness=1,
-                           highlightbackground='#3b4048', cursor='hand2')
+            box = tk.Frame(kpi_bar, bg=T['panel'], highlightthickness=1,
+                           highlightbackground=T['border'], cursor='hand2')
             box.grid(row=0, column=idx, sticky='nsew', padx=2)
             lv = tk.Label(box, text='0', font=('Segoe UI', 11, 'bold'),
-                          bg='#2c313a', fg=col, padx=4, pady=1, cursor='hand2')
+                          bg=T['panel'], fg=col, padx=4, pady=1, cursor='hand2')
             lv.pack(fill='x')
             lt = tk.Label(box, text=title, font=('Segoe UI', 8),
-                          bg='#2c313a', fg='#abb2bf', padx=4, pady=1, cursor='hand2')
+                          bg=T['panel'], fg=T['fg'], padx=4, pady=1, cursor='hand2')
             lt.pack(fill='x')
             for w_click in (box, lv, lt):
                 w_click.bind('<Button-1>',
@@ -1711,16 +1712,21 @@ class App(tk.Tk):
 
         # Actualizar conteos y resalte de la barra KPI de Informes
         if hasattr(self, '_inf_kpi_widgets'):
+            T = self.theme
             kcnt = report_kpi_counts(self._vs_rows)
             kcnt['ex'] = len(getattr(self, '_ex_rows', []))
             for k_fk, ck, _ttl, _col in self.INF_KPI_DEFS:
                 box, lv, lt, _c = self._inf_kpi_widgets[k_fk]
                 lv.config(text=str(kcnt.get(ck, 0)))
                 active = (fk == k_fk)
+                bg_c = T.get('btn_bg', T['panel']) if active else T['panel']
                 box.config(
-                    highlightbackground='#61afef' if active else '#3b4048',
+                    bg=bg_c,
+                    highlightbackground=T['accent'] if active else T['border'],
                     highlightthickness=2 if active else 1,
                 )
+                lv.config(bg=bg_c)
+                lt.config(bg=bg_c, fg=T.get('btn_fg', T['fg']) if active else T['fg'])
 
         def _match_q(r):
             if not q:
@@ -2063,9 +2069,11 @@ class App(tk.Tk):
             self._show_player_menu(event, r)
 
     def _show_player_menu(self, event, row):
+        T = self.theme
         det = player_detail(RANK, row, lang=lang())
-        menu = tk.Menu(self, tearoff=0, bg='#2c313a', fg='#abb2bf',
-                       activebackground='#3e4451', activeforeground='#ffffff')
+        menu = tk.Menu(self, tearoff=0, bg=T['panel'], fg=T['fg'],
+                       activebackground=T.get('btn_bg', T['border']),
+                       activeforeground='#ffffff')
         menu.add_command(
             label=_('🔎 Abrir ficha del jugador'),
             command=lambda: self._open_player_card(row))
@@ -2085,10 +2093,11 @@ class App(tk.Tk):
             menu.grab_release()
 
     def _open_player_card(self, row):
+        T = self.theme
         det = player_detail(RANK, row, lang=lang())
         win = tk.Toplevel(self)
         win.title('%s — %s' % (_('Ficha del jugador'), det['nombre']))
-        win.configure(bg='#282c34')
+        win.configure(bg=T['bg'])
         win.geometry('720x520')
         win.minsize(600, 420)
         win.transient(self)
@@ -2103,13 +2112,13 @@ class App(tk.Tk):
                 pass
 
         # Cabecera del jugador
-        hdr = tk.Frame(win, bg='#21252b', highlightthickness=1,
-                       highlightbackground='#3b4048')
+        hdr = tk.Frame(win, bg=T['field'], highlightthickness=1,
+                       highlightbackground=T['border'])
         hdr.pack(fill='x', padx=10, pady=(10, 6))
-        top_row = tk.Frame(hdr, bg='#21252b')
+        top_row = tk.Frame(hdr, bg=T['field'])
         top_row.pack(fill='x', padx=10, pady=(8, 2))
         tk.Label(top_row, text=det['nombre'], font=('Segoe UI', 16, 'bold'),
-                 bg='#21252b', fg='#ffffff', anchor='w').pack(side='left')
+                 bg=T['field'], fg='#ffffff', anchor='w').pack(side='left')
         est_colors = {
             'elite': '#e5c07b', 'eficiente': '#61afef', 'activo': '#98c379',
             'medio': '#d19a66', 'sin_aporte': '#e06c75', 'inactivo': '#be5046',
@@ -2117,20 +2126,20 @@ class App(tk.Tk):
         }
         ecol = est_colors.get(row.get('estado_key', ''), '#61afef')
         tk.Label(top_row, text=det['estado'], font=('Segoe UI', 10, 'bold'),
-                 bg='#2c313a', fg=ecol, padx=8, pady=2).pack(side='right')
+                 bg=T['panel'], fg=ecol, padx=8, pady=2).pack(side='right')
         meta_parts = [det['rango'], det['hq']]
         if det['uid']:
             meta_parts.append('UID: %s' % det['uid'])
         if det['last_pres']:
             meta_parts.append('%s %s' % (_('Última presencia:'), det['last_pres']))
         tk.Label(hdr, text='  ·  '.join(meta_parts), font=('Segoe UI', 9),
-                 bg='#21252b', fg='#9aa2b1', anchor='w').pack(
+                 bg=T['field'], fg=T['dim'], anchor='w').pack(
             fill='x', padx=10, pady=(0, 6 if det.get('cur_location') else 8))
         if det.get('cur_location'):
             tk.Label(
                 hdr,
                 text='📍 %s %s' % (_('Ahora en:'), det['cur_location']),
-                font=('Segoe UI', 9, 'bold'), bg='#21252b', fg='#e5c07b',
+                font=('Segoe UI', 9, 'bold'), bg=T['field'], fg='#e5c07b',
                 anchor='w').pack(fill='x', padx=10, pady=(0, 8))
 
         # 6 tarjetas KPI del jugador
@@ -2147,12 +2156,12 @@ class App(tk.Tk):
         ]
         for i, (t_lbl, t_val, t_col) in enumerate(tiles):
             kpi_fr.columnconfigure(i, weight=1, uniform='pk')
-            b = tk.Frame(kpi_fr, bg='#2c313a', highlightthickness=1,
-                         highlightbackground='#3b4048')
+            b = tk.Frame(kpi_fr, bg=T['panel'], highlightthickness=1,
+                         highlightbackground=T['border'])
             b.grid(row=0, column=i, sticky='nsew', padx=2)
-            tk.Label(b, text=t_lbl, font=('Segoe UI', 8), bg='#2c313a',
-                     fg='#9aa2b1', padx=4, pady=2).pack(fill='x')
-            tk.Label(b, text=t_val, font=('Segoe UI', 10, 'bold'), bg='#2c313a',
+            tk.Label(b, text=t_lbl, font=('Segoe UI', 8), bg=T['panel'],
+                     fg=T['dim'], padx=4, pady=2).pack(fill='x')
+            tk.Label(b, text=t_val, font=('Segoe UI', 10, 'bold'), bg=T['panel'],
                      fg=t_col, padx=4, pady=3).pack(fill='x')
 
         # Dos tablas de historial lado a lado
@@ -2204,10 +2213,10 @@ class App(tk.Tk):
             ))
 
         # Barra inferior de copiar y cerrar
-        foot = tk.Frame(win, bg='#282c34')
+        foot = tk.Frame(win, bg=T['bg'])
         foot.pack(fill='x', padx=10, pady=(2, 10))
         lbl_fb = tk.Label(foot, text='', font=('Segoe UI', 9, 'bold'),
-                          bg='#282c34', fg='#98c379')
+                          bg=T['bg'], fg=T['ok'])
         ttk.Button(
             foot, text=_('📋 Copiar nombre'),
             command=lambda: self._copy_to_clipboard(det['nombre'], lbl_fb)
@@ -2320,21 +2329,22 @@ class App(tk.Tk):
     # ================= TAB TECH (asesor privado — nunca al chat) =================
     TECH_COLS = [
         ('nombre', _('Rama'), 185),
-        ('pro', _('Progreso'), 68),
+        ('pro', _('Progreso'), 120),
         ('stage', _('Etapa'), 64),
-        ('badges_lbl', _('Costo'), 102),
-        ('status_lbl', _('Estado'), 92),
+        ('badges_lbl', _('Costo'), 104),
+        ('status_lbl', _('Estado'), 98),
         ('note', _('Guía / Prioridad'), 300),
     ]
 
     def _tab_tech(self, nb):
+        T = self.theme
         f = ttk.Frame(nb)
         nb.add(f, text=_('  🔬 Tech  '))
         top = ttk.Frame(f)
         top.pack(fill='x', padx=10, pady=(8, 4))
         self.lbl_tech_meta = ttk.Label(
             top, text=_('Asesor privado de tecnología (nunca se envía al chat)'),
-            foreground='#7f848e')
+            foreground=T['dim'])
         self.lbl_tech_meta.pack(side='left')
         ttk.Button(top, text=_('Actualizar'),
                    command=self._load_tech).pack(side='right')
@@ -2343,38 +2353,103 @@ class App(tk.Tk):
             command=lambda: self._open_url('https://lastz.stresswar.com/research')
         ).pack(side='right', padx=(0, 6))
 
-        rec_box = ttk.LabelFrame(f, text=_('Recomendación de hoy (según tus ramas reales y el manual)'))
-        rec_box.pack(fill='x', padx=10, pady=(2, 6))
+        # Franja KPI clickable (5 tarjetas con barra de progreso global)
+        kpi_fr = ttk.Frame(f)
+        kpi_fr.pack(fill='x', padx=10, pady=(2, 6))
+        self._tech_filter = 'all'
+        self._tech_kpi_widgets = {}
+        self._tech_avg_pct = 0.0
+        kpi_defs = [
+            ('all', _('Progreso global'), T['accent']),
+            ('done', _('Completadas'), T['ok']),
+            ('priority', _('Prioridad'), T['warn']),
+            ('active_hold', _('En curso / Espera'), T['cyan']),
+            ('locked', _('Bloqueadas'), T['dim']),
+        ]
+        for idx, (fk, title, col) in enumerate(kpi_defs):
+            kpi_fr.columnconfigure(idx, weight=1, uniform='tkpi')
+            box = tk.Frame(kpi_fr, bg=T['panel'], highlightthickness=1,
+                           highlightbackground=T['border'], cursor='hand2')
+            box.grid(row=0, column=idx, sticky='nsew', padx=3)
+            lv = tk.Label(box, text='—', font=('Segoe UI', 13, 'bold'),
+                          bg=T['panel'], fg=col, padx=6, pady=0, cursor='hand2')
+            lv.pack(fill='x', pady=(4, 0))
+            lt = tk.Label(box, text=title, font=('Segoe UI', 8),
+                          bg=T['panel'], fg=T['fg'], padx=6, pady=0, cursor='hand2')
+            lt.pack(fill='x', pady=(0, 4))
+            bar_cv = None
+            if fk == 'all':
+                bar_cv = tk.Canvas(box, height=5, bg=T['field'], highlightthickness=0)
+                bar_cv.pack(fill='x', padx=8, pady=(0, 5))
+                bar_cv.bind('<Configure>', lambda _e: self._draw_tech_bar())
+                self._tech_bar_cv = bar_cv
+            for w_c in (box, lv, lt) + ((bar_cv,) if bar_cv else ()):
+                w_c.bind('<Button-1>', lambda _e, k=fk: self._toggle_tech_filter(k))
+            self._tech_kpi_widgets[fk] = (box, lv, lt, col)
+
+        rec_box = ttk.LabelFrame(
+            f, text=_('Recomendación de hoy (según tus ramas reales y el manual)'))
+        rec_box.pack(fill='x', padx=10, pady=(0, 6))
+        rec_card = tk.Frame(rec_box, bg=T['panel'], highlightthickness=1,
+                            highlightbackground=T['border'])
+        rec_card.pack(fill='x', padx=4, pady=4)
+        self._tech_rec_bar = tk.Frame(rec_card, bg=T['warn'], width=4)
+        self._tech_rec_bar.pack(side='left', fill='y')
+        rec_body = tk.Frame(rec_card, bg=T['panel'])
+        rec_body.pack(side='left', fill='both', expand=True)
         self.lbl_tech_head = tk.Label(
-            rec_box, text='—', anchor='w', justify='left',
-            font=('Segoe UI', 10, 'bold'), bg='#2c313a', fg='#e5c07b',
-            padx=10, pady=4)
-        self.lbl_tech_head.pack(fill='x', pady=(2, 0))
+            rec_body, text='—', anchor='w', justify='left',
+            font=('Segoe UI', 10, 'bold'), bg=T['panel'], fg=T['warn'],
+            padx=10, pady=2)
+        self.lbl_tech_head.pack(fill='x', pady=(4, 0))
         self.lbl_tech_rec = tk.Label(
-            rec_box, text='', anchor='nw', justify='left',
-            font=('Segoe UI', 9), bg='#2c313a', fg='#abb2bf',
-            padx=10, pady=4, wraplength=860)
+            rec_body, text='', anchor='nw', justify='left',
+            font=('Segoe UI', 9), bg=T['panel'], fg=T['fg'],
+            padx=10, pady=2, wraplength=880)
         self.lbl_tech_rec.pack(fill='x', pady=(0, 4))
 
         self._tech_rows = []
         self._tech_sort = ('order', False)
-        tv = ttk.Treeview(f, columns=[c[0] for c in self.TECH_COLS],
+        wrap = ttk.Frame(f)
+        wrap.pack(fill='both', expand=True, padx=10, pady=(0, 6))
+        tv = ttk.Treeview(wrap, columns=[c[0] for c in self.TECH_COLS],
                           show='headings', height=13)
-        tv.tag_configure('done', foreground='#98c379')
-        tv.tag_configure('priority', foreground='#e5c07b')
-        tv.tag_configure('active', foreground='#61afef')
-        tv.tag_configure('hold', foreground='#d19a66')
-        tv.tag_configure('open', foreground='#abb2bf')
-        tv.tag_configure('locked', foreground='#5c6370')
+        tv.tag_configure('done', foreground=T['ok'])
+        tv.tag_configure('priority', foreground=T['warn'])
+        tv.tag_configure('active', foreground=T['cyan'])
+        tv.tag_configure('hold', foreground='#e59a66')
+        tv.tag_configure('open', foreground=T['fg'])
+        tv.tag_configure('locked', foreground=T['dim'])
         for cid, label, w in self.TECH_COLS:
             tv.heading(cid, text=label,
                        command=lambda c=cid: self._sort_tech(c))
             tv.column(cid, width=w,
-                      anchor='w' if cid in ('nombre', 'note') else 'center',
+                      anchor='w' if cid in ('nombre', 'pro', 'note') else 'center',
                       stretch=(cid == 'note'))
-        tv.pack(fill='both', expand=True, padx=6, pady=(0, 6))
+        sb_t = ttk.Scrollbar(wrap, orient='vertical', command=tv.yview)
+        tv.configure(yscrollcommand=sb_t.set)
+        sb_t.pack(side='right', fill='y')
+        tv.pack(side='left', fill='both', expand=True)
         self.tv_tech = tv
         self._load_tech()
+
+    def _draw_tech_bar(self):
+        cv = getattr(self, '_tech_bar_cv', None)
+        if not cv:
+            return
+        cv.delete('all')
+        w = max(cv.winfo_width(), 1)
+        pct = max(0.0, min(1.0, float(getattr(self, '_tech_avg_pct', 0.0)) / 100.0))
+        if pct > 0:
+            cv.create_rectangle(0, 0, max(4, int(w * pct)), 5,
+                                fill=self.theme['accent'], outline='')
+
+    def _toggle_tech_filter(self, fk):
+        if fk == 'all' or self._tech_filter == fk:
+            self._tech_filter = 'all'
+        else:
+            self._tech_filter = fk
+        self._render_tech()
 
     def _open_url(self, url):
         try:
@@ -2392,6 +2467,7 @@ class App(tk.Tk):
 
     def _load_tech(self):
         import json as _j
+        T = self.theme
         tabs, hq, ts = {}, 0, 0
         try:
             st = _j.load(open(os.path.join(RANK, '.watch_state.json'),
@@ -2403,9 +2479,10 @@ class App(tk.Tk):
             pass
         ui_lang = 'en' if lang() == 'en' else 'es'
         adv = science_advice(tabs, hq_level=hq, lang=ui_lang)
-        self.lbl_tech_head.config(
-            text=adv['headline'],
-            fg='#98c379' if adv['is_badge_day'] else '#e5c07b')
+        acc_col = T['ok'] if adv['is_badge_day'] else T['warn']
+        self.lbl_tech_head.config(text=adv['headline'], fg=acc_col)
+        if hasattr(self, '_tech_rec_bar'):
+            self._tech_rec_bar.config(bg=acc_col)
         self.lbl_tech_rec.config(
             text='\n'.join('• ' + r for r in adv['recommendations']))
         if ts > 0:
@@ -2423,18 +2500,69 @@ class App(tk.Tk):
     def _render_tech(self):
         if not hasattr(self, 'tv_tech'):
             return
-        rows = list(self._tech_rows)
+        T = self.theme
+        all_rows = list(self._tech_rows)
+        total = len(all_rows)
+        avg_pct = (sum(float(r.get('pro') or 0) for r in all_rows) / total) if total else 0.0
+        self._tech_avg_pct = avg_pct
+        n_done = sum(1 for r in all_rows if r.get('status_key') == 'done')
+        n_prio = sum(1 for r in all_rows if r.get('status_key') == 'priority')
+        n_act = sum(1 for r in all_rows if r.get('status_key') in ('active', 'hold', 'open'))
+        n_lock = sum(1 for r in all_rows if r.get('status_key') == 'locked')
+
+        # Actualizar tarjetas KPI y borde activo
+        if hasattr(self, '_tech_kpi_widgets'):
+            vals_map = {
+                'all': '%.1f%%' % avg_pct,
+                'done': '%d / %d' % (n_done, total) if total else '0',
+                'priority': str(n_prio),
+                'active_hold': str(n_act),
+                'locked': str(n_lock),
+            }
+            for fk, (box, lv, lt, _col) in self._tech_kpi_widgets.items():
+                lv.config(text=vals_map.get(fk, '0'))
+                active = (self._tech_filter == fk)
+                bg_c = T.get('btn_bg', T['panel']) if active else T['panel']
+                box.config(
+                    bg=bg_c,
+                    highlightbackground=T['accent'] if active else T['border'],
+                    highlightthickness=2 if active else 1,
+                )
+                lv.config(bg=bg_c)
+                lt.config(bg=bg_c, fg=T.get('btn_fg', T['fg']) if active else T['fg'])
+            self._draw_tech_bar()
+
+        # Aplicar filtro activo de KPI
+        flt = getattr(self, '_tech_filter', 'all')
+        if flt == 'done':
+            rows = [r for r in all_rows if r.get('status_key') == 'done']
+        elif flt == 'priority':
+            rows = [r for r in all_rows if r.get('status_key') == 'priority']
+        elif flt == 'active_hold':
+            rows = [r for r in all_rows if r.get('status_key') in ('active', 'hold', 'open')]
+        elif flt == 'locked':
+            rows = [r for r in all_rows if r.get('status_key') == 'locked']
+        else:
+            rows = all_rows
+
         col, desc = self._tech_sort
         if col in ('nombre', 'stage', 'badges_lbl', 'status_lbl', 'note'):
             rows.sort(key=lambda r: str(r.get(col, '')).lower(), reverse=desc)
         else:
             rows.sort(key=lambda r: (r.get(col, 0), r.get('order', 99)),
                       reverse=desc)
+        for cid, label, _w in self.TECH_COLS:
+            arrow = (' ▼' if desc else ' ▲') if cid == col else ''
+            self.tv_tech.heading(cid, text=label + arrow)
+
         self.tv_tech.delete(*self.tv_tech.get_children())
         for r in rows:
+            pct = max(0.0, min(100.0, float(r.get('pro') or 0.0)))
+            filled = int(round(pct / 12.5))
+            pbar = '%s%s %5.1f%%' % ('█' * filled, '░' * (8 - filled), pct)
             vals = (
                 r['nombre'],
-                '%.1f%%' % r['pro'],
+                pbar,
                 r['stage'],
                 r['badges_lbl'],
                 r['status_lbl'],
