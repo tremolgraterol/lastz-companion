@@ -119,7 +119,7 @@ o **[Binance Pay](https://app.binance.com/uni-qr/FNRs2Xz9)** (ID: `229027053`, 0
 <details>
 <summary>📱 Escanear QR de Binance Pay (ID: <code>229027053</code>)</summary>
 <p align="center">
-  <a href="https://app.binance.com/uni-qr/FNRs2Xz9"><img src="img/binance-pay-qr.jpeg" width="240" alt="QR Binance Pay — ID 229027053"></a>
+  <a href="https://app.binance.com/uni-qr/FNRs2Xz9"><img src="img/binance-pay-qr.jpeg?v=2" width="220" alt="QR Binance Pay — ID 229027053"></a>
 </p>
 </details>
 
