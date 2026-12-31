@@ -26,6 +26,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 [![PayPal](https://img.shields.io/badge/PayPal-Apoyar-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
+![Binance Pay](https://img.shields.io/badge/Binance_Pay-ID%20229027053-F0B90B?style=for-the-badge&logo=binance&logoColor=black)
 
 
 
@@ -450,7 +451,8 @@ Pendiente conocido: arena (5 victorias), bounty, idle rewards.
 
 **lastz-companion** es y seguirá siendo **100% gratis y de código abierto (MIT)**.
 Si a ti y a tu equipo R4/R5 les ahorra horas cada semana, puedes apoyar el
-desarrollo continuo en **[Ko-fi](https://ko-fi.com/tr3w0l)**:
+desarrollo continuo por **[Ko-fi](https://ko-fi.com/tr3w0l)**, **[PayPal](https://paypal.me/jagmediaserv)**
+o **Binance Pay** (ID: `229027053`, 0% comisión):
 
 - **Metas:** mantenimiento de CI e instaladores firmados para Windows, nuevos
   packs visuales de temporada (Temporada 3 / Temporada 4), más idiomas en la UI
@@ -463,6 +465,7 @@ desarrollo continuo en **[Ko-fi](https://ko-fi.com/tr3w0l)**:
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 [![PayPal](https://img.shields.io/badge/PayPal-Apoyar-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
+![Binance Pay](https://img.shields.io/badge/Binance_Pay-ID%20229027053-F0B90B?style=for-the-badge&logo=binance&logoColor=black)
 
 ## Enlaces del juego
 

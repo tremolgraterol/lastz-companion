@@ -569,8 +569,9 @@ ABOUT_EN = (
     'Code: github.com/tremolgraterol/lastz-companion\n'
     'Fan project — no affiliation with the game.\n\n'
     '☕ If it helps you, you can support the project:\n'
-    '   Ko-fi:   ko-fi.com/tr3w0l\n'
-    '   PayPal:  paypal.me/jagmediaserv\n')
+    '   Ko-fi:       ko-fi.com/tr3w0l\n'
+    '   PayPal:      paypal.me/jagmediaserv\n'
+    '   Binance Pay: ID 229027053\n')
 
 
 def lang():
