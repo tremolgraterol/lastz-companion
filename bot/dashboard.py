@@ -274,7 +274,7 @@ class App(tk.Tk):
             self.cmb_hdr_theme.pack(side='left', padx=(2, 6))
             self.cmb_hdr_theme.bind('<<ComboboxSelected>>', self._on_quick_theme)
             ttk.Checkbutton(
-                ctrl, text='📌', variable=self.var_pin,
+                ctrl, text='📌', variable=self.var_pin, style='Header.TCheckbutton',
                 command=lambda: self.attributes('-topmost', self.var_pin.get()),
             ).pack(side='left')
             self._hdr_cv.create_window(264, 27, window=ctrl, anchor='w')
@@ -321,7 +321,7 @@ class App(tk.Tk):
             self.cmb_hdr_theme.pack(side='left', padx=(2, 6))
             self.cmb_hdr_theme.bind('<<ComboboxSelected>>', self._on_quick_theme)
             ttk.Checkbutton(
-                head, text='📌', variable=self.var_pin,
+                head, text='📌', variable=self.var_pin, style='Header.TCheckbutton',
                 command=lambda: self.attributes('-topmost', self.var_pin.get()),
             ).pack(side='left', padx=(0, 4))
             self.chips = {}
@@ -402,61 +402,102 @@ class App(tk.Tk):
         BTN_HOVER = T.get('btn_hover', BORDER)
         BTN_BORDER = T.get('btn_border', BORDER)
         BTN_FG = T.get('btn_fg', FG)
+        # En tema 'clam', cualquier widget sin lightcolor/darkcolor hereda
+        # biseles 3D blancos/grises gruesos (2px). Fijarlos en '.' y por widget
+        # deja bordes planos, finos (1px) y limpios en toda la UI.
         s.configure('.', background=BG, foreground=FG,
-                    fieldbackground=FIELD, bordercolor=BORDER)
+                    fieldbackground=FIELD, bordercolor=BORDER,
+                    lightcolor=BG, darkcolor=BG, troughcolor=BG,
+                    focuscolor=BG)
         s.configure('TFrame', background=BG)
         s.configure('TLabel', background=BG, foreground=FG)
+        s.configure('TSeparator', background=BORDER)
         s.configure('TButton', background=BTN_BG, foreground=BTN_FG,
-                    padding=(14, 6), borderwidth=1,
+                    padding=(14, 5), borderwidth=1, relief='solid',
                     bordercolor=BTN_BORDER,
-                    lightcolor=BTN_BORDER, darkcolor=BTN_BG)
+                    lightcolor=BTN_BG, darkcolor=BTN_BG,
+                    focuscolor=BTN_BG)
         s.map('TButton',
               background=[('active', BTN_HOVER), ('pressed', ACCENT), ('disabled', FIELD)],
               bordercolor=[('active', ACCENT), ('pressed', ACCENT), ('disabled', BORDER)],
-              lightcolor=[('active', ACCENT), ('pressed', ACCENT), ('disabled', FIELD)],
+              lightcolor=[('active', BTN_HOVER), ('pressed', ACCENT), ('disabled', FIELD)],
               darkcolor=[('active', BTN_HOVER), ('pressed', ACCENT), ('disabled', FIELD)],
+              focuscolor=[('active', BTN_HOVER), ('pressed', ACCENT)],
               foreground=[('pressed', ON_ACCENT), ('disabled', DIM)])
-        s.configure('TNotebook', background=BG, borderwidth=0,
-                    bordercolor=BORDER, tabmargins=(6, 6, 6, 0))
+        s.configure('TNotebook', background=BG, borderwidth=1,
+                    bordercolor=BORDER, lightcolor=BG, darkcolor=BG,
+                    tabmargins=(6, 6, 6, 0))
         # clam dibuja borde 3D con lightcolor/darkcolor y da padding
         # distinto a la tab seleccionada -> planas y padding uniforme
         s.configure('TNotebook.Tab', background=PANEL, foreground=DIM,
-                    padding=(20, 9), font=('Segoe UI', 10),
+                    padding=(20, 8), font=('Segoe UI', 10),
+                    borderwidth=1, focuscolor=PANEL,
                     lightcolor=PANEL, darkcolor=PANEL,
                     bordercolor=BORDER)
         s.map('TNotebook.Tab',
               background=[('selected', ACCENT), ('active', FIELD)],
               lightcolor=[('selected', ACCENT), ('active', FIELD)],
               darkcolor=[('selected', ACCENT), ('active', FIELD)],
-              bordercolor=[('selected', ACCENT)],
+              focuscolor=[('selected', ACCENT), ('active', FIELD)],
+              bordercolor=[('selected', ACCENT), ('active', BORDER)],
               foreground=[('selected', ON_ACCENT), ('active', FG)],
-              padding=[('selected', (20, 9)), ('!selected', (20, 9))])
+              padding=[('selected', (20, 8)), ('!selected', (20, 8))])
         s.configure('Treeview', background=FIELD, fieldbackground=FIELD,
-                    foreground=FG, rowheight=24, borderwidth=0)
+                    foreground=FG, rowheight=24, borderwidth=1,
+                    bordercolor=BORDER, lightcolor=FIELD, darkcolor=FIELD)
         s.map('Treeview',
               background=[('selected', ACCENT)],
               foreground=[('selected', ON_ACCENT)])
         s.configure('Heading', background=PANEL, foreground=FG,
                     font=('Segoe UI', 9, 'bold'), relief='flat',
+                    borderwidth=1, bordercolor=BORDER,
+                    lightcolor=PANEL, darkcolor=PANEL,
                     padding=(4, 5))
         s.map('Heading', background=[('active', FIELD)])
         s.configure('TLabelframe', background=BG, foreground=DIM,
-                    bordercolor=BORDER)
+                    borderwidth=1, relief='solid',
+                    bordercolor=BORDER, lightcolor=BG, darkcolor=BG)
         s.configure('TLabelframe.Label', background=BG, foreground=DIM,
                     font=('Segoe UI', 9, 'bold'))
         s.configure('TScrollbar', background=PANEL, troughcolor=BG,
-                    bordercolor=BG, arrowcolor=FG)
+                    bordercolor=BG, lightcolor=PANEL, darkcolor=PANEL,
+                    arrowcolor=DIM, borderwidth=0)
+        s.map('TScrollbar',
+              background=[('active', BTN_BG), ('pressed', ACCENT)])
         s.configure('TCombobox', fieldbackground=FIELD,
                     background=PANEL, foreground=FG, arrowcolor=FG,
-                    bordercolor=BORDER, lightcolor=PANEL, darkcolor=PANEL)
+                    borderwidth=1, bordercolor=BORDER,
+                    lightcolor=FIELD, darkcolor=FIELD)
         s.map('TCombobox',
               fieldbackground=[('readonly', FIELD), ('disabled', PANEL)],
               foreground=[('readonly', FG)],
-              background=[('readonly', PANEL), ('active', BORDER)],
+              background=[('readonly', PANEL), ('active', BTN_BG)],
+              bordercolor=[('active', ACCENT), ('focus', ACCENT)],
               selectbackground=[('readonly', FIELD)],
               selectforeground=[('readonly', FG)])
         s.configure('TEntry', fieldbackground=FIELD, foreground=FG,
-                    insertcolor=FG, bordercolor=BORDER)
+                    insertcolor=FG, borderwidth=1,
+                    bordercolor=BORDER, lightcolor=FIELD, darkcolor=FIELD)
+        s.map('TEntry', bordercolor=[('focus', ACCENT)])
+        s.configure('TCheckbutton', background=BG, foreground=FG,
+                    indicatorbackground=FIELD, indicatorforeground=ACCENT,
+                    upperbordercolor=BORDER, lowerbordercolor=BORDER,
+                    lightcolor=BG, darkcolor=BG, focuscolor=BG)
+        s.map('TCheckbutton',
+              background=[('active', BG)],
+              indicatorbackground=[('selected', BTN_BG), ('active', PANEL)],
+              upperbordercolor=[('active', ACCENT)],
+              lowerbordercolor=[('active', ACCENT)])
+        hdr_bg = FIELD if (T.get('banner_path') and os.path.exists(T['banner_path'])) else BG
+        s.configure('Header.TCheckbutton', background=hdr_bg, foreground=FG,
+                    indicatorbackground=FIELD, indicatorforeground=ACCENT,
+                    upperbordercolor=BORDER, lowerbordercolor=BORDER,
+                    lightcolor=hdr_bg, darkcolor=hdr_bg, focuscolor=hdr_bg)
+        s.map('Header.TCheckbutton',
+              background=[('active', hdr_bg)],
+              indicatorbackground=[('selected', BTN_BG), ('active', PANEL)],
+              upperbordercolor=[('active', ACCENT)],
+              lowerbordercolor=[('active', ACCENT)])
         self.option_add('*TCombobox*Listbox.background', FIELD)
         self.option_add('*TCombobox*Listbox.foreground', FG)
         self.option_add('*TCombobox*Listbox.selectBackground', ACCENT)
@@ -2394,8 +2435,7 @@ class App(tk.Tk):
         rec_box = ttk.LabelFrame(
             f, text=_('Recomendación de hoy (según tus ramas reales y el manual)'))
         rec_box.pack(fill='x', padx=10, pady=(0, 6))
-        rec_card = tk.Frame(rec_box, bg=T['panel'], highlightthickness=1,
-                            highlightbackground=T['border'])
+        rec_card = tk.Frame(rec_box, bg=T['panel'], highlightthickness=0)
         rec_card.pack(fill='x', padx=4, pady=4)
         self._tech_rec_bar = tk.Frame(rec_card, bg=T['warn'], width=4)
         self._tech_rec_bar.pack(side='left', fill='y')
