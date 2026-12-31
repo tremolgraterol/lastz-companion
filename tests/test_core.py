@@ -1645,6 +1645,29 @@ class TestIntelRadar(unittest.TestCase):
         self.assertIn('__gift_fetch_ts', ls.LUA_WATCH_CLAIMS)
         self.assertIn('if #ids > 0 or hnum > 0 then', ls.LUA_WATCH_CLAIMS)
 
+        # 5. watch_alive reconoce heartbeat silencioso aunque el log tenga >90s sin ruido
+        import shutil
+        import time
+        import dashboard as dash
+        td = tempfile.mkdtemp()
+        old_hb, old_log, old_lk = dash.WATCH_HB, dash.LOG, dash.WORKER_LOCK
+        try:
+            dash.WATCH_HB = os.path.join(td, 'hb')
+            dash.LOG = os.path.join(td, 'log')
+            dash.WORKER_LOCK = os.path.join(td, 'lk')
+            with open(dash.LOG, 'w', encoding='utf-8') as f:
+                f.write('old\n')
+            stale = time.time() - 300
+            os.utime(dash.LOG, (stale, stale))
+            self.assertFalse(dash.watch_alive())
+            with open(dash.WATCH_HB, 'w', encoding='utf-8') as f:
+                f.write(str(int(time.time())))
+            self.assertTrue(dash.watch_alive())
+            self.assertLess(dash.watch_last_age(), 5)
+        finally:
+            dash.WATCH_HB, dash.LOG, dash.WORKER_LOCK = old_hb, old_log, old_lk
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

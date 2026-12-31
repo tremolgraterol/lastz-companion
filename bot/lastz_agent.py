@@ -157,6 +157,16 @@ class LastZAgent(FridaTransport):
     LUA_PRESENCE = LUA_PRESENCE
     PRESENCE_LOG = os.path.join(_RANK_DIR, 'presencia_log.csv')
     _WATCH_STATE = os.path.join(_RANK_DIR, '.watch_state.json')
+    _WATCH_HB = os.path.join(os.environ.get('TEMP', '.'), 'lastz_watch.hb')
+
+    def _touch_watch_hb(self):
+        """Heartbeat silencioso cada tick (~15s) para que el dashboard sepa
+        que watch esta vivo aunque no haya eventos que imprimir al log."""
+        try:
+            with open(self._WATCH_HB, 'w', encoding='utf-8') as f:
+                f.write('%d\n' % int(time.time()))
+        except OSError:
+            pass
 
     def _donate_lua(self):
         return LUA_DONATE_ONE.replace(
@@ -1134,10 +1144,12 @@ class LastZAgent(FridaTransport):
         tick = 0
         dismiss_ticks = 0
         last_busy = ''
+        self._touch_watch_hb()
         try:
             while True:
                 time.sleep(chat_interval)
                 tick += 1
+                self._touch_watch_hb()
                 # --- recarga en caliente de config.json / config.local.json ---
                 cfg_changed = reload_config_if_changed()
                 if cfg_changed:
@@ -1453,6 +1465,12 @@ class LastZAgent(FridaTransport):
                             dismiss_ticks = 0
         except KeyboardInterrupt:
             print('[watch] detenido', flush=True)
+        finally:
+            try:
+                if os.path.exists(self._WATCH_HB):
+                    os.remove(self._WATCH_HB)
+            except OSError:
+                pass
 
     def chatbot(self, auto=False, interval=15, rooms=('alliance', 'r4r5')):
         """Alias: solo-vigilancia de chats (mismo daemon, sin claims)."""

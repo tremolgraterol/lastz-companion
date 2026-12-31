@@ -29,6 +29,8 @@ BASE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE
 ROOT = BASE_DIR if FROZEN else os.path.abspath(os.path.join(HERE, '..'))
 RANK = os.path.join(ROOT, 'ranking')
 LOG = os.path.join(os.environ['TEMP'], 'lastz_watch.log')
+WATCH_HB = os.path.join(os.environ['TEMP'], 'lastz_watch.hb')
+WORKER_LOCK = os.path.join(os.environ['TEMP'], 'lastz_worker.lock')
 DASH_LOCK = os.path.join(os.environ['TEMP'], 'lastz_dashboard.lock')
 GAME = 'Survival.exe'
 NO_WIN = ({'creationflags': subprocess.CREATE_NO_WINDOW}
@@ -62,11 +64,41 @@ def game_state():
     return _game_misses < 3
 
 
-def watch_alive():
+def _pid_alive(pid):
     try:
-        return time.time() - os.path.getmtime(LOG) < 90
+        out = subprocess.run(
+            ['tasklist', '/FI', 'PID eq %d' % int(pid), '/NH'],
+            capture_output=True, text=True, encoding='utf-8',
+            errors='replace', timeout=5, **NO_WIN).stdout
+        return str(int(pid)) in out
     except Exception:
         return False
+
+
+def watch_last_age():
+    """Segundos desde el ultimo latido real del watch (heartbeat o log)."""
+    now = time.time()
+    ages = []
+    for p in (WATCH_HB, LOG):
+        try:
+            ages.append(max(0, int(now - os.path.getmtime(p))))
+        except Exception:
+            pass
+    return min(ages) if ages else -1
+
+
+def watch_alive():
+    """Watch vivo = heartbeat (<90s), log reciente (<90s) o PID del worker activo."""
+    age = watch_last_age()
+    if 0 <= age < 90:
+        return True
+    try:
+        pid = int(open(WORKER_LOCK, encoding='utf-8').read().strip())
+        if pid != os.getpid() and _pid_alive(pid):
+            return True
+    except Exception:
+        pass
+    return False
 
 
 def _latest_informe():
@@ -2741,11 +2773,7 @@ class App(tk.Tk):
     def _poll(self):
         game = game_state()
         watch = watch_alive()
-        now = time.time()
-        try:
-            age = int(now - os.path.getmtime(LOG))
-        except Exception:
-            age = -1
+        age = watch_last_age()
 
         self._set_card(self.card_game,
                        _('CORRIENDO') if game else _('CERRADO'),
