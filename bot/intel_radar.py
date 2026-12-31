@@ -1609,6 +1609,7 @@ th,td{{padding:8px 10px;border-bottom:1px solid #323844;text-align:left;}}
 th{{background:#21252b;color:#e5c07b;position:sticky;top:0;}}
 td.num{{text-align:right;font-variant-numeric:tabular-nums;}}
 tr:hover{{background:#2f3542;}}
+.footer{{margin-top:20px;padding-top:12px;border-top:1px solid #323844;color:#7f848e;font-size:12px;text-align:center;}}
 </style></head><body>
 <h1>{title}</h1>
 <div class="meta">Generated {now} via Last Z Radar Official API (v1) · {n_all} alliances across {n_srv} server(s) ·
@@ -1622,6 +1623,7 @@ tr:hover{{background:#2f3542;}}
 <th>#</th><th>Srv</th><th>Rk</th><th>Alliance</th><th>Power</th><th>Members</th>
 <th>HQ Avg/Max</th><th>HQ Dist</th><th>Top Whale</th><th>Hive</th><th>Leader</th><th>Radar</th>
 </tr></thead><tbody>{rows}</tbody></table>
+<div class="footer">Generated with <a href="https://github.com/tremolgraterol/lastz-companion" target="_blank">lastz-companion</a> (open-source) · Powered by <a href="https://api.lastzradar.com/" target="_blank">Last Z Radar API v1</a> · <a href="https://ko-fi.com/tr3w0l" target="_blank">Support on Ko-fi ☕</a></div>
 </body></html>""".format(
         title=esc(title),
         now=esc(now_str),

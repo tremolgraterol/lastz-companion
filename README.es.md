@@ -445,6 +445,23 @@ separada de `lastz.db`).
 
 Pendiente conocido: arena (5 victorias), bounty, idle rewards.
 
+## Apoya el proyecto y Temas personalizados
+
+**lastz-companion** es y seguirá siendo **100% gratis y de código abierto (MIT)**.
+Si a ti y a tu equipo R4/R5 les ahorra horas cada semana, puedes apoyar el
+desarrollo continuo en **[Ko-fi](https://ko-fi.com/tr3w0l)**:
+
+- **Metas:** mantenimiento de CI e instaladores firmados para Windows, nuevos
+  packs visuales de temporada (Temporada 3 / Temporada 4), más idiomas en la UI
+  y mejoras de analítica para R4/R5.
+- **Extras para Supporters (opcionales, sin paywalls):** prioridad en peticiones
+  de funciones y versiones beta anticipadas, **temas personalizados para tu
+  alianza** (`img/themes/` con los colores y banner de tu alianza) y soporte
+  1-a-1 de configuración para oficiales R4/R5 (LLM local, reportes semanales o
+  scouting S2 en Intel).
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
+
 ## Enlaces del juego
 
 - **Sitio oficial**: https://last-z.com/#/es/home

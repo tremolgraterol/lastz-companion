@@ -440,6 +440,21 @@ from `lastz.db`).
 
 Known gaps: arena (5 wins), bounty, idle rewards.
 
+## Support the project & Custom Alliance Themes
+
+**lastz-companion** is and will remain **100% free and open-source (MIT)**.
+If it saves you and your R4/R5 team hours every week, you can support ongoing
+development on **[Ko-fi](https://ko-fi.com/tr3w0l)**:
+
+- **Goals:** Windows installer signing & CI maintenance, new seasonal UI packs
+  (Season 3 / Season 4), additional UI languages, and richer R4/R5 analytics.
+- **Supporter perks (optional, zero paywalls):** priority feature requests &
+  early beta builds, **custom alliance theme packs** (`img/themes/` with your
+  alliance's colors & banner), and 1-on-1 setup help for R4/R5 officers (local
+  LLM, weekly reports, or S2 Intel scouting).
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
+
 ## Game links
 
 - **Official site**: https://last-z.com/#/es/home
