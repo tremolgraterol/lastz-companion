@@ -86,4 +86,4 @@ python -u dashboard.py                # mở bảng điều khiển
 
 ## Tác giả & Giấy phép
 
-Dự án mã nguồn mở cộng đồng. Giấy phép: **MIT**.
+Dự án mã nguồn mở cộng đồng. Giấy phép: **GPL-3.0**.

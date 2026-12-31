@@ -86,4 +86,4 @@ python -u dashboard.py                # visuelles Desktop-Panel
 
 ## Autor & Lizenz
 
-Open-Source-Community-Projekt. Lizenz: **MIT**.
+Open-Source-Community-Projekt. Lizenz: **GPL-3.0**.

@@ -86,4 +86,4 @@ python -u dashboard.py                # panneau visuel
 
 ## Auteur & Licence
 
-Projet communautaire open-source. Licence : **MIT**.
+Projet communautaire open-source. Licence : **GPL-3.0**.

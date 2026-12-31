@@ -86,4 +86,4 @@ python -u dashboard.py                # görsel masaüstü paneli
 
 ## Yazar & Lisans
 
-Açık kaynaklı topluluk projesi. Lisans: **MIT**.
+Açık kaynaklı topluluk projesi. Lisans: **GPL-3.0**.

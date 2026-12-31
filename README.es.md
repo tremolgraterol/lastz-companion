@@ -24,7 +24,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Frida](https://img.shields.io/badge/Frida-instrumentaci%C3%B3n-E95420)
 ![LLM](https://img.shields.io/badge/LLM-local%20(LM%20Studio)-6B4FBB)
-![Licencia](https://img.shields.io/badge/Licencia-MIT-green)
+![Licencia](https://img.shields.io/badge/Licencia-GPLv3-blue)
 [![Release](https://img.shields.io/github/v/release/tremolgraterol/lastz-companion?color=blue)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 [![Descargas](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen&label=descargas)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 
@@ -104,7 +104,7 @@ La documentación técnica está organizada por tema en **`docs/`** (también na
 
 ## Apoya el proyecto y Temas personalizados
 
-**lastz-companion** es y seguirá siendo **100% gratis y de código abierto (MIT)**.
+**lastz-companion** es y seguirá siendo **100% gratis y de código abierto (GPL-3.0)**.
 Si a ti y a tu equipo R4/R5 les ahorra horas cada semana, puedes apoyar el
 desarrollo continuo por **[Ko-fi](https://ko-fi.com/tr3w0l)**, **[PayPal](https://paypal.me/jagmediaserv)**
 o **[Binance Pay](https://app.binance.com/uni-qr/FNRs2Xz9)** (ID: `229027053`, 0% comisión):
@@ -131,4 +131,4 @@ o **[Binance Pay](https://app.binance.com/uni-qr/FNRs2Xz9)** (ID: `229027053`, 0
 
 ## Autor y Licencia
 
-Proyecto comunitario de código abierto — **Licencia MIT**. Úsalo, adáptalo, compártelo.
+Proyecto comunitario de código abierto — **Licencia GPL-3.0**. Úsalo, adáptalo, compártelo.

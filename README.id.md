@@ -86,4 +86,4 @@ python -u dashboard.py                # panel desktop visual
 
 ## Penulis & Lisensi
 
-Proyek komunitas open-source. Lisensi: **MIT**.
+Proyek komunitas open-source. Lisensi: **GPL-3.0**.
