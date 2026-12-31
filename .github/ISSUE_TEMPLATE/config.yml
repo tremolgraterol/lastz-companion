@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions, Setup & Community Support (Discussions)
+    url: https://github.com/tremolgraterol/lastz-companion/discussions
+    about: Ask installation, LM Studio, Intel API, or R4/R5 workflow questions here instead of opening an Issue.
+  - name: 📖 Wiki & FAQ (SmartScreen, Permissions, Scoring)
+    url: https://github.com/tremolgraterol/lastz-companion/wiki/FAQ
+    about: Check common answers before posting a new question.
+  - name: 💡 Share Ideas & Custom Themes
+    url: https://github.com/tremolgraterol/lastz-companion/discussions/categories/ideas
+    about: Propose new features, seasonal UI packs (img/themes/), or alliance analytics improvements.

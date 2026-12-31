@@ -15,7 +15,8 @@ dentro del proceso del juego: sin clics, sin macros, sin OCR.
 de su publisher; aquí no se usa ningún asset del juego.</sub>
 
 🌐 **Sitio de documentación con selector de idioma**:
-[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
+[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/) ·
+💬 **[Comunidad y Soporte (Discussions)](https://github.com/tremolgraterol/lastz-companion/discussions)**
 
 > Automatizar un juego online puede violar sus Términos de Servicio.
 > Úsalo bajo tu responsabilidad — este proyecto busca **reducir los clics

@@ -15,7 +15,8 @@ no clicks, no macros, no OCR.
 of its publisher; no game assets are used here.</sub>
 
 🌐 **Docs site with language switcher**:
-[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/)
+[tremolgraterol.github.io/lastz-companion](https://tremolgraterol.github.io/lastz-companion/) ·
+💬 **[Community & Support (Discussions)](https://github.com/tremolgraterol/lastz-companion/discussions)**
 
 > Automating an online game may violate its Terms of Service.
 > Use at your own risk — this project is built to **reduce repetitive daily
