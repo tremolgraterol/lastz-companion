@@ -2665,8 +2665,7 @@ class App(tk.Tk):
                  'Proyecto de fans — sin afiliación al juego.\n\n'
                  '☕ Si te sirve, puedes apoyar el proyecto:\n'
                  '   Ko-fi:   ko-fi.com/tr3w0l\n'
-                 '   PayPal:  paypal.me/jagmediaserv\n'
-                 '   GitHub:  github.com/sponsors/tremolgraterol\n') % ver
+                 '   PayPal:  paypal.me/jagmediaserv\n') % ver
         txt.config(state='normal')
         txt.insert('1.0', about)
         txt.config(state='disabled')

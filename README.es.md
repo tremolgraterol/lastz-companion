@@ -25,8 +25,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 [![Descargas](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen&label=descargas)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/tremolgraterol?style=for-the-badge&logo=githubsponsors&color=ea4aaa&label=Sponsor)](https://github.com/sponsors/tremolgraterol)
-[![PayPal](https://img.shields.io/badge/PayPal-Donar-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
+[![PayPal](https://img.shields.io/badge/PayPal-Apoyar-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
 
 
 
@@ -463,8 +462,7 @@ desarrollo continuo en **[Ko-fi](https://ko-fi.com/tr3w0l)**:
   scouting S2 en Intel).
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/tremolgraterol?style=for-the-badge&logo=githubsponsors&color=ea4aaa&label=Sponsor)](https://github.com/sponsors/tremolgraterol)
-[![PayPal](https://img.shields.io/badge/PayPal-Donar-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
+[![PayPal](https://img.shields.io/badge/PayPal-Apoyar-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
 
 ## Enlaces del juego
 

@@ -570,8 +570,7 @@ ABOUT_EN = (
     'Fan project — no affiliation with the game.\n\n'
     '☕ If it helps you, you can support the project:\n'
     '   Ko-fi:   ko-fi.com/tr3w0l\n'
-    '   PayPal:  paypal.me/jagmediaserv\n'
-    '   GitHub:  github.com/sponsors/tremolgraterol\n')
+    '   PayPal:  paypal.me/jagmediaserv\n')
 
 
 def lang():

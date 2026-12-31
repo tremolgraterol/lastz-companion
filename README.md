@@ -28,8 +28,7 @@ of its publisher; no game assets are used here.</sub>
 [![Downloads](https://img.shields.io/github/downloads/tremolgraterol/lastz-companion/total?color=brightgreen)](https://github.com/tremolgraterol/lastz-companion/releases/latest)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/tremolgraterol?style=for-the-badge&logo=githubsponsors&color=ea4aaa&label=Sponsor)](https://github.com/sponsors/tremolgraterol)
-[![PayPal](https://img.shields.io/badge/PayPal-Donate-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
+[![PayPal](https://img.shields.io/badge/PayPal-Support-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
 
 
 
@@ -456,8 +455,7 @@ development on **[Ko-fi](https://ko-fi.com/tr3w0l)**:
   LLM, weekly reports, or S2 Intel scouting).
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/tremolgraterol?style=for-the-badge&logo=githubsponsors&color=ea4aaa&label=Sponsor)](https://github.com/sponsors/tremolgraterol)
-[![PayPal](https://img.shields.io/badge/PayPal-Donate-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
+[![PayPal](https://img.shields.io/badge/PayPal-Support-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
 
 ## Game links
 
