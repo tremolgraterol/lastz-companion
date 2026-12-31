@@ -285,9 +285,98 @@ de la UI y trampas conocidas. Es el mismo documento que el LLM carga para
 ## Estructura
 
 Arquitectura modular en Python con grafo de dependencias acíclico (los módulos
-de dominio se pueden probar y reutilizar offline sin `frida`):
+de dominio se pueden probar y reutilizar offline sin `frida`, y el módulo
+**`🛰 Intel`** está 100% aislado del proceso del juego):
 
-[![Architecture diagram of tremolgraterol/lastz-companion](https://gitdiagram.com/tremolgraterol/lastz-companion/diagram.png)](https://gitdiagram.com/tremolgraterol/lastz-companion?utm_source=readme&utm_medium=picture)
+```mermaid
+flowchart TD
+
+subgraph group_ui["Interfaz Desktop y Configuración"]
+  node_app["Lanzador Single-EXE<br/>bot/app.py"]
+  node_dashboard["Panel Desktop<br/>bot/dashboard.py"]
+  node_themes["Temas de Temporada<br/>bot/themes.py"]
+  node_config_gui["Configuración UI<br/>bot/config_gui.py"]
+  node_config["Config y Secretos Locales<br/>bot/config.py"]
+end
+
+subgraph group_automation["Núcleo de Automatización (Frida / Lua)"]
+  node_autobot["Vigilante de Proceso<br/>bot/auto_bot.py"]
+  node_agent_py["CLI y Watch 24/7<br/>bot/lastz_agent.py"]
+  node_lua["Scripts Lua In-Game<br/>bot/lua_scripts.py"]
+  node_transport["Transporte Frida<br/>bot/transport.py"]
+  node_frida_js["Agente Frida IL2CPP<br/>bot/agent/agent.js"]
+end
+
+subgraph group_analytics["Analítica, SQLite e IA Local"]
+  node_reports["Score 0-100 y Asesor Tech<br/>bot/reports.py"]
+  node_ally_data["VS Tips y Presencia<br/>bot/alliance_data.py"]
+  node_db["SQLite Local + Backups<br/>bot/db.py (lastz.db)"]
+  node_chatbot["Chatbot RAG y KB<br/>bot/chatbot.py"]
+end
+
+subgraph group_intel["Módulo Intel Aislado (Cero Frida)"]
+  node_intel_tab["Pestaña Intel y Solicitudes<br/>bot/intel_tab.py"]
+  node_intel_api["Cliente Last Z Radar y Caché<br/>bot/intel_radar.py (intel_cache.db)"]
+end
+
+node_player(("Jugador / R4-R5"))
+node_game{{"Last Z (Survival.exe)"}}
+node_llm{{"LLM Local (LM Studio)"}}
+node_radar_api{{"Last Z Radar API v1"}}
+
+node_player -->|"inicia"| node_app
+node_app -->|"abre GUI"| node_dashboard
+node_app -->|"lanza vigilante"| node_autobot
+node_autobot -->|"vigila juego"| node_agent_py
+node_dashboard -->|"aplica paleta"| node_themes
+node_dashboard -->|"abre"| node_config_gui
+node_dashboard -->|"lee datos vivos"| node_reports
+node_dashboard -->|"aloja pestaña aislada"| node_intel_tab
+
+node_agent_py -->|"ejecuta rutinas"| node_lua
+node_agent_py -->|"inyecta vía"| node_transport
+node_transport -->|"hook Lua y Debug.Log"| node_frida_js
+node_frida_js <-->|"estado del juego"| node_game
+node_agent_py -->|"guarda snapshots"| node_db
+node_agent_py -->|"atiende chats"| node_chatbot
+
+node_reports -->|"consulta"| node_db
+node_reports -->|"usa"| node_ally_data
+node_chatbot -->|"lee KB y config"| node_config
+node_chatbot -->|"inferencia local"| node_llm
+
+node_intel_tab -->|"consulta / exporta"| node_intel_api
+node_intel_api <-->|"HTTPS BYOK"| node_radar_api
+node_intel_api -.->|"cruce ex-miembros (solo lectura)"| node_db
+
+click node_app "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/app.py"
+click node_dashboard "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/dashboard.py"
+click node_themes "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/themes.py"
+click node_config_gui "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/config_gui.py"
+click node_config "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/config.py"
+click node_autobot "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/auto_bot.py"
+click node_agent_py "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/lastz_agent.py"
+click node_lua "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/lua_scripts.py"
+click node_transport "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/transport.py"
+click node_frida_js "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/agent/agent.js"
+click node_reports "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/reports.py"
+click node_ally_data "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/alliance_data.py"
+click node_db "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/db.py"
+click node_chatbot "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/chatbot.py"
+click node_intel_tab "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/intel_tab.py"
+click node_intel_api "https://github.com/tremolgraterol/lastz-companion/blob/main/bot/intel_radar.py"
+
+classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+class node_app,node_dashboard,node_themes,node_config_gui,node_config toneMint
+class node_autobot,node_agent_py,node_lua,node_transport,node_frida_js toneBlue
+class node_reports,node_ally_data,node_db,node_chatbot toneAmber
+class node_intel_tab,node_intel_api toneTeal
+class node_player,node_game,node_llm,node_radar_api toneIndigo
+```
 
 ```
 bot/
