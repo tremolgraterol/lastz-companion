@@ -156,8 +156,126 @@ _NEWS_LABEL = {
     'de': 'Offizielle News', 'fr': 'Annonce officielle', 'id': 'Berita resmi',
 }
 
-# ---- Noticias oficiales (last-z.com news center) ----
+# ---- Noticias oficiales (last-z.com news center) + LastZ.GG (gift codes / Lucky Rose) ----
 NEWS_URL = 'https://store.last-z.com/getsite_new.php'
+LASTZGG_CODES_URL = 'https://lastz.gg/last-z-gift-codes'
+LASTZGG_ROSE_URL = 'https://lastz.gg/guides/lucky-rose'
+
+
+def _parse_lastzgg_gift_codes(html, today=None):
+    """Parsea los gift codes activos desde el JSON-LD (@type ItemList) de lastz.gg.
+    Devuelve lista de dicts {code, kind, first_seen, expires, is_lifetime}."""
+    if not html:
+        return []
+    today_s = (today or datetime.date.today()).isoformat()
+    out = []
+    seen = set()
+    for blk in _re.findall(
+            r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+            html, _re.S | _re.I):
+        try:
+            doc = json.loads(blk)
+        except Exception:
+            continue
+        nodes = doc.get('@graph') if isinstance(doc, dict) and '@graph' in doc else (
+            doc if isinstance(doc, list) else [doc])
+        for n in nodes:
+            if not isinstance(n, dict) or n.get('@type') != 'ItemList':
+                continue
+            for el in (n.get('itemListElement') or []):
+                if not isinstance(el, dict):
+                    continue
+                code = str(el.get('name') or '').strip().upper()
+                desc = str(el.get('description') or '')
+                if not code or code in seen or not _re.fullmatch(r'[A-Z0-9_-]{4,32}', code):
+                    continue
+                dl = desc.lower()
+                if 'expired' in dl or 'working' not in dl:
+                    continue
+                m_exp = _re.search(r'Expires\s+(\d{4}-\d{2}-\d{2})', desc, _re.I)
+                exp = m_exp.group(1) if m_exp else ''
+                if exp and exp < today_s:
+                    continue
+                m_fs = _re.search(r'First seen\s+(\d{4}-\d{2}-\d{2})', desc, _re.I)
+                m_kind = _re.search(r'gift code\s*\(([^)]+)\)', desc, _re.I)
+                kind = (m_kind.group(1).strip().lower() if m_kind else 'weekly')
+                seen.add(code)
+                out.append({
+                    'code': code,
+                    'kind': kind,
+                    'first_seen': m_fs.group(1) if m_fs else '',
+                    'expires': exp,
+                    'is_lifetime': ('lifetime' in kind or 'permanent' in dl),
+                })
+    return out
+
+
+def _parse_lastzgg_lucky_rose(html):
+    """Extrae la entrada mas reciente del historial semanal de Lucky Rose en lastz.gg.
+    Devuelve dict {week, number, reward} o None."""
+    if not html:
+        return None
+    txt = _re.sub(r'<script[^>]*>.*?</script>|<style[^>]*>.*?</style>', ' ', html, flags=_re.S | _re.I)
+    txt = _re.sub(r'<[^>]+>', ' ', txt)
+    txt = _re.sub(r'\s+', ' ', txt)
+    m = _re.search(
+        r'Week Of\s+Lucky\s*#\s+Reward\s+Duration\s+Updated\s+'
+        r'(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\s+(\d{1,2})\s+(.+?)\s+(?:\d+\s*[hmd]|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})',
+        txt)
+    if not m:
+        return None
+    num = int(m.group(2))
+    if not (1 <= num <= 10):
+        return None
+    reward = m.group(3).strip().strip('"\' ')
+    return {'week': m.group(1).strip(), 'number': num, 'reward': reward[:80]}
+
+
+def _lastzgg_fetch_codes(timeout=12):
+    """Obtiene gift codes activos de lastz.gg (fallback silencioso si no hay red)."""
+    try:
+        req = urllib.request.Request(
+            LASTZGG_CODES_URL,
+            headers={'User-Agent': 'Mozilla/5.0 (compatible; lastz-companion)'})
+        html = urllib.request.urlopen(req, timeout=timeout).read().decode('utf-8', errors='replace')
+        return _parse_lastzgg_gift_codes(html)
+    except Exception:
+        return []
+
+
+def _lastzgg_fetch_lucky_rose(timeout=12):
+    """Obtiene el numero Lucky Rose de esta semana en lastz.gg."""
+    try:
+        req = urllib.request.Request(
+            LASTZGG_ROSE_URL,
+            headers={'User-Agent': 'Mozilla/5.0 (compatible; lastz-companion)'})
+        html = urllib.request.urlopen(req, timeout=timeout).read().decode('utf-8', errors='replace')
+        return _parse_lastzgg_lucky_rose(html)
+    except Exception:
+        return None
+
+
+def _lastzgg_code_message(entry):
+    """Mensaje compacto para anunciar un gift code nuevo detectado en lastz.gg."""
+    code = entry.get('code', '')
+    exp = entry.get('expires', '')
+    msg = 'Gift code: %s — last-z.com/giftCenter' % code
+    if exp:
+        msg += ' (exp %s)' % exp
+    return msg[:300]
+
+
+def _lastzgg_rose_message(rose):
+    """Mensaje compacto para anunciar el numero Lucky Rose de la semana."""
+    lang = _bot_lang()
+    num = rose.get('number')
+    rew = rose.get('reward') or ''
+    wk = rose.get('week') or ''
+    if lang == 'es':
+        return ('Lucky Rose (%s): envía exactamente %d Yellow Rose(s) en 1 regalo '
+                '-> %s para toda la alianza') % (wk, num, rew)
+    return ('Lucky Rose (%s): send exactly %d Yellow Rose(s) in 1 gift '
+            '-> %s for the whole alliance') % (wk, num, rew)
 
 
 def _news_fetch(article_id=None, timeout=15):

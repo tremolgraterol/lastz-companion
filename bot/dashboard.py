@@ -2349,6 +2349,10 @@ class App(tk.Tk):
         ttk.Button(top, text=_('Actualizar'),
                    command=self._load_tech).pack(side='right')
         ttk.Button(
+            top, text='LastZ.GG Calculators',
+            command=lambda: self._open_url('https://lastz.gg/calculators')
+        ).pack(side='right', padx=(0, 6))
+        ttk.Button(
             top, text='StressWar Planner',
             command=lambda: self._open_url('https://lastz.stresswar.com/research')
         ).pack(side='right', padx=(0, 6))

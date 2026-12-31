@@ -47,6 +47,10 @@ from alliance_data import (
     VS_ALERTS,
     VS_TIPS,
     _NEWS_LABEL,
+    _lastzgg_code_message,
+    _lastzgg_fetch_codes,
+    _lastzgg_fetch_lucky_rose,
+    _lastzgg_rose_message,
     _news_fetch,
     _news_message,
     _overlap_min,
@@ -783,7 +787,7 @@ class LastZAgent(FridaTransport):
                       flush=True)
 
     _WATCH_PERSIST_KEYS = (
-        'news_seen', 'vs_slots_done', 'alert_ts',
+        'news_seen', 'lzgg_seen', 'vs_slots_done', 'alert_ts',
         'tech_tabs', 'tech_hq', 'tech_cur', 'tech_ts',
     )
 
@@ -944,30 +948,77 @@ class LastZAgent(FridaTransport):
         return done
 
     def _news_check(self, state, chat):
-        """Vigila el centro de noticias oficial (feed JSON, sin exec al juego)."""
+        """Vigila el centro de noticias oficial (feed JSON) + LastZ.GG (gift codes/Lucky Rose)."""
         d = _news_fetch()
-        if not d:
+        if d:
+            items = (d.get('latest_content') or []) + \
+                (d.get('version_announce') or [])
+            if 'news_seen' not in state:
+                state['news_seen'] = [i.get('id') for i in items
+                                      if i.get('id')][-50:]
+                self._watch_state_save(state)
+                print('[news] baseline: %d items' % len(state['news_seen']),
+                      flush=True)
+            else:
+                seen = set(state['news_seen'])
+                new = [i for i in items if i.get('id') and i['id'] not in seen]
+                for it in new:
+                    seen.add(it['id'])
+                    msg = _news_message(it, _news_fetch(it['id']))
+                    print('[news] %s' % msg, flush=True)
+                    if chat == 'auto':
+                        r = self.announce(msg)
+                        print(' ', r, flush=True)
+                if new:
+                    state['news_seen'] = list(seen)[-60:]
+                    self._watch_state_save(state)
+        self._lastzgg_check(state, chat)
+
+    def _lastzgg_check(self, state, chat):
+        """Fuente complementaria (lastz.gg): detecta gift codes de Discord y Lucky Rose semanal.
+        Hace baseline silencioso la primera vez para nunca spamear codigos viejos."""
+        codes = _lastzgg_fetch_codes()
+        rose = _lastzgg_fetch_lucky_rose()
+        if not codes and not rose:
             return
-        items = (d.get('latest_content') or []) + \
-            (d.get('version_announce') or [])
-        if 'news_seen' not in state:
-            state['news_seen'] = [i.get('id') for i in items
-                                  if i.get('id')][-50:]
+        cur_keys = []
+        # Solo los codigos semanales/especiales (no los lifetime antiguos)
+        active_weekly = [c for c in codes if not c.get('is_lifetime')]
+        for c in active_weekly:
+            cur_keys.append('code:' + c['code'])
+        rose_key = ('rose:%s:%d' % (rose['week'], rose['number'])) if rose else ''
+        if rose_key:
+            cur_keys.append(rose_key)
+        if 'lzgg_seen' not in state:
+            state['lzgg_seen'] = cur_keys[-60:]
             self._watch_state_save(state)
-            print('[news] baseline: %d items' % len(state['news_seen']),
+            print('[news] lastz.gg baseline: %d codes%s'
+                  % (len(active_weekly), (' + Lucky Rose #%d' % rose['number']) if rose else ''),
                   flush=True)
             return
-        seen = set(state['news_seen'])
-        new = [i for i in items if i.get('id') and i['id'] not in seen]
-        for it in new:
-            seen.add(it['id'])
-            msg = _news_message(it, _news_fetch(it['id']))
-            print('[news] %s' % msg, flush=True)
+        seen = set(state['lzgg_seen'])
+        dirty = False
+        for c in active_weekly:
+            k = 'code:' + c['code']
+            if k in seen:
+                continue
+            seen.add(k)
+            dirty = True
+            msg = _lastzgg_code_message(c)
+            print('[news/lastz.gg] %s' % msg, flush=True)
             if chat == 'auto':
                 r = self.announce(msg)
                 print(' ', r, flush=True)
-        if new:
-            state['news_seen'] = list(seen)[-60:]
+        if rose and rose_key not in seen:
+            seen.add(rose_key)
+            dirty = True
+            msg = _lastzgg_rose_message(rose)
+            print('[news/lastz.gg] %s' % msg, flush=True)
+            if chat == 'auto':
+                r = self.announce(msg)
+                print(' ', r, flush=True)
+        if dirty:
+            state['lzgg_seen'] = list(seen)[-80:]
             self._watch_state_save(state)
 
     def _handle_report_cmd(self, room, sender, text, me, chat, last_rep):
@@ -1479,6 +1530,14 @@ def main():
                 it = items[0]
                 print('--- mensaje que postearia ---')
                 print(_news_message(it, _news_fetch(it['id'])))
+        print('\n--- LastZ.GG Gift Codes activos ---')
+        for c in _lastzgg_fetch_codes():
+            tag = 'lifetime' if c.get('is_lifetime') else ('exp ' + (c.get('expires') or '?'))
+            print('  %-18s | %s (%s)' % (c['code'], c['kind'], tag))
+        rose = _lastzgg_fetch_lucky_rose()
+        if rose:
+            print('\n--- LastZ.GG Lucky Rose ---')
+            print(' ', _lastzgg_rose_message(rose))
     elif cmd == 'announce':
         print(agent.announce(' '.join(args[1:])))
     elif cmd == 'vote':

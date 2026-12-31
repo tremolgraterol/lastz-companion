@@ -1576,6 +1576,51 @@ class TestIntelRadar(unittest.TestCase):
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
+    def test_lastzgg_gift_codes_lucky_rose_and_kb(self):
+        import datetime as _dt
+        import alliance_data as ad
+        import chatbot as cb
+
+        sample_codes_html = (
+            '<html><script type="application/ld+json">'
+            '{"@context":"https://schema.org","@graph":[{"@type":"ItemList","itemListElement":['
+            '{"@type":"ListItem","name":"DAILYFUEL","description":"Working Last Z gift code (special). First seen 2026-12-28. Expires 2027-01-04."},'
+            '{"@type":"ListItem","name":"OLDEXP","description":"Working Last Z gift code (weekly). First seen 2026-12-01. Expires 2026-12-10."},'
+            '{"@type":"ListItem","name":"EXPIRED2","description":"Expired weekly Last Z gift code. First seen 2026-11-01."},'
+            '{"@type":"ListItem","name":"INPLAINSIGHT","description":"Working Last Z gift code (lifetime). First seen 2026-07-27."}'
+            ']}]}</script></html>'
+        )
+        parsed = ad._parse_lastzgg_gift_codes(sample_codes_html, today=_dt.date(2026, 12, 31))
+        names = [c['code'] for c in parsed]
+        self.assertIn('DAILYFUEL', names)
+        self.assertIn('INPLAINSIGHT', names)
+        self.assertNotIn('OLDEXP', names)
+        self.assertNotIn('EXPIRED2', names)
+        by_name = {c['code']: c for c in parsed}
+        self.assertFalse(by_name['DAILYFUEL']['is_lifetime'])
+        self.assertTrue(by_name['INPLAINSIGHT']['is_lifetime'])
+        self.assertIn('DAILYFUEL', ad._lastzgg_code_message(by_name['DAILYFUEL']))
+
+        sample_rose_html = (
+            '<html><table><tr><th>Week Of</th><th>Lucky #</th><th>Reward</th><th>Duration</th><th>Updated</th></tr>'
+            '<tr><td>28 Dec 2026</td><td>1</td><td>+20% Construction Speed</td><td>24h</td><td>28 Dec 2026</td></tr>'
+            '</table></html>'
+        )
+        rose = ad._parse_lastzgg_lucky_rose(sample_rose_html)
+        self.assertIsNotNone(rose)
+        self.assertEqual(rose['week'], '28 Dec 2026')
+        self.assertEqual(rose['number'], 1)
+        self.assertIn('Construction', rose['reward'])
+        self.assertIn('1 Yellow Rose', ad._lastzgg_rose_message(rose))
+
+        # Nuevas guias en game_knowledge.md son recuperadas por _kb_select
+        kb_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'bot', 'game_knowledge.md')
+        kb_txt = open(kb_path, encoding='utf-8').read()
+        self.assertIn('Lucky Rose', cb._kb_select(kb_txt, 'how does lucky rose yellow roses work?'))
+        self.assertIn('Migration Score', cb._kb_select(kb_txt, 'como funciona la migracion de estado?'))
+        self.assertIn('Volcano War', cb._kb_select(kb_txt, 'when is volcano war battle day?'))
+        self.assertIn('Dinosaur Origin', cb._kb_select(kb_txt, 'que heroes hay en season 3 dinosaur origin?'))
+
 
 if __name__ == '__main__':
     unittest.main()

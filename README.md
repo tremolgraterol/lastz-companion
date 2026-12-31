@@ -128,7 +128,7 @@ or **[Binance Pay](https://app.binance.com/uni-qr/FNRs2Xz9)** (ID: `229027053`, 
 
 - **Official site:** https://last-z.com/#/es/home
 - **PC installer:** https://bucket.last-z.com/LastZ_Setup_70.exe
-- **Reference guides:** https://lastzguides.com · **StressWar Planner:** https://lastz.stresswar.com · **Last Z Radar API:** https://api.lastzradar.com
+- **Reference guides & calculators:** https://lastz.gg · https://lastzguides.com · **StressWar Planner:** https://lastz.stresswar.com · **Last Z Radar API:** https://api.lastzradar.com
 
 ## Author & License
 

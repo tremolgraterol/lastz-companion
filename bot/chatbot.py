@@ -59,10 +59,10 @@ KB = [
      'Alliance Duel: sigue el tema del dia (es la guia de lastzguides) — no gastes recursos guardados fuera de tema'),
     # codigos
     (r'(gift.?code|redeem|canje|codigo.*regalo|codigos?\s+(activ|nuevo|de\s+regalo))',
-     'codigos: en lastzguides.com/codes hay lista activa — se canjean en Gift Center con tu UID'),
+     'codigos: revisa lastz.gg/last-z-gift-codes o lastzguides.com/codes — se canjean en last-z.com/giftCenter con tu UID'),
     # investigacion
     (r'(research|investig|tech|tecnolog|lab)',
-     'investigacion: prioridad = Peace Shield y Urgent Rescue primero; usa el planner de lastzguides para el orden'),
+     'investigacion: prioridad = Alliance Recognition (miercoles) y Peace Shield; usa lastz.stresswar.com o lastz.gg/calculators'),
 ]
 
 # ---- retrieval de la KB por secciones ----
@@ -195,6 +195,22 @@ _KB_ALIAS = {
     'snowflakes': 'everfrost', 'snowflake': 'everfrost', 'depot': 'everfrost',
     'fortress': 'everfrost', 'especializacion': 'everfrost',
     'especializacao': 'everfrost',
+    # Lucky Rose, Migracion, Volcano War y Temporadas S3/S4/Divine (lastz.gg)
+    'lucky': 'lucky', 'rosa': 'lucky', 'rosas': 'lucky', 'roses': 'lucky',
+    'yellow': 'lucky', 'amarilla': 'lucky', 'amarillas': 'lucky',
+    'migracion': 'migracion', 'migration': 'migracion', 'migrar': 'migracion',
+    'migrate': 'migracion', 'transfer': 'migracion', 'pases': 'migracion',
+    'passes': 'migracion', 'flourishing': 'migracion',
+    'volcano': 'volcano', 'volcan': 'volcano', 'ruler': 'volcano',
+    'dinosaur': 'temporadas', 'dinosaurio': 'temporadas', 'jurassic': 'temporadas',
+    's3': 'temporadas', 's4': 'temporadas', 'moonlit': 'temporadas',
+    'elegy': 'temporadas', 'vampire': 'temporadas', 'vampiro': 'temporadas',
+    'countess': 'temporadas', 'divine': 'temporadas', 'jade': 'temporadas',
+    'purification': 'temporadas', 'serpent': 'temporadas',
+    'yuchan': 'temporadas', 'dodomeki': 'temporadas', 'queenie': 'temporadas',
+    'amber': 'temporadas', 'licia': 'temporadas', 'liliana': 'temporadas',
+    'calculators': 'enlaces', 'calculadora': 'enlaces', 'calculadoras': 'enlaces',
+    'lastzgg': 'enlaces',
 }
 
 
