@@ -1668,6 +1668,12 @@ class TestIntelRadar(unittest.TestCase):
             dash.WATCH_HB, dash.LOG, dash.WORKER_LOCK = old_hb, old_log, old_lk
             shutil.rmtree(td, ignore_errors=True)
 
+        # 6. config_gui._SYNC_LOCAL_KEYS incluye svs_save_week para sobrevivir updates
+        import config_gui as cg
+        self.assertIn('svs_save_week', cg._SYNC_LOCAL_KEYS)
+        self.assertIn('vs_briefing', cg._SYNC_LOCAL_KEYS)
+        self.assertIn('donate_gold_cap', cg._SYNC_LOCAL_KEYS)
+
 
 if __name__ == '__main__':
     unittest.main()

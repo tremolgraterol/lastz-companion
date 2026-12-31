@@ -42,6 +42,7 @@ _SYNC_LOCAL_KEYS = (
     'ui_lang', 'lang', 'chat_mode', 'llm_enabled', 'vs_briefing',
     'vs_as_announce', 'vs_day_speedups', 'svs_save_week',
     'heal_speedup', 'radar_save_days', 'attack_alerts',
+    'donate_gold_cap', 'auto_cooldown_sec', 'chat_rooms',
 )
 LANGS = ['auto', 'es', 'en', 'pt', 'vi', 'tr', 'ru', 'de', 'fr', 'id']
 UI_LANGS = ['auto', 'es', 'en']
@@ -370,22 +371,23 @@ class App(tk.Tk):
         cfg = self._cfg_dict()
         with open(CFG_FILE, 'w', encoding='utf-8') as f:
             json.dump(cfg, f, indent=2, ensure_ascii=False)
-        # si config.local.json sobreescribia ui_lang/lang/chat_mode,
-        # actualizarlo ahi tambien para que el cambio grafico surta efecto
-        if os.path.exists(LOCAL_CFG_FILE):
-            try:
+        # Persistir preferencias del usuario en config.local.json (no va en el
+        # zip de release, asi las actualizaciones nunca borran svs_save_week ni
+        # ajustes del usuario al sobreescribir config.json).
+        try:
+            loc = {}
+            if os.path.exists(LOCAL_CFG_FILE):
                 with open(LOCAL_CFG_FILE, encoding='utf-8') as f:
                     loc = json.load(f)
-                changed = False
-                for k in _SYNC_LOCAL_KEYS:
-                    if k in loc and loc[k] != cfg[k]:
-                        loc[k] = cfg[k]
-                        changed = True
-                if changed:
-                    with open(LOCAL_CFG_FILE, 'w', encoding='utf-8') as f:
-                        json.dump(loc, f, indent=2, ensure_ascii=False)
-            except Exception:
-                pass
+            if not isinstance(loc, dict):
+                loc = {}
+            for k in _SYNC_LOCAL_KEYS:
+                if k in cfg:
+                    loc[k] = cfg[k]
+            with open(LOCAL_CFG_FILE, 'w', encoding='utf-8') as f:
+                json.dump(loc, f, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
         # API key y servidores Intel se guardan SOLO en config.local.json
         rk = self.var_radar_key.get().strip()
         rs = self.var_radar_srvs.get().strip()

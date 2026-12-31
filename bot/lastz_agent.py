@@ -1112,10 +1112,15 @@ class LastZAgent(FridaTransport):
         print('[watch] claims cada %ss | chats %s cada %ss (mode=%s) | baselines %s'
               % (interval, '+'.join(rooms), chat_interval, chat, lasts), flush=True)
         gnow = self._game_now()
-        tip = VS_TIPS.get(_bot_lang(), VS_TIPS['en']).get(gnow.weekday())
-        if tip:
-            print('[watch] hoy(%s juego): %s'
-                  % (gnow.strftime('%H:%M'), tip), flush=True)
+        if CFG.get('svs_save_week', False):
+            print('[watch] MODO SvS SAVE WEEK ACTIVO — avisos diarios VS y '
+                  'speedups automaticos pausados (escudo viernes activo)',
+                  flush=True)
+        else:
+            tip = VS_TIPS.get(_bot_lang(), VS_TIPS['en']).get(gnow.weekday())
+            if tip:
+                print('[watch] hoy(%s juego): %s'
+                      % (gnow.strftime('%H:%M'), tip), flush=True)
         if self._radar_save_day():
             print('[watch] radar: dia de guardado — los FINISHED se '
                   'acumulan para manana', flush=True)
