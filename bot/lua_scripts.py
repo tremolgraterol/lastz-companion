@@ -90,24 +90,30 @@ return string.format('donada-oro tech=%s (%d%%) oro=%d/%d',
 LUA_WATCH_CLAIMS = r"""
 local out = {}
 local function emit(k,v) out[#out+1] = k..'='..tostring(v) end
--- 1. ayuda a aliados
+local quiet = QUIET_PLACEHOLDER
+-- 1. ayuda a aliados (solo si hay pendientes y el usuario no esta en panel)
 local hm = DataCenter.AllianceHelpDataManager
 local hmt = getmetatable(hm).__index
-pcall(hmt.OnHelpAll, hm)
--- wire real del boton 'manito' (capturado por sniffer): un solo mensaje
--- ayuda a TODOS los pendientes con timestamp como watermark
-pcall(SFSNetwork.SendMessage, 'al.help.all', os.time() * 1000)
 local ids = {}
-for k,e in pairs(hm.otherHelpInfoList or {}) do
-  local hid = e.helpId
-  if hid and not (_G.__helped_ids or {})[tostring(hid)] then
-    _G.__helped_ids = _G.__helped_ids or {}
-    _G.__helped_ids[tostring(hid)] = true
-    ids[#ids+1] = hid
+if not quiet then
+  for k,e in pairs(hm.otherHelpInfoList or {}) do
+    local hid = e.helpId
+    if hid and not (_G.__helped_ids or {})[tostring(hid)] then
+      _G.__helped_ids = _G.__helped_ids or {}
+      _G.__helped_ids[tostring(hid)] = true
+      ids[#ids+1] = hid
+    end
   end
-end
-for _,hid in ipairs(ids) do
-  pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
+  local hnum = tonumber(hm.helpNum) or 0
+  if #ids > 0 or hnum > 0 then
+    pcall(hmt.OnHelpAll, hm)
+    -- wire real del boton 'manito' (capturado por sniffer): un solo mensaje
+    -- ayuda a TODOS los pendientes con timestamp como watermark
+    pcall(SFSNetwork.SendMessage, 'al.help.all', os.time() * 1000)
+    for _,hid in ipairs(ids) do
+      pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
+    end
+  end
 end
 emit('help', #ids)
 emit('helpNum', hm.helpNum)
@@ -156,6 +162,12 @@ if p then
     if #parts > 0 then emit('pwf', table.concat(parts, ',')) end
   end)
 end
+-- 2..5e: acciones de red/recompensa (se posponen en modo silencioso si el
+-- jugador tiene un panel interactivo abierto — ej. Tirano/Rallies — para no
+-- abrir popups ni provocar refrescos/saltos de scroll).
+local rm = DataCenter.RadarCenterDataManager
+local etm = DataCenter.DetectEventTemplateManager
+if not quiet then
 -- 2. donacion tech (gratis -> oro con tope)
 -- OJO: sci.useNum queda congelado en 0 al vaciarse y NO se auto-incrementa
 -- sin abrir el panel; GetResDonateRestCount() calcula los usos reales con
@@ -217,8 +229,6 @@ emit('tech', tid or sci.recommendId)
 -- RADAR_SAVE: en dias de guardado (jue->vie, dom->lun del VS) los FINISHED
 -- no se reclaman — los puntos del claim cuentan en el tema del dia VS.
 local save_radar = RADAR_SAVE_PLACEHOLDER
-local rm = DataCenter.RadarCenterDataManager
-local etm = DataCenter.DetectEventTemplateManager
 local uuids = {}
 local ayudas = 0
 local finished = 0
@@ -243,33 +253,65 @@ end
 emit('radar', #uuids)
 emit('radarsaved', save_radar and finished or 0)
 emit('radarhelp', ayudas)
--- 4. correo: solo si hay no-leidos (gate barato)
+-- 4. correo: solo grupos con no-leidos/recompensa + cooldown de 10 min si
+--    un correo sin recompensa mantiene unreadCount constante (evita rafagas
+--    de 18 grupos cada 45s y parpadeo del icono Sede/Mapa).
 local f = DataCenter.MailFacade
 local gm = f._groupManager
 local gmt = getmetatable(gm).__index
 local un = 0
+local dirty_gids = {}
+local sig_parts = {}
 for gid = 1, 18 do
   local ok, g = pcall(gmt.GetGroup, gm, gid)
-  if ok and g then un = un + (tonumber(g.unreadCount) or 0) end
+  if ok and g then
+    local gu = tonumber(g.unreadCount) or 0
+    if gu > 0 then
+      local grw = 0
+      for _, mm in pairs(g.mails or g.mailDict or {}) do
+        if type(mm) == 'table' and mm.rewardStatus == 0 then grw = grw + 1 end
+      end
+      un = un + gu
+      dirty_gids[#dirty_gids+1] = gid
+      sig_parts[#sig_parts+1] = gid..':'..gu..':'..grw
+    end
+  end
 end
 if un > 0 then
-  local rmm = f._rewardManager
-  local rmt = getmetatable(rmm).__index
-  pcall(rmt.SetAllReward, rmm, true)
-  local done = 0
-  for gid = 1, 18 do
-    if pcall(rmt.ReadAndRewardGroup, rmm, gid) then done = done + 1 end
+  local sig = table.concat(sig_parts, ',')
+  local nowS = os.time()
+  local stuck = (_G.__mail_sig == sig and (nowS - (_G.__mail_ts or 0)) < 600)
+  if not stuck then
+    _G.__mail_sig = sig
+    _G.__mail_ts = nowS
+    local rmm = f._rewardManager
+    local rmt = getmetatable(rmm).__index
+    pcall(rmt.SetAllReward, rmm, true)
+    local done = 0
+    for _, gid in ipairs(dirty_gids) do
+      if pcall(rmt.ReadAndRewardGroup, rmm, gid) then done = done + 1 end
+    end
+    emit('mail', 'unread='..un..' grupos='..done)
   end
-  emit('mail', 'unread='..un..' grupos='..done)
+else
+  _G.__mail_sig = nil
 end
--- 5. regalos alianza — la lista es LAZY: hay que pedirla (alliance.reward.list)
---    o el claim-all itera una lista vacia y no cobra nada. giftNum es
---    contador parcial hasta que se hace fetch.
+-- 5. regalos alianza — la lista es LAZY: fetch solo cuando giftNum>0 o cada
+--    3 min (evita refrescos innecesarios de UI de alianza cada 45s).
 local gm2 = DataCenter.AllianceGiftDataManager
-pcall(SFSNetwork.SendMessage, MsgDefines.AllianceGiftList)
 local gn = 0
 for _, g in pairs(gm2.giftInfoList or {}) do
   if tonumber(g.receiveState) == 0 then gn = gn + 1 end
+end
+local nowG = os.time()
+if gn > 0 or (tonumber(gm2.giftNum) or 0) > 0
+   or (nowG - (_G.__gift_fetch_ts or 0)) >= 180 then
+  _G.__gift_fetch_ts = nowG
+  pcall(SFSNetwork.SendMessage, MsgDefines.AllianceGiftList)
+  gn = 0
+  for _, g in pairs(gm2.giftInfoList or {}) do
+    if tonumber(g.receiveState) == 0 then gn = gn + 1 end
+  end
 end
 if gn > 0 then
   pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
@@ -321,6 +363,7 @@ if #gu > 0 then
   pcall(SFSNetwork.SendMessage, 'gather.collect.reward', gu)
 end
 emit('gather', #gu)
+end -- not quiet
 -- 6. ataques entrantes — RadarAlarmDataManager.IsMarchInMyAlarm es la
 --    MISMA logica con la que el juego pinta las alertas rojas del radar.
 --    Dedup en _G.__alarm_sent (uuid->true): detalle solo la 1a vez.
@@ -349,7 +392,7 @@ end
 --    state=0 + type marchable + formacion libre + no enviada ya. Dedup
 --    por uuid de EVENTO (_G.__march_sent) — el evento persiste state=0
 --    hasta que la marcha llega, sin dedup reenviariamos cada ciclo.
-if MARCH_PLACEHOLDER and _G.__march_send then
+if not quiet and MARCH_PLACEHOLDER and _G.__march_send then
   local afd = DataCenter.ArmyFormationDataManager
   local wmym = DataCenter.WorldMyMarchDataManager
   _G.__march_sent = _G.__march_sent or {}
@@ -488,17 +531,34 @@ local hlp = DataCenter.AllianceHelpDataManager
 local hlpt = getmetatable(hlp).__index
 local okQ, allQ = pcall(function() return qd:GetAllQueue() end)
 local cobradas, pedidas, hosp_fin, spdup = 0, 0, false, 0
+_G.__qfin_hist = _G.__qfin_hist or {}
+_G.__help_sent = _G.__help_sent or {}
+local nowS = os.time()
 if okQ and allQ then
   for _,q in pairs(allQ) do
     local real = q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0
     if real then
-      local ended = q.IsEnd and q:IsEnd()
+      local st = tonumber(q.state) or 0
+      local et = tonumber(q.endTime) or 0
+      local uk = tostring(q.uuid)
+      -- OJO: slots inactivos (ej. hospital/edificio con state=0 y endTime=0)
+      -- devuelven q:IsEnd()==true! Solo cobrar colas activas con endTime>0.
+      local ended = (st ~= 0) and (et > 0) and q.IsEnd and q:IsEnd()
       if ended then
-        pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
-        cobradas = cobradas + 1
-        if tonumber(q.type) == 3 then hosp_fin = true end
-      elseif tonumber(q.state) == 2 then
-        if tonumber(q.isHelped) == 0 then
+        local h = _G.__qfin_hist[uk]
+        local tries = (h and h.et == et) and (h.n or 0) or 0
+        local lastTs = (h and h.et == et) and (h.ts or 0) or 0
+        if tries < 2 or (nowS - lastTs) >= 600 then
+          _G.__qfin_hist[uk] = {et=et, n=tries + 1, ts=nowS}
+          pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
+          cobradas = cobradas + 1
+          if tonumber(q.type) == 3 then hosp_fin = true end
+        end
+      elseif st == 2 then
+        local lasth = _G.__help_sent[uk]
+        if type(lasth) ~= 'number' then lasth = 0 end
+        if tonumber(q.isHelped) == 0 and (nowS - lasth) >= 60 then
+          _G.__help_sent[uk] = nowS
           pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
           pedidas = pedidas + 1
         end
@@ -680,14 +740,17 @@ _G.__queue_onchange = function()
       local real = q.uuid and q.funcUuid and tonumber(q.funcUuid) ~= 0
       if real then
         local uk = tostring(q.uuid)
-        if q.IsEnd and q:IsEnd() then
-          if not _G.__fin_sent[uk] then
-            _G.__fin_sent[uk] = true
+        local st = tonumber(q.state) or 0
+        local et = tonumber(q.endTime) or 0
+        if (st ~= 0) and (et > 0) and q.IsEnd and q:IsEnd() then
+          local finKey = uk .. ':' .. tostring(et)
+          if not _G.__fin_sent[finKey] then
+            _G.__fin_sent[finKey] = true
             pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
             if tonumber(q.type) == 3 then hosp_fin = true end
             print('[EVQ] cola '..tostring(q.type)..' fin -> queue.finish')
           end
-        elseif tonumber(q.state) == 2 then
+        elseif st == 2 then
           -- reintento cada 60s mientras isHelped==0: el primer send puede
           -- caer antes de que el server marque la cola como ayudable, y
           -- el dedup booleano la dejaba huérfana para siempre
@@ -845,23 +908,58 @@ local ok,err = pcall(SFSNetwork.SendMessage, MsgDefines.AllianceReceiveAllGift)
 return 'regalos='..n..' sent='..tostring(ok)
 """
 
-# Cierra ventanas de recompensa/resultado que quedan abiertas tras los claims.
-# Generico por patron sobre UIManager.windows (solo ventanas ABIERTAS):
-# la lista fija no alcanzaba — el modal real es UICommonRewardPopUp.
-# keep = UI base del juego que jamas se debe cerrar.
-LUA_DISMISS_REWARD = r"""
-local um = UIManager.Instance
-local mt = getmetatable(um).__index
-local keep = {UIAlarm=1, UINoticeTips=1, UIMultiLanguageFloatingBall=1,
-              TouchScreenEffect=1, MainUI_SU=1, UIWorldBlackTile=1,
-              UIMainMiniMap=1, UIWorldPoint=1, UICommonMessageBar=1,
-              UIChatNew=1}
-local closed = {}
-for name,w in pairs(um.windows) do
+# Detecta si el jugador tiene abierto un panel interactivo (rally, jefe/tirano,
+# alianza, correo, heroes, tienda, marcha, etc.) para entrar en modo silencioso
+# y no abrir/cerrar popups ni disparar refrescos que muevan el scroll manual.
+LUA_UI_BUSY = r"""
+local um = UIManager and UIManager.Instance
+if not um or not um.windows then return '' end
+local ignore = {
+  UIAlarm=1, UINoticeTips=1, UIMultiLanguageFloatingBall=1,
+  TouchScreenEffect=1, MainUI_SU=1, UIWorldBlackTile=1,
+  UIMainMiniMap=1, UIWorldPoint=1, UICommonMessageBar=1,
+  UIChatNew=1, UIWaitNet=1, UIFlyTips=1, UIToast=1,
+  UICommonTips=1, UIWorldHud=1, UIWorldCityHud=1,
+  UICommonRewardPopUp=1, UIGiftPackageRewardGet=1, UIRewardPopUp=1,
+  UICommonRewardGetPopUp=1, UIRewardGetPopUp=1, UIGetRewardPopUp=1,
+}
+local active = {
+  'Panel', 'Rally', 'War', 'Boss', 'Tyrant', 'Alliance', 'Mail',
+  'Hero', 'Science', 'Tech', 'March', 'Formation', 'Shop', 'Bag',
+  'Event', 'Activity', 'Rank', 'Battle', 'Arena', 'Canyon', 'Truck',
+  'Radar', 'Hospital', 'Train', 'Build', 'Setting', 'Profile',
+  'Confirm', 'Dialog', 'Select', 'List', 'Detail', 'PopUp',
+}
+for name, _ in pairs(um.windows) do
   local s = tostring(name)
-  if not keep[s] and (s:match('Reward') or s:match('PopUp')
-     or s:match('Result') or s:match('Award') or s:match('Gain')
-     or s:match('Success') or s:match('Get')) then
+  if not ignore[s] then
+    for _, pat in ipairs(active) do
+      if s:find(pat, 1, true) then return s end
+    end
+  end
+end
+return ''
+"""
+
+# Cierra SOLO popups transitorios de recompensa conocidos tras claims del bot.
+# Lista blanca estricta: JAMAS destruir *Panel ni ventanas interactivas del
+# usuario (ej. UIAllianceBossRewardAndRankPanel).
+LUA_DISMISS_REWARD = r"""
+local um = UIManager and UIManager.Instance
+if not um or not um.windows then return 'cerradas=0' end
+local mt = getmetatable(um).__index
+local allow = {
+  UICommonRewardPopUp = 1,
+  UIGiftPackageRewardGet = 1,
+  UIRewardPopUp = 1,
+  UICommonRewardGetPopUp = 1,
+  UIRewardGetPopUp = 1,
+  UIGetRewardPopUp = 1,
+}
+local closed = {}
+for name, _ in pairs(um.windows) do
+  local s = tostring(name)
+  if allow[s] then
     pcall(mt.DestroyWindow, um, s)
     closed[#closed+1] = s
   end
@@ -897,7 +995,8 @@ if q and q.uuid and tonumber(q.isHelped) == 0 and tonumber(q.state) == 2
 end
 if not hm:IsHaveInjuredSolider() then return 'sin heridos'..solo_help end
 local cobrada = 0
-if q and q.uuid and q.IsEnd and q:IsEnd() then
+if q and q.uuid and (tonumber(q.state) or 0) ~= 0
+   and (tonumber(q.endTime) or 0) > 0 and q.IsEnd and q:IsEnd() then
   pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
   cobrada = 1
 end

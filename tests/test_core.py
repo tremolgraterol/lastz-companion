@@ -1621,6 +1621,30 @@ class TestIntelRadar(unittest.TestCase):
         self.assertIn('Volcano War', cb._kb_select(kb_txt, 'when is volcano war battle day?'))
         self.assertIn('Dinosaur Origin', cb._kb_select(kb_txt, 'que heroes hay en season 3 dinosaur origin?'))
 
+    def test_lua_anti_spam_and_ui_guards(self):
+        import lua_scripts as ls
+        # 1. Queue finish exige state~=0 y endTime>0 (evita spam en slots inactivos)
+        for script in (ls.LUA_WATCH_QUEUES, ls.LUA_HOOK_QUEUES, ls.LUA_HEAL):
+            self.assertIn('~= 0', script)
+            self.assertIn('> 0', script)
+        self.assertIn('__qfin_hist', ls.LUA_WATCH_QUEUES)
+        # 2. LUA_DISMISS_REWARD usa lista blanca estricta (sin wildcard sobre *Panel)
+        self.assertIn('local allow =', ls.LUA_DISMISS_REWARD)
+        self.assertIn('UICommonRewardPopUp', ls.LUA_DISMISS_REWARD)
+        self.assertIn('UIGiftPackageRewardGet', ls.LUA_DISMISS_REWARD)
+        self.assertNotIn("s:match('Reward')", ls.LUA_DISMISS_REWARD)
+        self.assertNotIn("s:match('PopUp')", ls.LUA_DISMISS_REWARD)
+        # 3. LUA_UI_BUSY detecta paneles interactivos pero ignora HUD pasivo
+        self.assertIn('MainUI_SU=1', ls.LUA_UI_BUSY)
+        self.assertIn('UIChatNew=1', ls.LUA_UI_BUSY)
+        self.assertIn("'Rally'", ls.LUA_UI_BUSY)
+        self.assertIn("'Boss'", ls.LUA_UI_BUSY)
+        # 4. LUA_WATCH_CLAIMS soporta modo silencioso, dedup de correo y throttle de gifts
+        self.assertIn('QUIET_PLACEHOLDER', ls.LUA_WATCH_CLAIMS)
+        self.assertIn('__mail_sig', ls.LUA_WATCH_CLAIMS)
+        self.assertIn('__gift_fetch_ts', ls.LUA_WATCH_CLAIMS)
+        self.assertIn('if #ids > 0 or hnum > 0 then', ls.LUA_WATCH_CLAIMS)
+
 
 if __name__ == '__main__':
     unittest.main()

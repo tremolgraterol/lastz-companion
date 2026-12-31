@@ -117,6 +117,7 @@ from lua_scripts import (
     LUA_SCIENCE_DUMP,
     LUA_STATUS,
     LUA_SU_FN,
+    LUA_UI_BUSY,
     LUA_USER_LOOKUP_READ,
     LUA_USER_LOOKUP_SEND,
     LUA_VS_DUMP,
@@ -262,10 +263,17 @@ class LastZAgent(FridaTransport):
             json.dump(res, f, ensure_ascii=False, indent=1)
         self._watch_state_save(state)
 
-    def _claims_lua(self):
+    def _ui_busy(self):
+        """Devuelve el nombre del panel interactivo abierto ('' si el usuario
+        esta libre en la base/mapa/chat). 100% lectura en RAM local."""
+        r = (self.exec(LUA_UI_BUSY) or '').strip()
+        return '' if r.startswith('ERR') else r
+
+    def _claims_lua(self, quiet=False):
         res_ok = (time.time() - getattr(self, '_res_last', 0)
                   >= CFG.get('res_collect_secs', 3600))
         return (LUA_WATCH_CLAIMS
+                .replace('QUIET_PLACEHOLDER', 'true' if quiet else 'false')
                 .replace('GOLD_CAP_PLACEHOLDER',
                          str(int(CFG.get('donate_gold_cap', 0))))
                 .replace('RADAR_SAVE_PLACEHOLDER',
@@ -1124,6 +1132,8 @@ class LastZAgent(FridaTransport):
         last_rep = {}
         AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
         tick = 0
+        dismiss_ticks = 0
+        last_busy = ''
         try:
             while True:
                 time.sleep(chat_interval)
@@ -1275,11 +1285,31 @@ class LastZAgent(FridaTransport):
                         print('[watch] hospital: curando=%s' % qkv['cure'],
                               flush=True)
                 # --- claims consolidados ---
+                busy_win = ''
                 if tick % claim_every == 0:
-                    self._request_help_list()
-                    rep = self.exec(self._claims_lua())
+                    busy_win = self._ui_busy()
+                    if busy_win != last_busy:
+                        if busy_win:
+                            print('[watch] modo silencioso (panel activo: %s)'
+                                  % busy_win, flush=True)
+                        elif last_busy:
+                            print('[watch] panel cerrado (%s) — reanudando claims'
+                                  % last_busy, flush=True)
+                        last_busy = busy_win
+                    if not busy_win:
+                        self._request_help_list()
+                    rep = self.exec(self._claims_lua(quiet=bool(busy_win)))
                     kv = dict(p.split('=', 1) for p in rep.split(';')
                               if '=' in p)
+                    if not busy_win and (
+                        kv.get('radar', '0') != '0'
+                        or kv.get('mail')
+                        or kv.get('gift', '0') != '0'
+                        or kv.get('fxskill', '0') != '0'
+                        or kv.get('tasks', '0') != '0'
+                        or kv.get('gather', '0') != '0'
+                    ):
+                        dismiss_ticks = 2
                     for ikey, fmt in (('ally', '[watch] ally: %s'),
                                       ('me', '[watch] me: %s'),
                                       ('pwf', '[watch] pwf: %s')):
@@ -1394,28 +1424,33 @@ class LastZAgent(FridaTransport):
                         self._vs_snapshot(state, self._game_now())
                     except Exception as e:
                         print('[watch] vs_snapshot err: %s' % e, flush=True)
-                    try:
-                        if rank_force:
-                            time.sleep(1.5)
-                        self._rank_snapshot(state, force=rank_force)
-                    except Exception as e:
-                        print('[watch] rank_snapshot err: %s' % e, flush=True)
-                    try:
-                        self._kofi_check(state)
-                    except Exception as e:
-                        print('[watch] kofi err: %s' % e, flush=True)
-                    try:
-                        self._former_loc_tick(state)
-                    except Exception as e:
-                        print('[watch] former_loc err: %s' % e, flush=True)
-                    try:
-                        self._apply_snapshot(state)
-                    except Exception as e:
-                        print('[watch] apply_snapshot err: %s' % e, flush=True)
-                # --- cerrar popups de recompensa: cada tick ---
-                d = self.exec(LUA_DISMISS_REWARD)
-                if d and not d.rstrip().endswith('=0'):
-                    print('[watch] popup %s' % d, flush=True)
+                    if not busy_win:
+                        try:
+                            if rank_force:
+                                time.sleep(1.5)
+                            self._rank_snapshot(state, force=rank_force)
+                        except Exception as e:
+                            print('[watch] rank_snapshot err: %s' % e, flush=True)
+                        try:
+                            self._kofi_check(state)
+                        except Exception as e:
+                            print('[watch] kofi err: %s' % e, flush=True)
+                        try:
+                            self._former_loc_tick(state)
+                        except Exception as e:
+                            print('[watch] former_loc err: %s' % e, flush=True)
+                        try:
+                            self._apply_snapshot(state)
+                        except Exception as e:
+                            print('[watch] apply_snapshot err: %s' % e, flush=True)
+                # --- cerrar popups transitorios SOLO tras claims propios y sin panel activo ---
+                if dismiss_ticks > 0:
+                    dismiss_ticks -= 1
+                    if not (busy_win or self._ui_busy()):
+                        d = self.exec(LUA_DISMISS_REWARD)
+                        if d and not d.rstrip().endswith('=0'):
+                            print('[watch] popup %s' % d, flush=True)
+                            dismiss_ticks = 0
         except KeyboardInterrupt:
             print('[watch] detenido', flush=True)
 
