@@ -287,6 +287,8 @@ de la UI y trampas conocidas. Es el mismo documento que el LLM carga para
 Arquitectura modular en Python con grafo de dependencias acíclico (los módulos
 de dominio se pueden probar y reutilizar offline sin `frida`):
 
+[![Architecture diagram of tremolgraterol/lastz-companion](https://gitdiagram.com/tremolgraterol/lastz-companion/diagram.png)](https://gitdiagram.com/tremolgraterol/lastz-companion?utm_source=readme&utm_medium=picture)
+
 ```
 bot/
   app.py            lanzador single-EXE (dashboard + vigilante + --watch/--config)

@@ -286,6 +286,8 @@ It's the same document the LLM loads for `do`, and the contributor reference.
 Modular Python architecture with an acyclic dependency graph (domain modules
 can be tested and reused offline without `frida`):
 
+[![Architecture diagram of tremolgraterol/lastz-companion](https://gitdiagram.com/tremolgraterol/lastz-companion/diagram.png)](https://gitdiagram.com/tremolgraterol/lastz-companion?utm_source=readme&utm_medium=picture)
+
 ```
 bot/
   app.py            single-EXE launcher (dashboard + watchdog + --watch/--config)
