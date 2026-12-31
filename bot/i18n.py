@@ -568,8 +568,10 @@ ABOUT_EN = (
     'The watch restarts by itself if the game closes.\n\n'
     'Code: github.com/tremolgraterol/lastz-companion\n'
     'Fan project — no affiliation with the game.\n\n'
-    '☕ If it helps you, you can buy me a coffee:\n'
-    '   ko-fi.com/tr3w0l\n')
+    '☕ If it helps you, you can support the project:\n'
+    '   Ko-fi:   ko-fi.com/tr3w0l\n'
+    '   PayPal:  paypal.me/jagmediaserv\n'
+    '   GitHub:  github.com/sponsors/tremolgraterol\n')
 
 
 def lang():

@@ -2663,8 +2663,10 @@ class App(tk.Tk):
                  'El watch se reinicia solo si el juego se cierra.\n\n'
                  'Código: github.com/tremolgraterol/lastz-companion\n'
                  'Proyecto de fans — sin afiliación al juego.\n\n'
-                 '☕ Si te sirve, puedes invitarme un café:\n'
-                 '   ko-fi.com/tr3w0l\n') % ver
+                 '☕ Si te sirve, puedes apoyar el proyecto:\n'
+                 '   Ko-fi:   ko-fi.com/tr3w0l\n'
+                 '   PayPal:  paypal.me/jagmediaserv\n'
+                 '   GitHub:  github.com/sponsors/tremolgraterol\n') % ver
         txt.config(state='normal')
         txt.insert('1.0', about)
         txt.config(state='disabled')
