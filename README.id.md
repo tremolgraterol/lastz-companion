@@ -82,7 +82,7 @@ python -u dashboard.py                # panel desktop visual
 ## Dokumentasi Lengkap & Wiki
 
 - [Wiki (panduan & FAQ)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.id)
-- Referensi teknis lengkap: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
+- Referensi teknis lengkap: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [Architecture](docs/ARCHITECTURE.md) · [Intel](docs/INTEL.md) · [Chatbot & Score](docs/CHATBOT_AND_SCORING.md) · [CLI](docs/CLI_AND_AUTOMATION.md) · [`bot/game_api.md`](bot/game_api.md)
 
 ## Penulis & Lisensi
 

@@ -82,7 +82,7 @@ python -u dashboard.py                # 데스크톱 패널 실행
 ## 전체 문서 & Wiki
 
 - [Wiki (한국어 홈 & FAQ)](https://github.com/tremolgraterol/lastz-companion/wiki/Home.ko)
-- 전체 기술 레퍼런스: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
+- 전체 기술 레퍼런스: [README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [Architecture](docs/ARCHITECTURE.md) · [Intel](docs/INTEL.md) · [Chatbot & Score](docs/CHATBOT_AND_SCORING.md) · [CLI](docs/CLI_AND_AUTOMATION.md) · [`bot/game_api.md`](bot/game_api.md)
 
 ## 작성자 & 라이선스
 

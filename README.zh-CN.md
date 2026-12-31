@@ -82,7 +82,7 @@ python -u dashboard.py                # 启动桌面控制面板
 ## 完整文档与 Wiki
 
 - [Wiki（中文首页与 FAQ）](https://github.com/tremolgraterol/lastz-companion/wiki/Home.zh-CN)
-- 完整技术参考：[README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [`bot/game_api.md`](bot/game_api.md)
+- 完整技术参考：[README.md](README.md) (EN) · [README.es.md](README.es.md) (ES) · [Architecture](docs/ARCHITECTURE.md) · [Intel](docs/INTEL.md) · [Chatbot & Score](docs/CHATBOT_AND_SCORING.md) · [CLI](docs/CLI_AND_AUTOMATION.md) · [`bot/game_api.md`](bot/game_api.md)
 
 ## 作者与许可
 
