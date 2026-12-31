@@ -2666,7 +2666,7 @@ class App(tk.Tk):
                  '☕ Si te sirve, puedes apoyar el proyecto:\n'
                  '   Ko-fi:       ko-fi.com/tr3w0l\n'
                  '   PayPal:      paypal.me/jagmediaserv\n'
-                 '   Binance Pay: ID 229027053\n') % ver
+                 '   Binance Pay: ID 229027053 (app.binance.com/uni-qr/FNRs2Xz9)\n') % ver
         txt.config(state='normal')
         txt.insert('1.0', about)
         txt.config(state='disabled')

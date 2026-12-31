@@ -26,7 +26,7 @@ de su publisher; aquí no se usa ningún asset del juego.</sub>
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 [![PayPal](https://img.shields.io/badge/PayPal-Apoyar-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
-![Binance Pay](https://img.shields.io/badge/Binance_Pay-ID%20229027053-F0B90B?style=for-the-badge&logo=binance&logoColor=black)
+[![Binance Pay](https://img.shields.io/badge/Binance_Pay-ID%20229027053-F0B90B?style=for-the-badge&logo=binance&logoColor=black)](https://app.binance.com/uni-qr/FNRs2Xz9)
 
 
 
@@ -465,7 +465,14 @@ o **Binance Pay** (ID: `229027053`, 0% comisión):
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tr3w0l)
 [![PayPal](https://img.shields.io/badge/PayPal-Apoyar-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/jagmediaserv)
-![Binance Pay](https://img.shields.io/badge/Binance_Pay-ID%20229027053-F0B90B?style=for-the-badge&logo=binance&logoColor=black)
+[![Binance Pay](https://img.shields.io/badge/Binance_Pay-ID%20229027053-F0B90B?style=for-the-badge&logo=binance&logoColor=black)](https://app.binance.com/uni-qr/FNRs2Xz9)
+
+<details>
+<summary>📱 Escanear QR de Binance Pay (ID: <code>229027053</code>)</summary>
+<p align="center">
+  <a href="https://app.binance.com/uni-qr/FNRs2Xz9"><img src="img/binance-pay-qr.jpeg" width="240" alt="QR Binance Pay — ID 229027053"></a>
+</p>
+</details>
 
 ## Enlaces del juego
 

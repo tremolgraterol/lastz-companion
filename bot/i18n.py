@@ -571,7 +571,7 @@ ABOUT_EN = (
     '☕ If it helps you, you can support the project:\n'
     '   Ko-fi:       ko-fi.com/tr3w0l\n'
     '   PayPal:      paypal.me/jagmediaserv\n'
-    '   Binance Pay: ID 229027053\n')
+    '   Binance Pay: ID 229027053 (app.binance.com/uni-qr/FNRs2Xz9)\n')
 
 
 def lang():
