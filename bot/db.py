@@ -62,6 +62,17 @@ CREATE TABLE IF NOT EXISTS former_locations (
     ban_type   INTEGER,
     ts         TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS vs_official (
+    semana TEXT NOT NULL,
+    kind   TEXT NOT NULL,
+    uid    TEXT NOT NULL,
+    nombre TEXT,
+    pos    INTEGER,
+    score  INTEGER,
+    ts     TEXT,
+    PRIMARY KEY(semana, kind, uid)
+);
+CREATE INDEX IF NOT EXISTS ix_vsoff_sem ON vs_official(semana, kind);
 """
 
 # columnas agregadas despues — ALTER si la tabla ya existia sin ellas
@@ -128,25 +139,27 @@ def log_presence(ranking_dir, ts, uid, nombre, evento):
         pass  # la DB nunca debe tumbar el watch
 
 
-def save_vs(ranking_dir, ts_iso, dia, tema, rows):
+def save_vs(ranking_dir, ts_iso, dia, tema, rows, force=False):
     """rows = [(alianza, pos, nombre, score)] — incluye totales.
     Reemplaza cualquier snapshot previo del mismo (dia, tema) para evitar
     duplicados entre live: y CSV importado.
     Proteccion monotonica: NUNCA sobreescribe un dia ya acumulado con un
-    snapshot post-reset o parcial mucho menor (evita perder el dia al cierre)."""
+    snapshot post-reset o parcial mucho menor (salvo force=True al sanar un
+    arrastre envenenado o al sincronizar cierres oficiales del servidor)."""
     src = 'live:%s:%s' % (dia, tema)
     try:
         con = connect(ranking_dir)
-        prev_mia, prev_n = con.execute(
-            "SELECT COALESCE(SUM(CASE WHEN alianza='mia' THEN score ELSE 0 END), 0), COUNT(*)"
-            " FROM vs_snapshots WHERE dia=? AND tema=?",
-            (dia, tema)).fetchone()
-        new_mia = sum(int(s or 0) for a, _, _, s in rows if a == 'mia')
-        if prev_mia > 0 and (
-                new_mia < int(prev_mia * 0.85)
-                or (prev_n >= 20 and len(rows) < prev_n // 2)):
-            con.close()
-            return False
+        if not force:
+            prev_mia, prev_n = con.execute(
+                "SELECT COALESCE(SUM(CASE WHEN alianza='mia' THEN score ELSE 0 END), 0), COUNT(*)"
+                " FROM vs_snapshots WHERE dia=? AND tema=?",
+                (dia, tema)).fetchone()
+            new_mia = sum(int(s or 0) for a, _, _, s in rows if a == 'mia')
+            if prev_mia > 0 and (
+                    new_mia < int(prev_mia * 0.85)
+                    or (prev_n >= 20 and len(rows) < prev_n // 2)):
+                con.close()
+                return False
         con.execute('DELETE FROM vs_snapshots WHERE dia=? AND tema=?',
                     (dia, tema))
         con.executemany(
@@ -158,6 +171,42 @@ def save_vs(ranking_dir, ts_iso, dia, tema, rows):
         return True
     except Exception:
         return False
+
+
+def save_vs_official(ranking_dir, ts_iso, semana, kind, rows):
+    """Guarda ranking oficial del servidor (kind='week' o 'tournament'):
+    rows = [(uid, nombre, pos, score)]."""
+    if not rows or kind not in ('week', 'tournament'):
+        return False
+    try:
+        con = connect(ranking_dir)
+        con.execute('DELETE FROM vs_official WHERE semana=? AND kind=?',
+                    (semana, kind))
+        con.executemany(
+            'INSERT OR REPLACE INTO vs_official(semana,kind,uid,nombre,pos,score,ts)'
+            ' VALUES(?,?,?,?,?,?,?)',
+            [(semana, kind, str(u or nm), nm, int(pos or 0), int(sc or 0), ts_iso)
+             for u, nm, pos, sc in rows])
+        con.commit(); con.close()
+        return True
+    except Exception:
+        return False
+
+
+def vs_official_scores(ranking_dir, semana, kind):
+    """-> {nombre: score} del ranking oficial del servidor para (semana, kind),
+    o None si aun no se ha sincronizado."""
+    try:
+        con = connect_ro(ranking_dir)
+        rows = con.execute(
+            'SELECT nombre, score FROM vs_official WHERE semana=? AND kind=?',
+            (semana, kind)).fetchall()
+        con.close()
+    except Exception:
+        return None
+    if not rows:
+        return None
+    return {nm: int(sc or 0) for nm, sc in rows if nm}
 
 
 def save_member_metrics(ranking_dir, ts_iso, fecha, rows):
@@ -393,8 +442,12 @@ def presence_events(ranking_dir):
 
 
 def vs_scores(ranking_dir, semana):
-    """-> {nombre: score} para la semana 'YYYY-Www': por cada
-    (dia,tema) solo cuenta el snapshot mas reciente (como el CSV final)."""
+    """-> {nombre: score} para la semana 'YYYY-Www'.
+    Prefiere el Ranking Semanal oficial del servidor (vs_official kind='week')
+    cuando esta disponible; si no, suma el ultimo snapshot de cada (dia,tema)."""
+    off = vs_official_scores(ranking_dir, semana, 'week')
+    if off:
+        return off
     try:
         con = connect_ro(ranking_dir)
         rows = con.execute(
@@ -550,8 +603,13 @@ def prev_iso_weeks(semana, count=4):
 
 
 def vs_scores_4weeks(ranking_dir, semana):
-    """-> ({nombre: score_4sem}, semanas_con_datos) acumulando las 4 semanas
-    ISO terminando en `semana` desde vs_snapshots."""
+    """-> ({nombre: score_4sem}, semanas_con_datos).
+    Prefiere el Ranking del Torneo oficial del servidor (vs_official
+    kind='tournament') cuando existe para `semana`; si no, acumula las 4
+    semanas ISO terminando en `semana` desde vs_snapshots."""
+    off = vs_official_scores(ranking_dir, semana, 'tournament')
+    if off:
+        return off, 4
     wks = prev_iso_weeks(semana, 4)
     tot = {}
     n_wks = 0

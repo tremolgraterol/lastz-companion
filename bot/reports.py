@@ -484,6 +484,46 @@ def _es_farm(nombre):
     return len(nk) >= 2 and nk[-1] == 'f' and not nk[-2].isalpha()
 
 
+def _row_id(uid, nombre):
+    """Clave unica de miembro: usa uid real cuando existe para evitar que dos
+    jugadores distintos cuyo nombre solo difiere en espacios (ej. 'Alpha One'
+    vs 'AlphaOne') colisionen al normalizar con _norm_key()."""
+    u = str(uid or '').strip()
+    if u and not u.startswith('csv:'):
+        return 'uid:' + u
+    return 'nk:' + _norm_key(nombre)
+
+
+def _build_name_lookup(by_key):
+    """Indice auxiliar (exacto -> casefold -> norm_key) sobre `by_key` para
+    cruzar nombres de VS/CSV/presencia sin perder miembros con nombres similares."""
+    exact, lower, norm = {}, {}, {}
+    for row in by_key.values():
+        nm = (row.get('nombre') or '').strip()
+        if not nm:
+            continue
+        exact.setdefault(nm, row)
+        lower.setdefault(nm.lower(), row)
+        nk = _norm_key(nm)
+        if nk:
+            norm.setdefault(nk, []).append(row)
+    return exact, lower, norm
+
+
+def _find_by_name(lookup, nm):
+    exact, lower, norm = lookup
+    s = (nm or '').strip()
+    if not s:
+        return None
+    if s in exact:
+        return exact[s]
+    sl = s.lower()
+    if sl in lower:
+        return lower[sl]
+    cands = norm.get(_norm_key(s)) or []
+    return cands[0] if len(cands) == 1 else None
+
+
 def _norm_key(nombre):
     return re.sub(r'\s+', '', (nombre or '').strip().lower())
 
@@ -611,6 +651,7 @@ def live_report(ranking_dir, semana=None, fecha=None):
             nm = m.get('nombre') or '?'
             uid = str(m.get('uid') or '')
             kk = _norm_key(nm)
+            rk = _row_id(uid, nm)
             on = bool(m.get('online'))
             off_ms = int(m.get('offline_ms') or 0)
             m_ref_s = ref_s
@@ -634,7 +675,7 @@ def live_report(ranking_dir, semana=None, fecha=None):
             kl_prev = int(bm.get('matanzas') or 0) if bm else 0
             dpw = (pw - pw_prev) if (bm is not None) else 0
             dkl = max(0, kl - kl_prev) if (bm is not None) else 0
-            by_key[kk] = dict(
+            by_key[rk] = dict(
                 uid=uid,
                 nombre=nm,
                 rango=int(m.get('rango') or 0),
@@ -715,9 +756,9 @@ def live_report(ranking_dir, semana=None, fecha=None):
             rep_fecha = fecha
             for m in ref_metrics:
                 nm = m.get('nombre') or '?'
-                kk = _norm_key(nm)
-                by_key[kk] = dict(
-                    uid=str(m.get('uid') or ''),
+                uid = str(m.get('uid') or '')
+                by_key[_row_id(uid, nm)] = dict(
+                    uid=uid,
                     nombre=nm,
                     rango=int(m.get('rango') or 0),
                     nivel=int(m.get('nivel') or 0),
@@ -841,7 +882,6 @@ def live_report(ranking_dir, semana=None, fecha=None):
                 for m in ref_metrics:
                     nm = m.get('nombre') or '?'
                     uid = str(m.get('uid') or '')
-                    kk = _norm_key(nm)
                     on = bool(m.get('online'))
                     off_ms = int(m.get('offline_ms') or 0)
                     if on:
@@ -850,7 +890,7 @@ def live_report(ranking_dir, semana=None, fecha=None):
                         doff = int(max(0, ref_s - off_ms / 1000.0) // 86400)
                     else:
                         doff = 0
-                    by_key[kk] = dict(
+                    by_key[_row_id(uid, nm)] = dict(
                         uid=uid,
                         nombre=nm,
                         rango=int(m.get('rango') or 0),
@@ -867,13 +907,14 @@ def live_report(ranking_dir, semana=None, fecha=None):
                     )
 
     has_roster = bool(by_key)
+    name_lkp = _build_name_lookup(by_key)
     vs = live_vs(ranking_dir, semana)
     for nm, sc in vs.items():
-        kk = _norm_key(nm)
-        row = by_key.get(kk)
+        row = _find_by_name(name_lkp, nm)
         if row is not None:
             row['vs_sem'] = int(sc or 0)
         elif not has_roster and not day_mode:
+            kk = _row_id('', nm)
             by_key[kk] = dict(
                 uid='', nombre=nm, rango=0, nivel=0,
                 poder=0, poder_antes=0, delta_poder=0,
@@ -883,14 +924,15 @@ def live_report(ranking_dir, semana=None, fecha=None):
                 farm=_es_farm(nm), nuevo=False,
                 has_baseline=False, fecha_base='',
             )
+            name_lkp = _build_name_lookup(by_key)
 
     if day_mode:
         for nm, sc in vs_day_map.items():
-            kk = _norm_key(nm)
-            row = by_key.get(kk)
+            row = _find_by_name(name_lkp, nm)
             if row is not None:
                 row['vs_dia'] = int(sc or 0)
             elif not has_roster:
+                kk = _row_id('', nm)
                 by_key[kk] = dict(
                     uid='', nombre=nm, rango=0, nivel=0,
                     poder=0, poder_antes=0, delta_poder=0,
@@ -900,6 +942,7 @@ def live_report(ranking_dir, semana=None, fecha=None):
                     online=False, farm=_es_farm(nm), nuevo=False,
                     has_baseline=False, fecha_base='',
                 )
+                name_lkp = _build_name_lookup(by_key)
 
     vs4, nw4 = live_vs_4w(ranking_dir, semana)
     for r in by_key.values():
@@ -908,8 +951,7 @@ def live_report(ranking_dir, semana=None, fecha=None):
     # vs_4w abarca 4 semanas (puede incluir ex-miembros): SOLO enriquecer
     # filas existentes, nunca crear miembros activos fantasma.
     for nm, sc in vs4.items():
-        kk = _norm_key(nm)
-        row = by_key.get(kk)
+        row = _find_by_name(name_lkp, nm)
         if row is not None:
             row['vs_4w'] = int(sc or 0)
 
@@ -917,11 +959,14 @@ def live_report(ranking_dir, semana=None, fecha=None):
     pres = live_presence(ranking_dir, semana, fecha=fecha if day_mode else None)
     pres_by_uid = {str(s.get('uid') or ''): s for s in pres.values()
                    if s.get('uid')}
+    pres_by_exact = {nm.strip(): s for nm, s in pres.items()}
     pres_by_key = {_norm_key(nm): s for nm, s in pres.items()}
     is_today_view = (not day_mode) or (fecha == today_iso)
     for r in by_key.values():
-        ps = (pres_by_uid.get(str(r.get('uid') or ''))
-              if r.get('uid') else None) or pres_by_key.get(_norm_key(r['nombre']))
+        ps = ((pres_by_uid.get(str(r.get('uid') or ''))
+               if r.get('uid') else None)
+              or pres_by_exact.get((r['nombre'] or '').strip())
+              or pres_by_key.get(_norm_key(r['nombre'])))
         if ps:
             m_win = int(ps.get('min_dia' if day_mode else 'min_sem') or 0)
             r['min_sem'] = m_win

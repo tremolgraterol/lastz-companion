@@ -1674,6 +1674,68 @@ class TestIntelRadar(unittest.TestCase):
         self.assertIn('vs_briefing', cg._SYNC_LOCAL_KEYS)
         self.assertIn('donate_gold_cap', cg._SYNC_LOCAL_KEYS)
 
+    def test_norm_key_collision_preserves_distinct_uids_and_vs_official(self):
+        import shutil
+        import db as _db
+        import reports as _rep
+        td = tempfile.mkdtemp()
+        try:
+            # Dos jugadores reales distintos cuyo nombre solo difiere en espacio:
+            # antes colisionaban en _norm_key() y se borraba 1 miembro del roster.
+            _db.save_member_metrics(
+                td, '2027-01-01T12:00:00', '2027-01-01',
+                [('1000000000000102', 'Alpha One', 3, 27, 114431229, 759540, 2000, 26040, 0, 0),
+                 ('1000000000000103', 'AlphaOne', 3, 27, 125966364, 242083, 1500, 20000, 0, 0),
+                 ('1000000000000101', 'Commander', 4, 26, 106834348, 119507, 8880, 96660, 1, 0)])
+            _, rows = _rep.live_report(td, '2026-W53')
+            self.assertEqual(len(rows), 3)
+            uids = {r['uid'] for r in rows}
+            self.assertEqual(uids, {'1000000000000102', '1000000000000103', '1000000000000101'})
+            pk = _rep.player_kpis(td, 'Commander', semana='2026-W53')
+            self.assertEqual(pk['poder_rank'], 3)
+            self.assertEqual(pk['poder_n'], 3)
+            self.assertEqual(pk['kills_rank'], 3)
+            self.assertEqual(pk['kills_n'], 3)
+
+            # Auto-sanacion de arrastre VS envenenado (force=True)
+            _db.save_vs(td, '2026-12-31T22:28:00', '2026-12-31', 'heroes',
+                        [('mia', 1, 'Commander', 3208411), ('rival', 1, 'Foe', 696549387)])
+            _db.save_vs(td, '2026-12-31T23:14:00', '2027-01-01', 'crecimiento',
+                        [('mia', 1, 'Commander', 3208411), ('rival', 1, 'Foe', 696549387)])
+            # Sin force, un valor menor queda bloqueado por proteccion monotonica
+            self.assertFalse(_db.save_vs(
+                td, '2027-01-01T16:00:00', '2027-01-01', 'crecimiento',
+                [('mia', 1, 'Commander', 1115137), ('rival', 1, 'Foe', 211163764)]))
+            # Con force=True (al detectar arrastre duplicado), reemplaza y sana el dia
+            self.assertTrue(_db.save_vs(
+                td, '2027-01-01T16:00:00', '2027-01-01', 'crecimiento',
+                [('mia', 1, 'Commander', 1115137), ('rival', 1, 'Foe', 211163764)],
+                force=True))
+            vt = _db.vs_today(td)
+            self.assertEqual(vt['mia_total'], 1115137)
+
+            # Ranking Semanal y Torneo oficial (vs_official) prevalecen sobre sumas parciales
+            _db.save_vs_official(
+                td, '2027-01-01T16:05:00', '2026-W53', 'week',
+                [('1000000000000101', 'Commander', 50, 7758298),
+                 ('1000000000000102', 'Alpha One', 10, 15000000),
+                 ('1000000000000103', 'AlphaOne', 12, 14000000)])
+            _db.save_vs_official(
+                td, '2027-01-01T16:05:00', '2026-W53', 'tournament',
+                [('1000000000000101', 'Commander', 34, 23370100)])
+            self.assertEqual(_db.vs_scores(td, '2026-W53')['Commander'], 7758298)
+            sc4, nw4 = _db.vs_scores_4weeks(td, '2026-W53')
+            self.assertEqual(sc4['Commander'], 23370100)
+            self.assertEqual(nw4, 4)
+            _, rows2 = _rep.live_report(td, '2026-W53')
+            by_u = {r['uid']: r for r in rows2}
+            self.assertEqual(by_u['1000000000000102']['vs_sem'], 15000000)
+            self.assertEqual(by_u['1000000000000103']['vs_sem'], 14000000)
+            self.assertEqual(by_u['1000000000000101']['vs_sem'], 7758298)
+            self.assertEqual(by_u['1000000000000101']['vs_4w'], 23370100)
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -121,6 +121,8 @@ from lua_scripts import (
     LUA_USER_LOOKUP_READ,
     LUA_USER_LOOKUP_SEND,
     LUA_VS_DUMP,
+    LUA_VS_OFFICIAL_DUMP,
+    LUA_VS_RANK_REQ,
     LUA_WATCH_CLAIMS,
     LUA_WATCH_QUEUES,
 )
@@ -172,17 +174,7 @@ class LastZAgent(FridaTransport):
         return LUA_DONATE_ONE.replace(
             'GOLD_CAP_PLACEHOLDER', str(int(CFG.get('donate_gold_cap', 0))))
 
-    def _vs_snapshot(self, state, now):
-        """Cada ~5min vuelca el ranking VS del dia (solo lectura en RAM local,
-        0 paquetes al servidor) a ranking/vs/<YYYY-Www>/<fecha>_<tema>.csv y SQLite."""
-        if time.time() - float(state.get('vs_snap_ts', 0)) \
-                < float(CFG.get('vs_snap_secs', 300)):
-            return
-        r = self.exec(LUA_VS_DUMP) or ''
-        if '||' not in r:
-            return
-        state['vs_snap_ts'] = time.time()
-
+    def _parse_vs_packed(self, raw):
         def _parse(seg):
             rows = []
             for it in seg.split(';'):
@@ -191,47 +183,17 @@ class LastZAgent(FridaTransport):
                     rows.append((nm.strip(), int(sc) if sc.isdigit() else 0))
             rows.sort(key=lambda x: -x[1])
             return rows
-
-        parts = r.split('||')
+        parts = (raw or '').split('||')
         mine = _parse(parts[0][2:]) if parts[0].startswith('M|') else []
         foe = _parse(parts[1][2:]) if len(parts) > 1 \
             and parts[1].startswith('F|') else []
-        if not mine and not foe:
-            return
-        mine_tot = sum(s for _, s in mine)
-        # Guard anti-reset prematuro (ultimos 30 min del dia juego: 23:30-23:59):
-        # si el servidor ya reinicio myAllianceDailyRank (score cayo >15% vs lo
-        # acumulado hoy), guardar el nuevo dia en manana sin pisar el cierre de hoy.
-        if _db and mine_tot >= 0:
-            try:
-                cur_d = str(now.date())
-                _, _, cur_mia, _ = _db.vs_scores_for_day(_RANK_DIR, cur_d)
-                if cur_mia > 0 and mine_tot < int(cur_mia * 0.85):
-                    if now.hour == 23 and now.minute >= 30:
-                        now = now + datetime.timedelta(hours=1)
-                    else:
-                        return
-            except Exception:
-                pass
-        # Guard anti-arrastre justo tras el reset diario (00:00-00:35 juego):
-        # si el servidor aun no limpio myAllianceDailyRank del dia anterior,
-        # no guardar los puntos de ayer bajo la fecha de hoy (evita duplicar VS sem).
-        if _db and now.hour == 0 and now.minute < 35 and mine_tot > 0:
-            prev_day = (now.date() - datetime.timedelta(days=1)).isoformat()
-            try:
-                _, _, prev_mia, _ = _db.vs_scores_for_day(_RANK_DIR, prev_day)
-                if prev_mia > 0 and prev_mia == mine_tot:
-                    return
-            except Exception:
-                pass
+        return mine, foe
 
-        iso = now.isocalendar()
-        root = BASE_DIR if FROZEN else os.path.dirname(
-            os.path.dirname(os.path.abspath(__file__)))
-        wdir = os.path.join(root, 'ranking', 'vs',
+    def _write_vs_day_files(self, day_date, tema, mine, foe, force=False):
+        iso = day_date.isocalendar()
+        wdir = os.path.join(_RANK_DIR, 'vs',
                             '%04d-W%02d' % (iso[0], iso[1]))
         os.makedirs(wdir, exist_ok=True)
-        tema = self.VS_DAY_NAME.get(now.weekday(), '?')
         db_rows = (
             [('mia', i, nm, sc) for i, (nm, sc) in enumerate(mine, 1)]
             + [('rival', i, nm, sc) for i, (nm, sc) in enumerate(foe, 1)]
@@ -240,10 +202,10 @@ class LastZAgent(FridaTransport):
             ok_save = _db.save_vs(
                 _RANK_DIR,
                 datetime.datetime.now().isoformat(timespec='seconds'),
-                str(now.date()), tema, db_rows)
+                str(day_date), tema, db_rows, force=force)
             if ok_save is False:
-                return
-        fcsv = os.path.join(wdir, '%s_%s.csv' % (now.date(), tema))
+                return False
+        fcsv = os.path.join(wdir, '%s_%s.csv' % (day_date, tema))
         with open(fcsv, 'w', newline='', encoding='utf-8') as f:
             w = csv.writer(f)
             w.writerow(['alianza', 'pos', 'nombre', 'score'])
@@ -262,7 +224,7 @@ class LastZAgent(FridaTransport):
                     res = json.load(f)
             except Exception:
                 res = {}
-        res[str(now.date())] = {
+        res[str(day_date)] = {
             'tema': tema,
             'mia': sum(s for _, s in mine), 'rival': sum(s for _, s in foe),
             'n_mia': len(mine), 'n_rival': len(foe),
@@ -271,7 +233,142 @@ class LastZAgent(FridaTransport):
             'ts': int(time.time())}
         with open(rj, 'w', encoding='utf-8') as f:
             json.dump(res, f, ensure_ascii=False, indent=1)
+        return True
+
+    def _vs_official_sync(self, state, now, force=False):
+        """Sincroniza rankings oficiales del servidor (al.battle.rank.info):
+          - modo 3: cierres finales exactos de dias pasados de esta semana (Lun..ayer)
+          - modo 1: Ranking Semanal oficial (exacto al juego)
+          - modo 2: Ranking del Torneo oficial (4 semanas, exacto al juego)
+        Corre cada ~30 min solo cuando el usuario no esta en un panel interactivo."""
+        if not force and time.time() - float(state.get('vs_off_ts', 0)) \
+                < float(CFG.get('vs_official_secs', 1800)):
+            return
+        state['vs_off_ts'] = time.time()
+        iso = now.isocalendar()
+        semana = '%04d-W%02d' % (iso[0], iso[1])
+        mon = now.date() - datetime.timedelta(days=now.weekday())
+        ts_iso = datetime.datetime.now().isoformat(timespec='seconds')
+
+        # 1) Cierres finales de dias pasados (Lun..ayer, max dia 6 = Sabado)
+        past_days = min(now.weekday(), 6)
+        if past_days > 0:
+            self.exec(LUA_VS_RANK_REQ.replace('MODE_PLACEHOLDER', '3'))
+            time.sleep(1.2)
+            healed = 0
+            for d_idx in range(1, past_days + 1):
+                raw = self.exec(
+                    LUA_VS_OFFICIAL_DUMP
+                    .replace('MODE_PLACEHOLDER', '3')
+                    .replace('DAY_PLACEHOLDER', str(d_idx))) or ''
+                if '||' not in raw:
+                    continue
+                mine, foe = self._parse_vs_packed(raw)
+                m_tot = sum(s for _, s in mine)
+                if not mine or m_tot <= 0:
+                    continue
+                d_date = mon + datetime.timedelta(days=d_idx - 1)
+                tema = self.VS_DAY_NAME.get(d_date.weekday(), '?')
+                need = True
+                if _db:
+                    try:
+                        _, _, cur_m, cur_r = _db.vs_scores_for_day(
+                            _RANK_DIR, str(d_date))
+                        if cur_m == m_tot and cur_r == sum(s for _, s in foe):
+                            need = False
+                    except Exception:
+                        pass
+                if need and self._write_vs_day_files(
+                        d_date, tema, mine, foe, force=True):
+                    healed += 1
+            if healed:
+                print('[watch] VS oficial: %d dias previos sincronizados' % healed,
+                      flush=True)
+
+        # 2) Ranking Semanal (1) y Torneo 4 semanas (2)
+        for mode, kind in ((1, 'week'), (2, 'tournament')):
+            self.exec(LUA_VS_RANK_REQ.replace('MODE_PLACEHOLDER', str(mode)))
+            time.sleep(1.0)
+            raw = self.exec(
+                LUA_VS_OFFICIAL_DUMP
+                .replace('MODE_PLACEHOLDER', str(mode))
+                .replace('DAY_PLACEHOLDER', '0')) or ''
+            rows = []
+            for ln in raw.splitlines():
+                f = ln.split('\t')
+                if len(f) >= 3 and f[1].strip():
+                    try:
+                        sc = int(float(f[2] or 0))
+                    except ValueError:
+                        sc = 0
+                    rows.append((f[0].strip(), f[1].strip(), sc))
+            if rows and _db:
+                rows.sort(key=lambda x: -x[2])
+                db_rows = [(u, nm, i, sc) for i, (u, nm, sc) in enumerate(rows, 1)]
+                _db.save_vs_official(_RANK_DIR, ts_iso, semana, kind, db_rows)
         self._watch_state_save(state)
+
+    def _vs_snapshot(self, state, now, busy=False):
+        """Cada ~5min vuelca el ranking VS del dia a ranking/vs/ y SQLite.
+        Cuando el usuario no esta en un panel interactivo, pide al.battle.rank.info 0
+        para evitar leer cache vieja del dia anterior tras el reset."""
+        if time.time() - float(state.get('vs_snap_ts', 0)) \
+                < float(CFG.get('vs_snap_secs', 300)):
+            return
+        if not busy:
+            self.exec(LUA_VS_RANK_REQ.replace('MODE_PLACEHOLDER', '0'))
+            time.sleep(1.0)
+        r = self.exec(LUA_VS_DUMP) or ''
+        if '||' not in r:
+            return
+        state['vs_snap_ts'] = time.time()
+
+        mine, foe = self._parse_vs_packed(r)
+        if not mine and not foe:
+            return
+        mine_tot = sum(s for _, s in mine)
+        foe_tot = sum(s for _, s in foe)
+        prev_day = (now.date() - datetime.timedelta(days=1)).isoformat()
+        prev_mia = prev_foe = 0
+        if _db:
+            try:
+                _, _, prev_mia, prev_foe = _db.vs_scores_for_day(_RANK_DIR, prev_day)
+            except Exception:
+                prev_mia = prev_foe = 0
+        # Guard anti-arrastre (SIN limite de 35min!): dos dias consecutivos de
+        # ~100 jugadores nunca comparten exactamente el mismo total mia+rival.
+        if mine_tot > 0 and prev_mia > 0 and mine_tot == prev_mia and (
+                prev_foe == 0 or foe_tot == prev_foe):
+            return
+
+        # Guard anti-reset prematuro (23:30-23:59) + auto-sanacion si el dia
+        # actual tenia un arrastre duplicado de ayer (cur_mia == prev_mia).
+        force_save = False
+        if _db and mine_tot >= 0:
+            try:
+                cur_d = str(now.date())
+                _, _, cur_mia, cur_foe = _db.vs_scores_for_day(_RANK_DIR, cur_d)
+                is_poisoned = (cur_mia > 0 and prev_mia > 0
+                               and cur_mia == prev_mia
+                               and (prev_foe == 0 or cur_foe == prev_foe))
+                if is_poisoned and mine_tot != prev_mia:
+                    force_save = True
+                elif cur_mia > 0 and mine_tot < int(cur_mia * 0.85):
+                    if now.hour == 23 and now.minute >= 30:
+                        now = now + datetime.timedelta(hours=1)
+                    else:
+                        return
+            except Exception:
+                pass
+
+        tema = self.VS_DAY_NAME.get(now.weekday(), '?')
+        if self._write_vs_day_files(now.date(), tema, mine, foe, force=force_save):
+            self._watch_state_save(state)
+        if not busy:
+            try:
+                self._vs_official_sync(state, now)
+            except Exception as e:
+                print('[watch] vs_official err: %s' % e, flush=True)
 
     def _ui_busy(self):
         """Devuelve el nombre del panel interactivo abierto ('' si el usuario
@@ -1438,7 +1535,7 @@ class LastZAgent(FridaTransport):
                             state['vsme'] = cur
                             self._watch_state_save(state)
                     try:
-                        self._vs_snapshot(state, self._game_now())
+                        self._vs_snapshot(state, self._game_now(), busy=bool(busy_win))
                     except Exception as e:
                         print('[watch] vs_snapshot err: %s' % e, flush=True)
                     if not busy_win:

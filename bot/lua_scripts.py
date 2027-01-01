@@ -430,21 +430,40 @@ if not quiet and MARCH_PLACEHOLDER and _G.__march_send then
   emit('marchwait', marchwait)
 end
 -- 8. puntos VS del dia (Alliance Duel): mi score + totales de equipo.
---    Sirve para cerrar el loop: el bot sabe si sus acciones sumaron.
---    Solo emitir si la lista esta poblada (nm>0): tras relogin/reinicio
---    myAllianceDailyRank llega vacia y emitir 0 pisaba el marcador real.
+--    Prefiere rankInfoDic[0] (actualizado por al.battle.rank.info 0) y cae a
+--    myAllianceDailyRank si aun no se ha pedido. Solo emitir si nm>0.
 local acd = DataCenter.AllianceCompeteDataManager
 if acd then
   local myUid = tostring(LuaEntry.Player.uid)
+  local myAbbr = ''
+  pcall(function()
+    myAbbr = tostring(DataCenter.AllianceBaseDataManager.allianceBaseData.abbr or '')
+  end)
   local me, mine, foe, nm = 0, 0, 0, 0
-  for _, p in pairs(acd.myAllianceDailyRank or {}) do
-    nm = nm + 1
-    local s = tonumber(p.score) or 0
-    mine = mine + s
-    if tostring(p.uid) == myUid then me = s end
-  end
-  for _, p in pairs(acd.enemyAllianceDailyRank or {}) do
-    foe = foe + (tonumber(p.score) or 0)
+  local r0 = acd.rankInfoDic and acd.rankInfoDic[0]
+  if type(r0) == 'table' and next(r0) ~= nil and myAbbr ~= '' then
+    for _, p in pairs(r0) do
+      if type(p) == 'table' then
+        local s = tonumber(p.score) or 0
+        if tostring(p.abbr or '') == myAbbr then
+          nm = nm + 1
+          mine = mine + s
+          if tostring(p.uid) == myUid then me = s end
+        else
+          foe = foe + s
+        end
+      end
+    end
+  else
+    for _, p in pairs(acd.myAllianceDailyRank or {}) do
+      nm = nm + 1
+      local s = tonumber(p.score) or 0
+      mine = mine + s
+      if tostring(p.uid) == myUid then me = s end
+    end
+    for _, p in pairs(acd.enemyAllianceDailyRank or {}) do
+      foe = foe + (tonumber(p.score) or 0)
+    end
   end
   if nm > 0 then
     emit('vsme', me)
@@ -602,20 +621,93 @@ end
 return table.concat(out, ';')
 """
 
-# Snapshot VS por jugador: ranking diario de AMBAS alianzas compactado
-# 'M|n=s;n=s||F|n=s;n=s'. Lo llama el watch con throttle (no en cada tick)
+# Solicita al servidor el ranking oficial de Duelo de Alianzas:
+#   0 = Ranking Diario (hoy), 1 = Ranking Semanal, 2 = Ranking del Torneo (4 sem),
+#   3 = Dias anteriores de esta semana (1=Lun .. ayer).
+LUA_VS_RANK_REQ = r"""
+local ok, e = pcall(SFSNetwork.SendMessage, MsgDefines.AllianceCompeteRankList, MODE_PLACEHOLDER)
+return tostring(ok) .. ':' .. tostring(e)
+"""
+
+# Snapshot VS diario por jugador: prefiere rankInfoDic[0] (refrescado por
+# al.battle.rank.info 0) y cae a myAllianceDailyRank / enemyAllianceDailyRank.
 LUA_VS_DUMP = r"""
 local acd = DataCenter.AllianceCompeteDataManager
 if not acd then return '' end
+local myAbbr = ''
+pcall(function()
+  myAbbr = tostring(DataCenter.AllianceBaseDataManager.allianceBaseData.abbr or '')
+end)
+local function clean(nm)
+  return tostring(nm or '?'):gsub('[;=|\r\n\t]', ' ')
+end
+local r0 = acd.rankInfoDic and acd.rankInfoDic[0]
+if type(r0) == 'table' and next(r0) ~= nil and myAbbr ~= '' then
+  local ma, fa = {}, {}
+  for _, p in pairs(r0) do
+    if type(p) == 'table' then
+      local row = clean(p.name)..'='..tostring(tonumber(p.score) or 0)
+      if tostring(p.abbr or '') == myAbbr then ma[#ma+1] = row
+      else fa[#fa+1] = row end
+    end
+  end
+  if #ma > 0 then
+    return 'M|'..table.concat(ma, ';')..'||F|'..table.concat(fa, ';')
+  end
+end
 local function pack(lst)
   local a = {}
   for _, p in pairs(lst or {}) do
-    local nm = tostring(p.name or '?'):gsub('[;=|]', ' ')
-    a[#a+1] = nm..'='..tostring(tonumber(p.score) or 0)
+    a[#a+1] = clean(p.name)..'='..tostring(tonumber(p.score) or 0)
   end
   return table.concat(a, ';')
 end
 return 'M|'..pack(acd.myAllianceDailyRank)..'||F|'..pack(acd.enemyAllianceDailyRank)
+"""
+
+# Ranking oficial VS desde rankInfoDic:
+#   MODE=1 (Semanal, solo mi alianza): filas 'uid\tname\tscore'
+#   MODE=2 (Torneo 4 semanas, mi alianza): filas 'uid\tname\tscore'
+#   MODE=3 + DAY=1..6 (Dia pasado de esta semana): 'M|name=score;...||F|name=score;...'
+LUA_VS_OFFICIAL_DUMP = r"""
+local acd = DataCenter.AllianceCompeteDataManager
+if not acd or type(acd.rankInfoDic) ~= 'table' then return '' end
+local mode = MODE_PLACEHOLDER
+local day_idx = DAY_PLACEHOLDER
+local myAbbr = ''
+pcall(function()
+  myAbbr = tostring(DataCenter.AllianceBaseDataManager.allianceBaseData.abbr or '')
+end)
+local function clean(nm)
+  return tostring(nm or '?'):gsub('[;=|\r\n\t]', ' ')
+end
+if mode == 3 then
+  local r3 = acd.rankInfoDic[3]
+  local lst = type(r3) == 'table' and r3[day_idx] or nil
+  if type(lst) ~= 'table' or next(lst) == nil or myAbbr == '' then return '' end
+  local ma, fa = {}, {}
+  for _, p in pairs(lst) do
+    if type(p) == 'table' then
+      local row = clean(p.name)..'='..tostring(tonumber(p.score) or 0)
+      if tostring(p.abbr or '') == myAbbr then ma[#ma+1] = row
+      else fa[#fa+1] = row end
+    end
+  end
+  if #ma == 0 then return '' end
+  return 'M|'..table.concat(ma, ';')..'||F|'..table.concat(fa, ';')
+end
+local lst = acd.rankInfoDic[mode]
+if type(lst) ~= 'table' or next(lst) == nil then return '' end
+local out = {}
+for _, p in pairs(lst) do
+  if type(p) == 'table' then
+    local ab = tostring(p.abbr or '')
+    if mode == 2 or myAbbr == '' or ab == '' or ab == myAbbr then
+      out[#out+1] = tostring(p.uid or '')..'\t'..clean(p.name)..'\t'..tostring(tonumber(p.score) or 0)
+    end
+  end
+end
+return table.concat(out, '\n')
 """
 
 # Hooks EVENT-DRIVEN sobre los push de colas (reaccion ~0s, cero polling):
