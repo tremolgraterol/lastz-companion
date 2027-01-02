@@ -253,9 +253,11 @@ end
 emit('radar', #uuids)
 emit('radarsaved', save_radar and finished or 0)
 emit('radarhelp', ayudas)
--- 4. correo: solo grupos con no-leidos/recompensa + cooldown de 10 min si
---    un correo sin recompensa mantiene unreadCount constante (evita rafagas
---    de 18 grupos cada 45s y parpadeo del icono Sede/Mapa).
+-- 4. correo: solo grupos con no-leidos + cooldown de 10 min si un correo sin
+--    recompensa mantiene unreadCount constante.
+--    CRITICO: JAMAS iterar la coleccion de correos del grupo en XLua —
+--    recorrer ~800 mails congela el main thread de Unity hasta ~21 segundos!
+--    g.unreadCount es O(1) (0.00 ms).
 local f = DataCenter.MailFacade
 local gm = f._groupManager
 local gmt = getmetatable(gm).__index
@@ -267,13 +269,9 @@ for gid = 1, 18 do
   if ok and g then
     local gu = tonumber(g.unreadCount) or 0
     if gu > 0 then
-      local grw = 0
-      for _, mm in pairs(g.mails or g.mailDict or {}) do
-        if type(mm) == 'table' and mm.rewardStatus == 0 then grw = grw + 1 end
-      end
       un = un + gu
       dirty_gids[#dirty_gids+1] = gid
-      sig_parts[#sig_parts+1] = gid..':'..gu..':'..grw
+      sig_parts[#sig_parts+1] = gid..':'..gu
     end
   end
 end
@@ -955,36 +953,33 @@ LUA_MAIL_FETCH = "SFSNetwork.SendMessage(MsgDefines.MailGetMutiV4, 0, 50, '0') r
 # agrupa por MailInternalGroup (1-18). El boton "reclamar todo" real hace
 # SetAllReward(true) + ReadAndRewardGroup(gid) por grupo — QueryRewardable
 # interno arma los uids y SendRewardBatch los reclama.
-# Correo: gate barato = unreadCount por grupo (18 lecturas de campo).
-# Solo si hay no-leidos corre el scan pesado de rewardStatus (~700 mails)
-# y las llamadas ReadAndRewardGroup — antes corrian cada 45s = lag spike.
+# Correo: gate O(1) = unreadCount por grupo (18 lecturas de entero = 0.00 ms).
+# JAMAS iterar pairs(g.mails / g.mailDict) en XLua (~800 mails = ~21s freeze).
 LUA_MAIL_CLAIM = r"""
 local f = DataCenter.MailFacade
 local gm = f._groupManager
 local gmt = getmetatable(gm).__index
 local un = 0
+local dirty_gids = {}
 for gid = 1, 18 do
   local ok, g = pcall(gmt.GetGroup, gm, gid)
-  if ok and g then un = un + (tonumber(g.unreadCount) or 0) end
+  if ok and g then
+    local gu = tonumber(g.unreadCount) or 0
+    if gu > 0 then
+      un = un + gu
+      dirty_gids[#dirty_gids+1] = gid
+    end
+  end
 end
 if un <= 0 then return 'pend=0' end
 local rm = f._rewardManager
 local rmt = getmetatable(rm).__index
-local pend = 0
-for gid = 1, 18 do
-  local ok, g = pcall(gmt.GetGroup, gm, gid)
-  if ok and g then
-    for uid, mm in pairs(g.mails or g.mailDict or {}) do
-      if type(mm) == 'table' and mm.rewardStatus == 0 then pend = pend + 1 end
-    end
-  end
-end
 pcall(rmt.SetAllReward, rm, true)
 local done = 0
-for gid = 1, 18 do
+for _, gid in ipairs(dirty_gids) do
   if pcall(rmt.ReadAndRewardGroup, rm, gid) then done = done + 1 end
 end
-return 'unread='..un..' pend='..pend..' grupos='..done
+return 'unread='..un..' grupos='..done
 """
 
 # Regalos de alianza: la lista es LAZY — fetch primero, luego claim-all.

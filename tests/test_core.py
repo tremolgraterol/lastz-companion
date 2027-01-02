@@ -1644,6 +1644,11 @@ class TestIntelRadar(unittest.TestCase):
         self.assertIn('__mail_sig', ls.LUA_WATCH_CLAIMS)
         self.assertIn('__gift_fetch_ts', ls.LUA_WATCH_CLAIMS)
         self.assertIn('if #ids > 0 or hnum > 0 then', ls.LUA_WATCH_CLAIMS)
+        # Jamas iterar pairs(g.mails / g.mailDict) en XLua (~800 mails = ~21s freeze en main thread)
+        self.assertNotIn('pairs(g.mails', ls.LUA_WATCH_CLAIMS)
+        self.assertNotIn('pairs(g.mailDict', ls.LUA_WATCH_CLAIMS)
+        self.assertNotIn('pairs(g.mails', ls.LUA_MAIL_CLAIM)
+        self.assertNotIn('pairs(g.mailDict', ls.LUA_MAIL_CLAIM)
 
         # 5. watch_alive reconoce heartbeat silencioso aunque el log tenga >90s sin ruido
         import shutil
