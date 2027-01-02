@@ -1693,6 +1693,9 @@ class TestIntelRadar(unittest.TestCase):
         for script in (ls.LUA_WATCH_QUEUES, ls.LUA_HOOK_QUEUES, ls.LUA_HEAL):
             self.assertIn('tonumber(q.type) or 3, q.itemId', script)
             self.assertNotIn('SendCallHelp, hlp, q.uuid, 1, q.itemId)', script)
+        # Ayuda instantanea a aliados tambien dispara en SetHelpNum (push.al.help.new)
+        self.assertIn('__hhook_setnum_v1', ls.LUA_HOOK_QUEUES)
+        self.assertIn("emit('evh'", ls.LUA_WATCH_CLAIMS)
 
     def test_norm_key_collision_preserves_distinct_uids_and_vs_official(self):
         import shutil

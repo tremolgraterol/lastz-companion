@@ -108,14 +108,16 @@ if not quiet then
   if #ids > 0 or hnum > 0 then
     pcall(hmt.OnHelpAll, hm)
     -- wire real del boton 'manito' (capturado por sniffer): un solo mensaje
-    -- ayuda a TODOS los pendientes con timestamp como watermark
-    pcall(SFSNetwork.SendMessage, 'al.help.all', os.time() * 1000)
+    -- ayuda a TODOS los pendientes con timestamp del servidor como watermark
+    local nowMs = (_G.__srv_now_ms and _G.__srv_now_ms()) or (os.time() * 1000)
+    pcall(SFSNetwork.SendMessage, 'al.help.all', nowMs)
     for _,hid in ipairs(ids) do
       pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
     end
   end
 end
 emit('help', #ids)
+emit('evh', tonumber(_G.__evh_count) or 0)
 emit('helpNum', hm.helpNum)
 emit('acc', DataCenter.AllianceShopDataManager.accPoint)
 -- 1b. identidad: alianza + jugador (para el dashboard — dinamico,
@@ -978,39 +980,59 @@ _G.__queue_onchange = function()
   _G.__qhook_busy = false
   if not ok then print('[EVQ] err '..tostring(err)) end
 end
--- ayuda instantanea por evento: los push de ayuda llaman UpdateHelpInfoList
--- que puebla otherHelpInfoList; el wrapper responde con RenderHelp en <1s.
+-- ayuda instantanea por evento:
+--   1) UpdateHelpInfoList (al poblar otherHelpInfoList) -> RenderHelp + al.help.all
+--   2) SetHelpNum (push.al.help.new: cuando aparece la manito sin abrir panel!)
+--      -> al.help.all <server_ms> en <1s con throttle de 3s.
 -- El cap de puntos (1000/dia) solo frena MIS puntos — la ayuda al aliado
--- sigue acelerando su cola. Dedup propio: el manager marca handled pero
--- no siempre quita la entrada de la lista en el mismo push.
-if not _G.__hhook_v2 then
-  _G.__helped_ids = _G.__helped_ids or {}
-  local hhm = getmetatable(DataCenter.AllianceHelpDataManager).__index
-  if type(hhm.UpdateHelpInfoList) == 'function' then
-    _G.__hhook_v2 = true
-    local oh = hhm.UpdateHelpInfoList
-    hhm.UpdateHelpInfoList = function(self, ...)
-      local r = oh(self, ...)
-      pcall(function()
-        local hm = DataCenter.AllianceHelpDataManager
-        local ht = getmetatable(hm).__index
-        local n = 0
-        for k,e in pairs(hm.otherHelpInfoList or {}) do
-          local hid = e.helpId
-          if hid and not _G.__helped_ids[tostring(hid)] then
-            _G.__helped_ids[tostring(hid)] = true
-            pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
-            n = n + 1
-          end
+-- sigue acelerando su cola. _G.__evh_count permite reportarlo en watch.log.
+_G.__evh_count = _G.__evh_count or 0
+_G.__helped_ids = _G.__helped_ids or {}
+local hhm = getmetatable(DataCenter.AllianceHelpDataManager).__index
+if not _G.__hhook_v2 and type(hhm.UpdateHelpInfoList) == 'function' then
+  _G.__hhook_v2 = true
+  local oh = hhm.UpdateHelpInfoList
+  hhm.UpdateHelpInfoList = function(self, ...)
+    local r = oh(self, ...)
+    pcall(function()
+      local hm = DataCenter.AllianceHelpDataManager
+      local ht = getmetatable(hm).__index
+      local n = 0
+      for k,e in pairs(hm.otherHelpInfoList or {}) do
+        local hid = e.helpId
+        if hid and not _G.__helped_ids[tostring(hid)] then
+          _G.__helped_ids[tostring(hid)] = true
+          pcall(SFSNetwork.SendMessage, MsgDefines.AllianceRenderHelp, hid)
+          n = n + 1
         end
-        if n > 0 then
-          pcall(ht.OnHelpAll, hm)
-          pcall(SFSNetwork.SendMessage, 'al.help.all', os.time() * 1000)
-          print('[EVH] ayudas instantaneas='..n)
-        end
-      end)
-      return r
-    end
+      end
+      if n > 0 then
+        _G.__evh_count = (_G.__evh_count or 0) + n
+        pcall(ht.OnHelpAll, hm)
+        local nowMs = (_G.__srv_now_ms and _G.__srv_now_ms()) or (os.time() * 1000)
+        pcall(SFSNetwork.SendMessage, 'al.help.all', nowMs)
+        print('[EVH] ayudas instantaneas='..n)
+      end
+    end)
+    return r
+  end
+end
+if not _G.__hhook_setnum_v1 and type(hhm.SetHelpNum) == 'function' then
+  _G.__hhook_setnum_v1 = true
+  local osn = hhm.SetHelpNum
+  hhm.SetHelpNum = function(self, num, ...)
+    local r = osn(self, num, ...)
+    pcall(function()
+      local n = tonumber(num) or 0
+      local nowS = os.time()
+      if n > 0 and (nowS - (_G.__help_all_ts or 0)) >= 3 then
+        _G.__help_all_ts = nowS
+        _G.__evh_count = (_G.__evh_count or 0) + n
+        local nowMs = (_G.__srv_now_ms and _G.__srv_now_ms()) or (nowS * 1000)
+        pcall(SFSNetwork.SendMessage, 'al.help.all', nowMs)
+      end
+    end)
+    return r
   end
 end
 -- boss hunt: DESACTIVADO (el usuario lo quito — el find devolvia bosses

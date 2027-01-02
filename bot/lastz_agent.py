@@ -1449,6 +1449,14 @@ class LastZAgent(FridaTransport):
                     if kv.get('help', '0') != '0':
                         print('[watch] help: %s ayudadas' % kv['help'],
                               flush=True)
+                    evh_raw = kv.get('evh')
+                    if evh_raw and evh_raw.isdigit():
+                        evh_cur = int(evh_raw)
+                        evh_prev = int(state.get('_evh_last', evh_cur))
+                        if evh_cur > evh_prev:
+                            print('[watch] ayuda alianza (instantanea): +%d (sesion=%d)'
+                                  % (evh_cur - evh_prev, evh_cur), flush=True)
+                        state['_evh_last'] = evh_cur
                     acc = kv.get('acc')
                     if acc and acc.isdigit() and kv.get('helpNum') != '0':
                         prev = state.get('acc_point')
