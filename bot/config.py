@@ -55,6 +55,8 @@ def _load_config():
         'auto_cooldown_sec': 120,
         'chat_rooms': ['alliance', 'r4r5'], 'lang': 'auto',
         'donate_gold_cap': 0, 'heal_speedup': True,
+        'heal_batch_mins': 60, 'heal_su_wait_help_secs': 120,
+        'heal_su_reserve_mins': 360, 'heal_su_max_mins': 60,
     }
     try:
         p = os.path.join(BASE_DIR, 'config.json')

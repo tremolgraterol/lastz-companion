@@ -433,8 +433,20 @@ class LastZAgent(FridaTransport):
             rows.append('[%s]={%s}' % (k, ','.join(str(t) for t in t2s)))
         return '{%s}' % ','.join(rows)
 
+    def _heal_cfg_lua(self):
+        return (
+            '{batch_mins=%d,wait_help_secs=%d,reserve_mins=%d,max_su_mins=%d}'
+            % (
+                int(CFG.get('heal_batch_mins', 60)),
+                int(CFG.get('heal_su_wait_help_secs', 120)),
+                int(CFG.get('heal_su_reserve_mins', 360)),
+                int(CFG.get('heal_su_max_mins', 60)),
+            )
+        )
+
     def _su_lua(self, code):
         return (code
+                .replace('HEAL_CFG_PLACEHOLDER', self._heal_cfg_lua())
                 .replace('HEAL_SU_PLACEHOLDER',
                          'true' if CFG.get('heal_speedup', True) else 'false')
                 .replace('SU_PLAN_PLACEHOLDER', self._su_plan_lua()))
@@ -1260,7 +1272,9 @@ class LastZAgent(FridaTransport):
                     if 'auto_cooldown_sec' in cfg_changed:
                         AUTO_COOLDOWN = int(CFG.get('auto_cooldown_sec', 120))
                     if any(k in cfg_changed for k in (
-                            'heal_speedup', 'vs_day_speedups', 'svs_save_week')):
+                            'heal_speedup', 'vs_day_speedups', 'svs_save_week',
+                            'heal_batch_mins', 'heal_su_wait_help_secs',
+                            'heal_su_reserve_mins', 'heal_su_max_mins')):
                         self.exec(self._su_lua(LUA_HOOK_QUEUES))
                     summary_chg = ', '.join(
                         '%s=%s' % (k, v) for k, v in sorted(cfg_changed.items())

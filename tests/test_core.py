@@ -1679,6 +1679,17 @@ class TestIntelRadar(unittest.TestCase):
         self.assertIn('vs_briefing', cg._SYNC_LOCAL_KEYS)
         self.assertIn('donate_gold_cap', cg._SYNC_LOCAL_KEYS)
 
+        # 7. Hospital dinamico (1h por tier real) + reglas seguras de aceleradores
+        self.assertIn('ArmyTemplateManager', ls.LUA_SU_FN)
+        self.assertIn('__heal_pick_batch', ls.LUA_SU_FN)
+        self.assertIn('__heal_calibrate', ls.LUA_SU_FN)
+        self.assertIn('GetServerTime', ls.LUA_SU_FN)
+        self.assertIn('reserve_mins', ls.LUA_SU_FN)
+        self.assertIn('wait_help_secs', ls.LUA_SU_FN)
+        self.assertIn('max_su_mins', ls.LUA_SU_FN)
+        self.assertNotIn('[107207]=100', ls.LUA_WATCH_QUEUES)
+        self.assertNotIn('[107207]=100', ls.LUA_HOOK_QUEUES)
+
     def test_norm_key_collision_preserves_distinct_uids_and_vs_official(self):
         import shutil
         import db as _db

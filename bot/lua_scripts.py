@@ -476,16 +476,104 @@ end
 return table.concat(out, ';')
 """
 
-# Speedups de cola — formato capturado por sniffer al pulsar "acelerar":
-#   queue.ccd.m.new {isGold=0, qUUID=<uuid>, itemIDs='<id>;<n>'}
-# El server RECHAZA en silencio items de type2 incorrecto (probado:
-# type2=3 sobre cola de hospital = sin efecto, item intacto). El type2
-# del template marca la categoria: curas=4 (familia 200240-246).
-# Greedy grande->chico cubriendo el tiempo restante; <90s no se gasta.
+# Speedups de cola + lote dinamico de hospital por tier real de tropa:
+#   - Lee level y treat_time desde ArmyTemplateManager (T1-T10 automatico)
+#   - Autocalibra la velocidad real de curacion desde la cola del hospital
+#   - Usa GetServerTime() exacto (no os.time local) para no pasarse jamas
+#   - Reglas anti-exceso en curas (type2=4):
+#       1) Espera ayudas de alianza (heal_su_wait_help_secs, def 120s)
+#       2) Nunca gasta un item mas grande que el tiempo restante (cero desperdicio)
+#       3) Respeta reserva minima de inventario (heal_su_reserve_mins, def 360m)
+#       4) Tope por cola (heal_su_max_mins, def 60m)
 LUA_SU_FN = r"""
+_G.__heal_cfg = HEAL_CFG_PLACEHOLDER
+_G.__srv_now_ms = function()
+  local ok, st = pcall(function() return UITimeManager.GetInstance():GetServerTime() end)
+  if ok and tonumber(st) and tonumber(st) > 1000000000000 then return tonumber(st) end
+  return math.floor(os.time() * 1000)
+end
+_G.__heal_calibrate = function(q, hosp)
+  if not q or not hosp then return end
+  local st = tonumber(q.startTime) or 0
+  local et = tonumber(q.endTime) or 0
+  if et <= st or (et - st) < 30000 then return end
+  local atm = DataCenter.ArmyTemplateManager
+  if not atm then return end
+  local base_sec = 0
+  for id, h in pairs(hosp.allHospital or {}) do
+    local hl = tonumber(h.heal) or 0
+    if hl > 0 then
+      local ok, tpl = pcall(function() return atm:GetArmyTemplate(tonumber(id) or 0) end)
+      if ok and type(tpl) == 'table' and tonumber(tpl.treat_time) then
+        base_sec = base_sec + hl * tonumber(tpl.treat_time)
+      end
+    end
+  end
+  if base_sec > 0 then
+    local real_sec = (et - st) / 1000.0
+    local spd = base_sec / real_sec
+    if spd >= 0.5 and spd <= 25.0 then
+      _G.__heal_speed = spd
+    end
+  end
+end
+_G.__heal_pick_batch = function(hosp, hosp_fin)
+  local cfg = _G.__heal_cfg or {}
+  local target_sec = (tonumber(cfg.batch_mins) or 60) * 60
+  if target_sec < 300 then target_sec = 300 end
+  local spd = tonumber(_G.__heal_speed) or 4.5
+  local atm = DataCenter.ArmyTemplateManager
+  local cands = {}
+  for id, h in pairs((hosp and hosp.allHospital) or {}) do
+    local d = tonumber(h.dead) or 0
+    local cur = tonumber(h.heal) or 0
+    if d > 0 and (hosp_fin or cur == 0) then
+      local aid = tonumber(id) or 0
+      local lv, tt = 0, 192
+      if atm and aid > 0 then
+        local ok, tpl = pcall(function() return atm:GetArmyTemplate(aid) end)
+        if ok and type(tpl) == 'table' then
+          lv = tonumber(tpl.level) or 0
+          tt = tonumber(tpl.treat_time) or 192
+        end
+      end
+      cands[#cands+1] = {id=aid, dead=d, lv=lv, sec=math.max(1.0, tt / spd)}
+    end
+  end
+  -- Priorizar el tier mas alto primero (ej. T8 antes que T7/T6)
+  table.sort(cands, function(a, b)
+    if a.lv ~= b.lv then return a.lv > b.lv end
+    return a.id > b.id
+  end)
+  local arr, total, rem = {}, 0, target_sec
+  for _, c in ipairs(cands) do
+    if rem < c.sec and total > 0 then break end
+    local max_n = math.max(1, math.floor(rem / c.sec))
+    local n = math.min(c.dead, max_n)
+    if n > 0 then
+      arr[c.id] = n
+      total = total + n
+      rem = rem - n * c.sec
+    end
+  end
+  return arr, total
+end
 _G.__su_apply = function(q, t2)
+  local cfg = _G.__heal_cfg or {}
+  local nowMs = _G.__srv_now_ms()
+  local rem = (tonumber(q.endTime) or 0) - nowMs
+  -- En hospital (type=3), esperar primero ayudas de alianza antes de gastar items
+  if tonumber(q.type) == 3 then
+    local waitS = tonumber(cfg.wait_help_secs) or 120
+    local startMs = tonumber(q.startTime) or 0
+    if waitS > 0 and startMs > 0 and (nowMs - startMs) < waitS * 1000 then
+      return 0
+    end
+  end
+  if rem < 60000 then return 0 end  -- <60s: deja terminar gratis sin desperdiciar
   local tm = DataCenter.ItemTemplateManager
   local inv = {}
+  local tot_inv_sec = 0
   for k,v in pairs(DataCenter.ItemData.ItemInfos or {}) do
     if type(v)=='table' and v.itemId then
       local t = tm:GetItemTemplate(tonumber(v.itemId) or 0)
@@ -495,39 +583,50 @@ _G.__su_apply = function(q, t2)
         local sec = (tonumber(val) or 0) * ({s=1,m=60,h=3600,d=86400})[u or 's']
         if n > 0 and sec > 0 then
           inv[#inv+1] = {id=tonumber(v.itemId), n=n, sec=sec}
+          tot_inv_sec = tot_inv_sec + n * sec
         end
       end
     end
   end
+  if #inv == 0 then return 0 end
+  local budget_sec = math.floor(rem / 1000)
+  if tonumber(q.type) == 3 and t2 == 4 then
+    local res_sec = (tonumber(cfg.reserve_mins) or 360) * 60
+    local avail_sec = tot_inv_sec - res_sec
+    if avail_sec < 60 then return 0 end
+    local max_q_sec = (tonumber(cfg.max_su_mins) or 60) * 60
+    budget_sec = math.min(budget_sec, avail_sec, max_q_sec)
+  end
+  if budget_sec < 60 then return 0 end
   table.sort(inv, function(a,b) return a.sec > b.sec end)
-  local rem = (tonumber(q.endTime) or 0) - math.floor(os.time()*1000)
   local used = 0
   for _,it in ipairs(inv) do
-    if rem <= 90000 then break end
-    local n = math.min(it.n, math.floor(rem/1000/it.sec))
-    if n > 0 then
-      pcall(SFSNetwork.SendMessage, 'queue.ccd.m.new',
-            {isGold=0, qUUID=q.uuid, itemIDs=tostring(it.id)..';'..n})
-      rem = rem - n*it.sec*1000
-      used = used + n
-    end
-  end
-  -- si queda un resto chico que el item menor cubre, cerrar la cola
-  if rem > 0 and rem <= 90000 then
-    local sm = inv[#inv]
-    if sm and rem <= sm.sec*1000 and sm.n > 0 then
-      pcall(SFSNetwork.SendMessage, 'queue.ccd.m.new',
-            {isGold=0, qUUID=q.uuid, itemIDs=tostring(sm.id)..';1'})
-      used = used + 1
+    if budget_sec < it.sec then
+      -- nunca usar un item mas grande que el tiempo/presupuesto restante
+    else
+      local n = math.min(it.n, math.floor(budget_sec / it.sec))
+      if n > 0 then
+        pcall(SFSNetwork.SendMessage, 'queue.ccd.m.new',
+              {isGold=0, qUUID=q.uuid, itemIDs=tostring(it.id)..';'..n})
+        budget_sec = budget_sec - n * it.sec
+        used = used + n
+      end
     end
   end
   return used
 end
 -- dedup por uuid->endTime: el server rebaja endTime tras CADA item, asi
--- que re-aplicamos cuando el estado avanza (hasta rem<=90s o sin items).
--- Marcar solo uuid bloqueaba la cola para siempre tras la 1ra pasada.
+-- que re-aplicamos cuando el estado avanza (respetando wait_help/reserva).
 _G.__su_sent = _G.__su_sent or {}
 _G.__su_fresh = function(q)
+  local nowMs = _G.__srv_now_ms()
+  if tonumber(q.type) == 3 then
+    local waitS = tonumber((_G.__heal_cfg or {}).wait_help_secs) or 120
+    local startMs = tonumber(q.startTime) or 0
+    if waitS > 0 and startMs > 0 and (nowMs - startMs) < waitS * 1000 then
+      return false
+    end
+  end
   return _G.__su_sent[tostring(q.uuid)] ~= tonumber(q.endTime)
 end
 _G.__su_mark = function(q)
@@ -596,21 +695,14 @@ end
 emit('fin', cobradas)
 emit('help', pedidas)
 emit('spdup', spdup)
--- hospital: encola lote si hay heridos y ningun army curando.
--- Si acabamos de cobrar la cola (hosp_fin) 'heal' aun trae los valores
--- del lote cobrado — el server los resetea async; se cura igual.
+-- hospital: autocalibra velocidad y encola lote dinamico (~1h, por tier real)
+-- si hay heridos y ninguna cola curando.
 local hosp = DataCenter.HospitalManager
-if hosp:IsHaveInjuredSolider() then
-  local arr, total = {}, 0
-  local batch = {[107207]=100, [107107]=32, [107007]=42}
-  for id,h in pairs(hosp.allHospital or {}) do
-    local d = tonumber(h.dead) or 0
-    if d > 0 and (hosp_fin or (tonumber(h.heal) or 0) == 0) then
-      local n = math.min(d, batch[tonumber(id)] or 50)
-      arr[tonumber(id)] = n
-      total = total + n
-    end
-  end
+local hq = qd and qd:GetQueueByType(NewQueueType.Hospital)
+if hq then _G.__heal_calibrate(hq, hosp) end
+local hq_running = (hq and tonumber(hq.state) == 2 and not hosp_fin)
+if hosp:IsHaveInjuredSolider() and not hq_running then
+  local arr, total = _G.__heal_pick_batch(hosp, hosp_fin)
   if total > 0 then
     pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
     emit('cure', total)
@@ -868,17 +960,11 @@ _G.__queue_onchange = function()
     if hosp_fin or os.time() >= (_G.__hosp_next or 0) then
       _G.__hosp_next = os.time() + 30   -- throttle: cualquier push revisa
       local hosp = DataCenter.HospitalManager  -- heridos, no solo fin hospital
-      if hosp:IsHaveInjuredSolider() then
-        local arr, total = {}, 0
-        local batch = {[107207]=100, [107107]=32, [107007]=42}
-        for id,h in pairs(hosp.allHospital or {}) do
-          local d = tonumber(h.dead) or 0
-          if d > 0 then
-            local n = math.min(d, batch[tonumber(id)] or 50)
-            arr[tonumber(id)] = n
-            total = total + n
-          end
-        end
+      local hq = qd and qd:GetQueueByType(NewQueueType.Hospital)
+      if hq then _G.__heal_calibrate(hq, hosp) end
+      local hq_running = (hq and tonumber(hq.state) == 2 and not hosp_fin)
+      if hosp:IsHaveInjuredSolider() and not hq_running then
+        local arr, total = _G.__heal_pick_batch(hosp, hosp_fin)
         if total > 0 then
           pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
           print('[EVQ] hospital: curando='..total)
@@ -1060,15 +1146,15 @@ return 'cerradas='..tostring(#closed)..(#closed > 0
 #   al.call.help qUUID,1,3,'1;0'  (pide ayuda de alianza a la cola nueva)
 #   queue.ccd.m.new {isGold=0,qUUID,itemIDs='200241;6'}  (acelera con items)
 #   queue.finish {uuid=qUUID}  (cobra la cola terminada)
-# Lotes por defecto replican la seleccion del usuario (~2h de cola).
+# Lote dinamico por defecto = 60 min (1h) leyendo tier/treat_time reales.
 HEAL_BATCH = {'107207': 100, '107107': 32, '107007': 42}
 LUA_HEAL = LUA_SU_FN + r"""
 local hm = DataCenter.HospitalManager
-local batch = {['107207']=100, ['107107']=32, ['107007']=42}
 -- cobrar cola terminada primero (si quedo IsEnd sin cobrar)
 -- OJO: la cola tiene uuid Y funcUuid — el mensaje capturado usa 'uuid'
 local qd = DataCenter.QueueDataManager
 local q = qd:GetQueueByType(NewQueueType.Hospital)
+if q then _G.__heal_calibrate(q, hm) end
 -- ayuda pendiente en cola corriendo: revisar ANTES del early-return —
 -- con todos los heridos en tratamiento (dead=0) IsHaveInjuredSolider da
 -- falso y la ayuda de la cola quedaba huérfana sin pedir
@@ -1087,17 +1173,13 @@ if q and q.uuid and (tonumber(q.state) or 0) ~= 0
   pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
   cobrada = 1
 end
-local arr = {}
-local total, espera = 0, 0
-for id,h in pairs(hm.allHospital or {}) do
-  local d = tonumber(h.dead) or 0
-  local cur = tonumber(h.heal) or 0
-  espera = espera + d
-  if d > 0 and cur == 0 then
-    local n = math.min(d, batch[tostring(id)] or 50)
-    arr[tonumber(id)] = n
-    total = total + n
-  end
+local espera = 0
+for _, h in pairs(hm.allHospital or {}) do
+  espera = espera + (tonumber(h.dead) or 0)
+end
+local arr, total = {}, 0
+if not (q and tonumber(q.state) == 2 and cobrada == 0) then
+  arr, total = _G.__heal_pick_batch(hm, cobrada == 1)
 end
 local hlp = DataCenter.AllianceHelpDataManager
 local hlpt = getmetatable(hlp).__index
