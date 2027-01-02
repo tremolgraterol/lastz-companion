@@ -661,8 +661,8 @@ def llm_answer(text, sender, context=None, timeout=60, live_context=None):
         p = subprocess.run(
             [LMS, 'chat', LMS_MODEL, '-s', system, '-p', prompt,
              '--reasoning', 'off', '-y'],
-            capture_output=True, text=True, timeout=timeout,
-            encoding='utf-8', errors='replace', **_NO_WIN)
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=timeout, encoding='utf-8', errors='replace', **_NO_WIN)
         raw = (p.stdout or '').strip()
     except Exception as e:
         print('[llm] error: %s' % e, flush=True)
@@ -853,8 +853,8 @@ def llm_do(agent, instruction, timeout=60):
         p = subprocess.run(
             [LMS, 'chat', LMS_MODEL, '-s', DO_SYSTEM + api, '-p', prompt,
              '--reasoning', 'off', '-y'],
-            capture_output=True, text=True, timeout=timeout,
-            encoding='utf-8', errors='replace', **_NO_WIN)
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=timeout, encoding='utf-8', errors='replace', **_NO_WIN)
         out = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', p.stdout or '').strip()
         out = _re.sub(r'^```(?:lua)?\s*', '', out)
         out = _re.sub(r'\s*```$', '', out).strip()
@@ -1142,18 +1142,23 @@ def detect_officer_directive(text, history=None, sender='',
 
 
 OFFICER_DRAFT_SYSTEM = (
-    "You are the Alliance Communications Officer for Last Z: Survival Shooter.\n"
-    "Turn the R5/R4 officer's raw instruction into a clear, crisp Alliance Mail and "
-    "Alliance Board Announcement.\n"
+    "You write Alliance Mass Mails and Alliance Board Announcements for ALL "
+    "members of an alliance in Last Z: Survival Shooter.\n"
+    "Turn the R5 leader's raw directive into a clear, direct message addressed "
+    "to ALL ALLIANCE MEMBERS (e.g. 'Everyone', 'Team', 'All members' — NEVER "
+    "address 'Officers' or call players 'T8 officers'/'T9 officers').\n"
     "HARD RULES:\n"
-    "- Follow the instruction STRICTLY. NEVER invent coordinates, times, rewards, "
-    "or extra rules not stated by the officer.\n"
-    "- Reply in the EXACT SAME LANGUAGE as the instruction (English -> English, "
+    "- Follow the directive STRICTLY. NEVER invent coordinates, times, rewards, "
+    "or extra rules not stated by the leader.\n"
+    "- Reply in the EXACT SAME LANGUAGE as the directive (English -> English, "
     "Spanish -> Spanish, etc.).\n"
-    "- Output ONLY these 3 fields in plain text (no markdown fences, no commentary):\n"
+    "- PLAIN TEXT ONLY: NEVER use Markdown (no **bold**, no *bullets*, no "
+    "backticks, no # headings) because the game displays raw asterisks. Use "
+    "simple '-' hyphens for bullet lines.\n"
+    "- Output ONLY these 3 fields and nothing else:\n"
     "TITLE: <short subject line, max 55 chars>\n"
     "ANNOUNCE: <single concise paragraph for Alliance Announcement board, max 280 chars>\n"
-    "BODY: <clear Alliance Mass Mail body with short lines/bullets, max 600 chars>\n"
+    "BODY: <clear Alliance Mass Mail body for all members with short lines or '-' bullets, max 600 chars>\n"
 )
 
 
@@ -1169,9 +1174,20 @@ def _strip_draft_preamble(text):
     return t or (text or '').strip()
 
 
+def _strip_md(text):
+    """Elimina Markdown crudo (**negrita**, `codigo`, viñetas '* ') que el juego
+    muestra literalmente con asteriscos."""
+    t = _re.sub(r'\*\*([^*\n]+)\*\*', r'\1', text or '')
+    t = _re.sub(r'__([^_\n]+)__', r'\1', t)
+    t = _re.sub(r'`([^`\n]+)`', r'\1', t)
+    t = _re.sub(r'(?m)^\s*\*\s+', '- ', t)
+    return t
+
+
 def _parse_draft_output(raw):
     """Extrae TITLE / ANNOUNCE / BODY de la salida del LLM."""
     txt = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', raw or '').strip()
+    txt = _re.sub(r'<think>.*?</think>', '', txt, flags=_re.S).strip()
     txt = _re.sub(r'^```[a-zA-Z]*\s*', '', txt)
     txt = _re.sub(r'\s*```$', '', txt).strip()
     if not txt or _re.match(r'^(?:NO_RESPONDER|NO_PUEDO)\b', txt, _re.I):
@@ -1181,9 +1197,9 @@ def _parse_draft_output(raw):
     m_b = _re.search(r'(?im)^BODY\s*:\s*(.+?)(?=\n(?:TITLE|ANNOUNCE)\s*:|\Z)', txt, _re.S)
     if not (m_t and (m_a or m_b)):
         return None
-    title = m_t.group(1).strip().strip('"\' ')[:60]
-    ann = _re.sub(r'\s+', ' ', m_a.group(1).strip())[:320] if m_a else ''
-    body = m_b.group(1).strip()[:700] if m_b else ann
+    title = _strip_md(m_t.group(1)).strip().strip('"\' ')[:60]
+    ann = _re.sub(r'\s+', ' ', _strip_md(m_a.group(1)).strip())[:320] if m_a else ''
+    body = _strip_md(m_b.group(1)).strip()[:700] if m_b else ann
     if not ann:
         ann = _re.sub(r'\s+', ' ', body)[:320]
     if len(title) < 3 or len(body) < 10:
@@ -1250,8 +1266,8 @@ def draft_officer_message(instruction, context=None, roster_summary='',
             p = subprocess.run(
                 [LMS, 'chat', LMS_MODEL, '-s', OFFICER_DRAFT_SYSTEM, '-p', prompt,
                  '--reasoning', 'off', '-y'],
-                capture_output=True, text=True, timeout=timeout,
-                encoding='utf-8', errors='replace', **_NO_WIN)
+                stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                timeout=timeout, encoding='utf-8', errors='replace', **_NO_WIN)
             raw_out = p.stdout or ''
         except Exception:
             raw_out = ''

@@ -1809,15 +1809,15 @@ class TestIntelRadar(unittest.TestCase):
         self.assertEqual(ev_lit['title'], 'SvS Orders')
         self.assertEqual(ev_lit['body'], 'T8 grass, T9 mud')
 
-        # 3) Redactor con LLM mock y fallback deterministico
+        # 3) Redactor con LLM mock (incluyendo limpieza de Markdown crudo) y fallback deterministico
         def _fake_llm(_sys, _prompt):
             return (
-                'TITLE: SvS Battlefield Positioning\n'
-                'ANNOUNCE: SvS Positioning: T8s take the grass, T9s take the mud. '
+                'TITLE: **SvS Battlefield Positioning**\n'
+                'ANNOUNCE: SvS Positioning: **T8s** take the grass, **T9s** take the mud. '
                 'Hold formation and coordinate rallies.\n'
                 'BODY: SvS Positioning Orders:\n'
-                '- T8s (HQ24-26): Position on the grass.\n'
-                '- T9s (HQ27+): Position on the mud.\n'
+                '*   **T8s (HQ24-26):** Position on the grass.\n'
+                '*   **T9s (HQ27+):** Position on the mud.\n'
                 'Stay alert and watch shields!'
             )
 
@@ -1826,8 +1826,14 @@ class TestIntelRadar(unittest.TestCase):
             roster_summary='Alliance roster (98 members): 51 HQ27+ (T9/T10), 46 HQ24-26 (T8)',
             llm_fn=_fake_llm)
         self.assertEqual(d_llm['title'], 'SvS Battlefield Positioning')
+        self.assertNotIn('**', d_llm['title'] + d_llm['announce'] + d_llm['body'])
         self.assertIn('T8s', d_llm['announce'])
-        self.assertIn('- T9s', d_llm['body'])
+        self.assertIn('- T9s (HQ27+):', d_llm['body'])
+        # Verificar que las 3 invocaciones a LMS cierran stdin para no colgar pythonw
+        with open(os.path.join(os.path.dirname(__file__), '..', 'bot', 'chatbot.py'),
+                  encoding='utf-8') as f_cb:
+            cb_src = f_cb.read()
+        self.assertEqual(cb_src.count('stdin=subprocess.DEVNULL'), 3)
 
         d_fb = cb.draft_officer_message(
             ev['instruction'], llm_fn=lambda _s, _p: '')
