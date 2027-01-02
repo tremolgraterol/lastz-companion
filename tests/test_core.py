@@ -1689,6 +1689,10 @@ class TestIntelRadar(unittest.TestCase):
         self.assertIn('max_su_mins', ls.LUA_SU_FN)
         self.assertNotIn('[107207]=100', ls.LUA_WATCH_QUEUES)
         self.assertNotIn('[107207]=100', ls.LUA_HOOK_QUEUES)
+        # SendCallHelp debe incluir q.type (arg 4 real: al.call.help uuid, 1, type, itemId)
+        for script in (ls.LUA_WATCH_QUEUES, ls.LUA_HOOK_QUEUES, ls.LUA_HEAL):
+            self.assertIn('tonumber(q.type) or 3, q.itemId', script)
+            self.assertNotIn('SendCallHelp, hlp, q.uuid, 1, q.itemId)', script)
 
     def test_norm_key_collision_preserves_distinct_uids_and_vs_official(self):
         import shutil

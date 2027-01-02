@@ -659,7 +659,8 @@ if okQ and allQ then
       local uk = tostring(q.uuid)
       -- OJO: slots inactivos (ej. hospital/edificio con state=0 y endTime=0)
       -- devuelven q:IsEnd()==true! Solo cobrar colas activas con endTime>0.
-      local ended = (st ~= 0) and (et > 0) and q.IsEnd and q:IsEnd()
+      -- state==3 = cola terminada esperando despacho (ej. soldados curados).
+      local ended = (st ~= 0) and (et > 0) and (st == 3 or (q.IsEnd and q:IsEnd()))
       if ended then
         local h = _G.__qfin_hist[uk]
         local tries = (h and h.et == et) and (h.n or 0) or 0
@@ -671,11 +672,12 @@ if okQ and allQ then
           if tonumber(q.type) == 3 then hosp_fin = true end
         end
       elseif st == 2 then
-        local lasth = _G.__help_sent[uk]
+        local helpKey = uk .. ':' .. tostring(q.startTime or 0)
+        local lasth = _G.__help_sent[helpKey]
         if type(lasth) ~= 'number' then lasth = 0 end
-        if tonumber(q.isHelped) == 0 and (nowS - lasth) >= 60 then
-          _G.__help_sent[uk] = nowS
-          pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+        if tonumber(q.isHelped) == 0 and (nowS - lasth) >= 15 then
+          _G.__help_sent[helpKey] = nowS
+          pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, tonumber(q.type) or 3, q.itemId)
           pedidas = pedidas + 1
         end
         -- speedups por tipo de cola segun el dia VS (SU_PLAN) — el server
@@ -924,7 +926,7 @@ _G.__queue_onchange = function()
         local uk = tostring(q.uuid)
         local st = tonumber(q.state) or 0
         local et = tonumber(q.endTime) or 0
-        if (st ~= 0) and (et > 0) and q.IsEnd and q:IsEnd() then
+        if (st ~= 0) and (et > 0) and (st == 3 or (q.IsEnd and q:IsEnd())) then
           local finKey = uk .. ':' .. tostring(et)
           if not _G.__fin_sent[finKey] then
             _G.__fin_sent[finKey] = true
@@ -933,15 +935,16 @@ _G.__queue_onchange = function()
             print('[EVQ] cola '..tostring(q.type)..' fin -> queue.finish')
           end
         elseif st == 2 then
-          -- reintento cada 60s mientras isHelped==0: el primer send puede
-          -- caer antes de que el server marque la cola como ayudable, y
-          -- el dedup booleano la dejaba huérfana para siempre
-          local lasth = _G.__help_sent[uk]
-          if type(lasth) ~= 'number' then lasth = 0 end  -- v1 era booleano
+          -- Clave por uuid:startTime (el hospital reutiliza el mismo uuid en
+          -- cada tanda!). Reintento cada 15s mientras isHelped==0.
+          -- Wire real: al.call.help uuid, 1, q.type, q.itemId
+          local helpKey = uk .. ':' .. tostring(q.startTime or 0)
+          local lasth = _G.__help_sent[helpKey]
+          if type(lasth) ~= 'number' then lasth = 0 end
           if tonumber(q.isHelped) == 0
-             and os.time() - lasth >= 60 then
-            _G.__help_sent[uk] = os.time()
-            pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+             and os.time() - lasth >= 15 then
+            _G.__help_sent[helpKey] = os.time()
+            pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, tonumber(q.type) or 3, q.itemId)
             print('[EVQ] ayuda pedida cola '..tostring(q.type))
           end
           local t2s = (_G.__su_plan or {})[tonumber(q.type)]
@@ -1163,13 +1166,14 @@ local hlp0t = getmetatable(hlp0).__index
 local solo_help = ''
 if q and q.uuid and tonumber(q.isHelped) == 0 and tonumber(q.state) == 2
    and not (q.IsEnd and q:IsEnd()) then
-  pcall(hlp0t.SendCallHelp, hlp0, q.uuid, 1, q.itemId)
+  pcall(hlp0t.SendCallHelp, hlp0, q.uuid, 1, tonumber(q.type) or 3, q.itemId)
   solo_help = ' help_pedida'
 end
 if not hm:IsHaveInjuredSolider() then return 'sin heridos'..solo_help end
 local cobrada = 0
 if q and q.uuid and (tonumber(q.state) or 0) ~= 0
-   and (tonumber(q.endTime) or 0) > 0 and q.IsEnd and q:IsEnd() then
+   and (tonumber(q.endTime) or 0) > 0
+   and (tonumber(q.state) == 3 or (q.IsEnd and q:IsEnd())) then
   pcall(SFSNetwork.SendMessage, 'queue.finish', {uuid=q.uuid})
   cobrada = 1
 end
@@ -1187,7 +1191,7 @@ if total == 0 then
   -- sin lote nuevo: aun asi pedir ayuda si la cola corre y no esta pedida
   local help = ''
   if q and q.uuid and tonumber(q.isHelped) == 0 then
-    pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, q.itemId)
+    pcall(hlpt.SendCallHelp, hlp, q.uuid, 1, tonumber(q.type) or 3, q.itemId)
     help = ' help_pedida'
   end
   local su0 = 0
@@ -1204,7 +1208,7 @@ local ok,e = pcall(SFSNetwork.SendMessage, 'hospital.cure', {arr=arr, gold=0})
 local q2 = qd:GetQueueByType(NewQueueType.Hospital)
 local helped, su = 0, 0
 if q2 and q2.uuid then
-  pcall(hlpt.SendCallHelp, hlp, q2.uuid, 1, q2.itemId)
+  pcall(hlpt.SendCallHelp, hlp, q2.uuid, 1, tonumber(q2.type) or 3, q2.itemId)
   helped = 1
   if tonumber(q2.state) == 2 and HEAL_SU_PLACEHOLDER
      and not (q2.IsEnd and q2:IsEnd())
