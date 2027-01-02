@@ -73,6 +73,8 @@ from chatbot import (
     _kb_select,
     _kb_tokens,
     build_live_context,
+    detect_officer_directive,
+    draft_officer_message,
     llm_answer,
     llm_do,
     needs_answer,
@@ -567,6 +569,27 @@ class LastZAgent(FridaTransport):
         lua = ("local m=DataCenter.AllianceAnnouncementManager "
                "local ok,e=pcall(m.SendUpdateAllianceNotice,m,{type=0,content=%s}) "
                "return tostring(ok)..' '..tostring(e)") % _lua_literal(text)
+        return self.exec(lua)
+
+    def alliance_mail(self, title, body, mail_type=None):
+        """Envia un correo masivo de alianza (R4=111, R5=112) via MsgDefines.MailSend."""
+        t_lit = _lua_literal((title or 'Alliance Notice')[:60])
+        b_lit = _lua_literal((body or '')[:700])
+        if mail_type is None:
+            mt_lua = ("(tostring(ab.leaderUid or '')~='' and "
+                      "tostring(ab.leaderUid)==tostring(LuaEntry.Player.uid) "
+                      "and 112 or 111)")
+        else:
+            mt_lua = str(int(mail_type))
+        lua = (
+            "local ab=DataCenter.AllianceBaseDataManager and "
+            "DataCenter.AllianceBaseDataManager.allianceBaseData "
+            "if not ab or not ab.uid then return 'ERR no alliance' end "
+            "local mtype=%s "
+            "local ok,e=pcall(SFSNetwork.SendMessage,MsgDefines.MailSend,"
+            "'',%s,%s,ab.uid,'',os.time(),mtype) "
+            "return tostring(ok)..' '..tostring(e)"
+        ) % (mt_lua, t_lit, b_lit)
         return self.exec(lua)
 
     def chat_read(self, n=10, room='alliance'):
@@ -1199,6 +1222,183 @@ class LastZAgent(FridaTransport):
             last_rep[room] = time.time()
         return True
 
+    def _handle_r5_directive(self, room, sender, text, me, chat, history,
+                             state, llm_fn=None):
+        """Asistente de ordenes R5/R4 en la sala de oficiales (`r4r5`).
+
+        Permisos (estrictos):
+          - Publicar Correo Masivo / Anuncio final: SOLO `me` (dueno del bot) y R5.
+          - R4 (no R5): solo genera borrador pendiente en `r4r5` esperando aprobacion
+            de R5 o `me` (!send mail|announce|both / !cancel).
+          - Cuando R5 o `me` pide redactar/enviar y `r5_auto_send=True`:
+            redacta y publica directamente (sin doble envio: cooldown 60s),
+            confirma en `r4r5` y muestra notificacion Windows.
+        Devuelve True si consumio el mensaje."""
+        if room != 'r4r5' or not CFG.get('r5_assistant', True):
+            return False
+        raw = (text or '').strip()
+        if not raw:
+            return False
+        # Evitar auto-bucle con nuestras propias confirmaciones/borradores
+        if sender == me and (
+            raw.startswith('[') or raw.startswith('Draft ready')
+            or raw.startswith('Borrador listo')
+        ):
+            return False
+
+        now = time.time()
+        pending = state.get('_r5_pending_draft')
+        if pending and (now - float(pending.get('ts', 0))) > 900:
+            state.pop('_r5_pending_draft', None)
+            pending = None
+
+        aliases = CFG.get('bot_aliases') or ['skynet', 'bot']
+        ev = detect_officer_directive(
+            raw,
+            history=history.get(room) if isinstance(history, dict) else history,
+            sender=sender,
+            aliases=aliases,
+            has_pending_draft=bool(pending),
+        )
+        if not ev:
+            return False
+
+        ally_raw = str(state.get('ally') or '')
+        leader_name = ''
+        if ally_raw and '|' in ally_raw:
+            cand = ally_raw.split('|')[-1].strip()
+            if cand and cand != '?':
+                leader_name = cand
+
+        is_me = bool(me and sender == me)
+        rank = _reports.member_rank(_RANK_DIR, sender, leader_name=leader_name)
+        can_publish = is_me or (rank >= 5)
+        can_draft = can_publish or (rank >= 4)
+        if not can_draft:
+            return False
+        if chat == 'off' and not is_me:
+            return True
+
+        tag = str(aliases[0]).capitalize() if aliases else 'Bot'
+        send_live = (chat == 'auto' or is_me)
+        if ev['action'] in ('send_pending', 'cancel_pending') and pending:
+            lang_es = bool(pending.get('lang_es', False))
+        else:
+            lang_es = (_detect_lang(ev.get('instruction') or raw) == 'espanol')
+
+        def _reply_r4r5(msg):
+            if send_live:
+                print('[r5->r4r5] %s' % msg, flush=True)
+                self.chat_send(msg, 'r4r5')
+            else:
+                print('[r5-sugerido@r4r5] %s' % msg, flush=True)
+
+        def _publish(channel, title, ann_txt, body_txt, req_by):
+            last_pub = float(state.get('_r5_last_send_ts', 0))
+            if (now - last_pub) < 60:
+                print('[r5] cooldown activo (<60s) — evitando envio duplicado',
+                      flush=True)
+                return
+            done_parts = []
+            if send_live:
+                if channel in ('mail', 'both'):
+                    rm = self.alliance_mail(title, body_txt)
+                    print('[r5->mail] %s -> %s' % (title, rm), flush=True)
+                    if not str(rm).startswith('ERR'):
+                        done_parts.append('Correo' if lang_es else 'Mail')
+                if channel in ('announce', 'both'):
+                    ra = self.announce(ann_txt)
+                    print('[r5->announce] %s -> %s' % (ann_txt[:80], ra), flush=True)
+                    if not str(ra).startswith('ERR'):
+                        done_parts.append('Anuncio' if lang_es else 'Announcement')
+                state['_r5_last_send_ts'] = time.time()
+                if done_parts:
+                    joined = ' + '.join(done_parts)
+                    conf = (
+                        '[%s] Enviado %s: "%s"' % (tag, joined, title)
+                        if lang_es else
+                        '[%s] Sent Alliance %s: "%s"' % (tag, joined, title)
+                    )
+                    _reply_r4r5(conf)
+                    self._toast(
+                        'R5 ORDER (%s)' % req_by,
+                        '%s: %s' % (joined, title),
+                    )
+            else:
+                print('[r5-sugerido] %s | %s | %s'
+                      % (channel, title, ann_txt[:100]), flush=True)
+
+        act = ev['action']
+        if act == 'cancel_pending':
+            state.pop('_r5_pending_draft', None)
+            _reply_r4r5(
+                '[%s] Borrador cancelado.' % tag
+                if lang_es else '[%s] Draft cancelled.' % tag
+            )
+            return True
+
+        if act == 'send_pending':
+            if not pending:
+                return True
+            if not can_publish:
+                _reply_r4r5(
+                    '[%s] Solo R5 puede confirmar el envio masivo.' % tag
+                    if lang_es else '[%s] Only R5 can approve mass publishing.' % tag
+                )
+                return True
+            ch = ev.get('channel') or pending.get('channel') or 'both'
+            state.pop('_r5_pending_draft', None)
+            _publish(ch, pending['title'], pending['announce'],
+                     pending['body'], sender)
+            return True
+
+        # Construir borrador (literal o via LLM local + contexto de roster)
+        if ev.get('literal'):
+            title = ev.get('title') or ('Orden de Alianza' if lang_es else 'Alliance Orders')
+            body_txt = ev.get('body') or ''
+            ann_txt = body_txt.replace('\n', ' ').strip()[:320]
+            draft = {'title': title, 'announce': ann_txt, 'body': body_txt}
+        else:
+            roster_info = _reports.roster_tier_summary(_RANK_DIR)
+            hist_room = history.get(room) if isinstance(history, dict) else history
+            draft = draft_officer_message(
+                ev['instruction'],
+                context=hist_room,
+                roster_summary=roster_info,
+                llm_fn=llm_fn,
+            )
+        if not draft:
+            return True
+
+        ch = ev.get('channel') or 'both'
+        auto_ok = (act == 'direct' and can_publish
+                   and bool(CFG.get('r5_auto_send', True)))
+        if auto_ok:
+            state.pop('_r5_pending_draft', None)
+            _publish(ch, draft['title'], draft['announce'],
+                     draft['body'], sender)
+            return True
+
+        # Guardar borrador pendiente para aprobacion R5 / owner
+        state['_r5_pending_draft'] = {
+            'ts': now,
+            'channel': ch,
+            'title': draft['title'],
+            'announce': draft['announce'],
+            'body': draft['body'],
+            'by': sender,
+            'lang_es': lang_es,
+        }
+        prev_txt = (
+            '[%s] Borrador (%s) — "%s": %s | R5 responde: !send both / !send mail / !send announce / !cancel'
+            % (tag, ch, draft['title'], draft['announce'][:150])
+            if lang_es else
+            '[%s] Draft (%s) — "%s": %s | R5 reply: !send both / !send mail / !send announce / !cancel'
+            % (tag, ch, draft['title'], draft['announce'][:150])
+        )
+        _reply_r4r5(prev_txt[:340])
+        return True
+
     def watch(self, interval=45, chat='suggest', chat_interval=15,
               rooms=('alliance', 'r4r5')):
         """Daemon unico (evita colisiones de canal): claims, colas, chat, presencia."""
@@ -1293,6 +1493,10 @@ class LastZAgent(FridaTransport):
                         # disparadores de reporte (!reporte, !top, !sinaporte, !bajas...)
                         if self._handle_report_cmd(
                                 room, sender, text, me, chat, last_rep):
+                            continue
+                        # asistente de ordenes R5/R4 en sala de oficiales (r4r5)
+                        if self._handle_r5_directive(
+                                room, sender, text, me, chat, history, state):
                             continue
                         test_cmd = (sender == me and
                                     text.lower().startswith('!bot'))
@@ -1717,6 +1921,13 @@ def main():
             print(' ', _lastzgg_rose_message(rose))
     elif cmd == 'announce':
         print(agent.announce(' '.join(args[1:])))
+    elif cmd == 'sendmail':
+        title = args[1] if len(args) > 1 else 'Alliance Notice'
+        body = ' '.join(args[2:]) if len(args) > 2 else ''
+        if not body:
+            print('Uso: sendmail "<titulo>" "<cuerpo>"')
+        else:
+            print(agent.alliance_mail(title, body))
     elif cmd == 'vote':
         q = args[1] if len(args) > 1 else ''
         opts = [o.strip() for o in (args[2] if len(args) > 2 else 'Si;No').split(';') if o.strip()]

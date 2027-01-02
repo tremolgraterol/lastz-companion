@@ -57,6 +57,8 @@ def _load_config():
         'donate_gold_cap': 0, 'heal_speedup': True,
         'heal_batch_mins': 60, 'heal_su_wait_help_secs': 120,
         'heal_su_reserve_mins': 360, 'heal_su_max_mins': 60,
+        'r5_assistant': True, 'r5_auto_send': True,
+        'bot_aliases': ['skynet', 'bot'],
     }
     try:
         p = os.path.join(BASE_DIR, 'config.json')
@@ -152,4 +154,10 @@ def _lua_literal(v):
         return 'true' if v else 'false'
     if isinstance(v, (int, float)):
         return repr(v)
-    return "'%s'" % str(v).replace("'", "\\'")
+    s = (str(v)
+         .replace('\\', '\\\\')
+         .replace("'", "\\'")
+         .replace('\r\n', '\\n')
+         .replace('\n', '\\n')
+         .replace('\r', ''))
+    return "'%s'" % s

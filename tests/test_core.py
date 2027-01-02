@@ -1759,6 +1759,180 @@ class TestIntelRadar(unittest.TestCase):
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
+    def test_r5_directive_assistant_and_permissions(self):
+        import collections
+        import shutil
+        import config
+        import chatbot as cb
+        import db as _db
+        import lastz_agent as la
+        import reports as _rep
+
+        # 1) _lua_literal escapa saltos de linea, backslashes y comillas simples
+        lit = config._lua_literal("Line 1 'quoted'\nLine 2\\path\r\nLine 3")
+        self.assertNotIn('\n', lit)
+        self.assertNotIn('\r', lit)
+        self.assertIn("\\n", lit)
+        self.assertIn("\\'quoted\\'", lit)
+        self.assertIn("\\\\path", lit)
+
+        # 2) Deteccion multi-mensaje real en sala r4r5 (R5 da orden y luego delega a Skynet)
+        hist = collections.deque([
+            ('LeaderR5', 'Draft a message for all these guys, T8s on the grass and T9s on the mud.', '04:01'),
+            ('LeaderR5', 'Someone take this responsibility or delegate to a trusted R3', '04:02'),
+            ('LeaderR5', '@All', '04:03'),
+            ('LeaderR5', 'Can Skynet do this?', '04:04'),
+        ], maxlen=50)
+        ev = cb.detect_officer_directive(
+            'Can Skynet do this?', history=hist, sender='LeaderR5',
+            aliases=('skynet', 'bot'))
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev['action'], 'direct')
+        self.assertEqual(ev['channel'], 'both')
+        self.assertIn('T8s on the grass', ev['instruction'])
+        self.assertIn('T9s on the mud', ev['instruction'])
+
+        # Sin falsos positivos en charla normal
+        self.assertIsNone(cb.detect_officer_directive(
+            'That would be superb', history=hist, sender='LeaderR5'))
+        self.assertIsNone(cb.detect_officer_directive(
+            'Skynet is cool', history=hist, sender='LeaderR5'))
+        empty_hist = collections.deque([('LeaderR5', 'Good morning everyone!', '04:00')])
+        self.assertIsNone(cb.detect_officer_directive(
+            'Can Skynet do this?', history=empty_hist, sender='LeaderR5'))
+
+        # Comandos explicitos !mail / !announce / !draft
+        ev_lit = cb.detect_officer_directive('!mail SvS Orders | T8 grass, T9 mud')
+        self.assertEqual(ev_lit['action'], 'direct')
+        self.assertEqual(ev_lit['channel'], 'mail')
+        self.assertTrue(ev_lit['literal'])
+        self.assertEqual(ev_lit['title'], 'SvS Orders')
+        self.assertEqual(ev_lit['body'], 'T8 grass, T9 mud')
+
+        # 3) Redactor con LLM mock y fallback deterministico
+        def _fake_llm(_sys, _prompt):
+            return (
+                'TITLE: SvS Battlefield Positioning\n'
+                'ANNOUNCE: SvS Positioning: T8s take the grass, T9s take the mud. '
+                'Hold formation and coordinate rallies.\n'
+                'BODY: SvS Positioning Orders:\n'
+                '- T8s (HQ24-26): Position on the grass.\n'
+                '- T9s (HQ27+): Position on the mud.\n'
+                'Stay alert and watch shields!'
+            )
+
+        d_llm = cb.draft_officer_message(
+            ev['instruction'], context=hist,
+            roster_summary='Alliance roster (98 members): 51 HQ27+ (T9/T10), 46 HQ24-26 (T8)',
+            llm_fn=_fake_llm)
+        self.assertEqual(d_llm['title'], 'SvS Battlefield Positioning')
+        self.assertIn('T8s', d_llm['announce'])
+        self.assertIn('- T9s', d_llm['body'])
+
+        d_fb = cb.draft_officer_message(
+            ev['instruction'], llm_fn=lambda _s, _p: '')
+        self.assertIsNotNone(d_fb)
+        self.assertIn('T8s on the grass', d_fb['body'])
+        self.assertNotIn('Draft a message', d_fb['body'])
+
+        # 4) Matriz de permisos end-to-end en LastZAgent._handle_r5_directive
+        td = tempfile.mkdtemp(prefix='lastz_r5_')
+        orig_rank = la._RANK_DIR
+        orig_r5_on = config.CFG.get('r5_assistant', True)
+        orig_r5_auto = config.CFG.get('r5_auto_send', True)
+        try:
+            la._RANK_DIR = td
+            config.CFG['r5_assistant'] = True
+            config.CFG['r5_auto_send'] = True
+            _db.save_member_metrics(
+                td, '2027-01-02T02:00:00', '2027-01-02',
+                [('1001', 'LeaderR5', 5, 30, 180000000, 1800000, 5000, 50000, 1, 0),
+                 ('1002', 'BotOwner', 4, 26, 106000000, 120000, 8000, 90000, 1, 0),
+                 ('1003', 'OfficerR4', 4, 27, 130000000, 300000, 6000, 70000, 1, 0),
+                 ('1004', 'MemberR3', 3, 25, 80000000, 50000, 2000, 20000, 1, 0)])
+            self.assertEqual(_rep.member_rank(td, 'LeaderR5'), 5)
+            self.assertEqual(_rep.member_rank(td, 'OfficerR4'), 4)
+            self.assertEqual(_rep.member_rank(td, 'MemberR3'), 3)
+            self.assertIn('2 HQ27+', _rep.roster_tier_summary(td))
+
+            ag = la.LastZAgent()
+            sent_mail = []
+            sent_ann = []
+            sent_chat = []
+            toasts = []
+            ag.alliance_mail = lambda t, b, mail_type=None: (sent_mail.append((t, b)), 'true 1')[1]
+            ag.announce = lambda txt: (sent_ann.append(txt), 'true nil')[1]
+            ag.chat_send = lambda txt, room='alliance': (sent_chat.append((room, txt)), 'true nil')[1]
+            ag._toast = lambda title, msg: toasts.append((title, msg))
+
+            state = {'ally': 'TestAlliance|TST|4/100|LeaderR5'}
+            history = {'r4r5': hist}
+
+            # 4a) R5 delega a Skynet -> auto-envia Correo + Anuncio, confirma en r4r5 y muestra toast
+            handled = ag._handle_r5_directive(
+                'r4r5', 'LeaderR5', 'Can Skynet do this?', 'BotOwner',
+                'auto', history, state, llm_fn=_fake_llm)
+            self.assertTrue(handled)
+            self.assertEqual(len(sent_mail), 1)
+            self.assertEqual(len(sent_ann), 1)
+            self.assertEqual(len(toasts), 1)
+            self.assertEqual(sent_mail[0][0], 'SvS Battlefield Positioning')
+            self.assertTrue(any('Sent Alliance Mail + Announcement' in m for _, m in sent_chat))
+
+            # Cooldown anti-doble envio (<60s): un 2do disparo inmediato no duplica el mail
+            ag._handle_r5_directive(
+                'r4r5', 'LeaderR5', 'Can Skynet do this?', 'BotOwner',
+                'auto', history, state, llm_fn=_fake_llm)
+            self.assertEqual(len(sent_mail), 1)
+
+            # 4b) R4 (no R5 ni owner) pide mensaje -> SOLO borrador pendiente, NO envia mail
+            state.pop('_r5_last_send_ts', None)
+            sent_chat.clear()
+            handled_r4 = ag._handle_r5_directive(
+                'r4r5', 'OfficerR4',
+                'Skynet send mail: everyone shield up before SvS reset!',
+                'BotOwner', 'auto', history, state, llm_fn=_fake_llm)
+            self.assertTrue(handled_r4)
+            self.assertEqual(len(sent_mail), 1)  # sin cambios
+            self.assertIn('_r5_pending_draft', state)
+            self.assertEqual(state['_r5_pending_draft']['title'], 'SvS Battlefield Positioning')
+
+            # R4 intenta aprobar su propio borrador -> rechazado en ingles (solo R5 o owner)
+            sent_chat.clear()
+            ag._handle_r5_directive(
+                'r4r5', 'OfficerR4', '!send mail', 'BotOwner',
+                'auto', history, state, llm_fn=_fake_llm)
+            self.assertEqual(len(sent_mail), 1)
+            self.assertIn('_r5_pending_draft', state)
+            self.assertTrue(any('Only R5' in m for _, m in sent_chat))
+
+            # R5 aprueba el borrador pendiente -> se publica Correo y limpia borrador
+            sent_chat.clear()
+            ag._handle_r5_directive(
+                'r4r5', 'LeaderR5', '!send mail', 'BotOwner',
+                'auto', history, state, llm_fn=_fake_llm)
+            self.assertEqual(len(sent_mail), 2)
+            self.assertNotIn('_r5_pending_draft', state)
+            self.assertTrue(any('Sent Alliance Mail' in m for _, m in sent_chat))
+
+            # 4c) Miembro R3 es ignorado completamente
+            state.pop('_r5_last_send_ts', None)
+            self.assertFalse(ag._handle_r5_directive(
+                'r4r5', 'MemberR3', '!mail Hack | Free gems', 'BotOwner',
+                'auto', history, state, llm_fn=_fake_llm))
+            self.assertEqual(len(sent_mail), 2)
+
+            # 4d) Sala alliance nunca dispara ordenes R5
+            self.assertFalse(ag._handle_r5_directive(
+                'alliance', 'LeaderR5', '!mail Test | Hello', 'BotOwner',
+                'auto', history, state, llm_fn=_fake_llm))
+            self.assertEqual(len(sent_mail), 2)
+        finally:
+            la._RANK_DIR = orig_rank
+            config.CFG['r5_assistant'] = orig_r5_on
+            config.CFG['r5_auto_send'] = orig_r5_auto
+            shutil.rmtree(td, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

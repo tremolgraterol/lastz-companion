@@ -537,7 +537,11 @@ def _detect_lang(text):
                 r'\b(ich|wie|was|wann|warum|kann|kannst|nicht|auch|der|die|das|und|ist|euch|wir)\b',
                 t)) >= 2):
         return 'aleman'
-    if _re.search(r"\b(the|what|how|when|where|who|why|can|can't|anyone|you|you're|are|will|does|should|join|this|that)\b", t):
+    if _re.search(
+            r"\b(the|what|how|when|where|who|why|can|can't|anyone|everyone|"
+            r"you|you're|are|will|does|should|join|this|that|draft|send|mail|"
+            r"announce|announcement|before|after|please|guys|grass|mud|"
+            r"message|orders)\b", t):
         return 'ingles'
     return 'espanol'
 
@@ -877,3 +881,382 @@ def llm_do(agent, instruction, timeout=60):
                 return code2, r2
         return code, r
     return code, r
+
+
+# ---- R5 / Officer Communications Assistant (r4r5 room) ----
+
+_R5_COMM_VERBS = _re.compile(
+    r'\b(draft|write|compose|send|post|publish|broadcast|mail|email|announce|'
+    r'announcement|notice|message|tell\s+(?:everyone|all|them|the\s+guys|the\s+alliance)|'
+    r'redacta\w*|escrib\w*|envi\w*|mand\w*|public\w*|correo\w*|anunci\w*|'
+    r'avis\w*|difund\w*|comunic\w*|mensaje\s+a\s+todos)\b',
+    _re.I,
+)
+_R5_MAIL_CUE = _re.compile(r'\b(mail|email|inbox|correo|correos)\b', _re.I)
+_R5_ANNOUNCE_CUE = _re.compile(
+    r'\b(announce|announcement|notice|board|tablon|anuncio|anuncios|aviso)\b', _re.I)
+_R5_BOTH_CUE = _re.compile(r'\b(both|ambos|todo|correo\s+y\s+anuncio|mail\s+and\s+announce)\b', _re.I)
+_R5_DRAFT_ONLY_CUE = _re.compile(
+    r'\b(just\s+a\s+draft|only\s+draft|draft\s+first|show\s+me\s+first|preview|'
+    r'solo\s+borrador|borrador\s+primero|muestra\w*\s+primero|revisar\s+primero)\b',
+    _re.I,
+)
+_R5_DELEGATE_CUE = _re.compile(
+    r'(?:can|could|will|would|does|let|have|make|ask)\s+{alias}\s+'
+    r'(?:do|handle|send|post|write|draft|take\s+care\s+of|cover|manage)\b|'
+    r'{alias}\s*[:,]?\s*(?:do\s+(?:this|it|that)|handle\s+(?:this|it|that)|'
+    r'take\s+care\s+of\s+(?:this|it)|please|pls|plz|'
+    r'haz\s+(?:esto|eso)|hazlo|encarg\w*|ocupa\w*|por\s+favor)\b|'
+    r'(?:puede|puedes|que)\s+{alias}\s+(?:hacer|enviar|redactar|encargarse)\b',
+    _re.I,
+)
+_R5_ORDER_HINT = _re.compile(
+    r'\b(draft|write|send|post|mail|announce|notice|message|tell\s+(?:everyone|all|these|them)|'
+    r'redacta\w*|envi\w*|correo|anuncio|avisa\w*|mensaje|'
+    r't[7-9]s?|t10s?|grass|mud|shield|bubble|rally|teleport|capitol|turret|svs|vs|kvk|'
+    r'escudo|barro|pasto|cesped|hierba|ataque|defensa|posici\w*|regla\w*|todos)\b',
+    _re.I,
+)
+_R5_FILLER_LINE = _re.compile(
+    r'^(?:@all|@everyone|@todos|someone\s+take\s+this\s+responsibility.*|'
+    r'alguien\s+(?:que\s+)?se\s+encargue.*|please|pls|thanks?|gracias|'
+    r'that\s+would\s+be\s+\w+|nice|great|ok+|cool)[\s!.?]*$',
+    _re.I,
+)
+_R5_SEND_CONFIRM = _re.compile(
+    r'^(?:!(?:send|enviar)(?:\s+(mail|correo|announce|anuncio|both|ambos))?|'
+    r'(?:yes|si|sí|ok|okay|approved|aprobado|dale|go\s+ahead|looks\s+good|perfect)[,!\s]*'
+    r'(?:send(?:\s+(?:it|both|mail|announce|them))?|'
+    r'envi[ae](?:lo|la)?(?:\s+(?:ambos|correo|anuncio|correo\s+y\s+anuncio))?)?|'
+    r'(?:send\s+(?:it|both|mail|announce)|'
+    r'envi[ae](?:lo)?(?:\s+(?:ambos|correo|anuncio|correo\s+y\s+anuncio))?))[\s!.?]*$',
+    _re.I,
+)
+_R5_CANCEL_CONFIRM = _re.compile(
+    r'^(?:!(?:cancel|cancelar)|cancel|cancelar|abort|abortar|discard|descarta\w*|'
+    r'no\s+envi\w*|don\'?t\s+send|do\s+not\s+send)[\s!.?]*$',
+    _re.I,
+)
+
+
+def _strip_accents(s):
+    return (s or '').translate(_KB_ASCII)
+
+
+def _norm_channel(text, default='both'):
+    t = _strip_accents((text or '').lower())
+    if _R5_BOTH_CUE.search(t):
+        return 'both'
+    has_m = bool(_R5_MAIL_CUE.search(t))
+    has_a = bool(_R5_ANNOUNCE_CUE.search(t))
+    if has_m and has_a:
+        return 'both'
+    if has_m:
+        return 'mail'
+    if has_a:
+        return 'announce'
+    return default
+
+
+def _split_title_body(raw):
+    """Divide 'Titulo | Cuerpo' si el usuario uso separador explicito '|'."""
+    if '|' in raw:
+        t, b = raw.split('|', 1)
+        t, b = t.strip(), b.strip()
+        if t and b:
+            return t[:60], b[:700]
+    return '', ''
+
+
+def _collect_recent_order(history, sender='', current_text='', aliases=()):
+    """Busca en los ultimos mensajes de la sala la instruccion real a la que
+    se refiere un mensaje como 'Can Skynet do this?'."""
+    if not history:
+        return ''
+    items = list(history)[-10:]
+    cur_norm = (current_text or '').strip().lower()
+    # Si el mensaje actual ya fue agregado al final de history, omitirlo
+    if items and (items[-1][1] or '').strip().lower() == cur_norm:
+        items = items[:-1]
+    alias_re = None
+    al = [a.strip() for a in (aliases or ()) if a and a.strip()]
+    if al:
+        alias_re = _re.compile(
+            r'\b(?:' + '|'.join(_re.escape(a) for a in al) + r')\b', _re.I)
+
+    def _pick(pool):
+        chosen = []
+        for s_nm, m_txt, *_ in reversed(pool):
+            mt = (m_txt or '').strip()
+            if not mt or len(mt) < 8:
+                continue
+            if _R5_FILLER_LINE.match(_strip_accents(mt)):
+                continue
+            if alias_re and alias_re.search(mt) and len(mt) < 40 and not _R5_COMM_VERBS.search(_strip_accents(mt)):
+                continue
+            mt_n = _strip_accents(mt)
+            if _R5_COMM_VERBS.search(mt_n) or _R5_ORDER_HINT.search(mt_n):
+                chosen.append(mt)
+                # Si ya encontramos el mensaje raiz con verbo claro ("Draft a message..."), basta con 1-2 msgs
+                if _R5_COMM_VERBS.search(mt_n) and len(mt) >= 20:
+                    break
+                if len(chosen) >= 2:
+                    break
+        return ' '.join(reversed(chosen)).strip()
+
+    # Prioriza mensajes del mismo remitente (ej. R5) dentro de los ultimos 6 mensajes
+    recent = items[-6:]
+    if sender:
+        same = [x for x in recent if (x[0] or '').strip().lower() == sender.strip().lower()]
+        hit = _pick(same)
+        if hit:
+            return hit
+    return _pick(recent)
+
+
+def detect_officer_directive(text, history=None, sender='',
+                             aliases=('skynet', 'bot'),
+                             has_pending_draft=False):
+    """Detecta directivas de R5/R4 en la sala de oficiales (`r4r5`).
+
+    Devuelve dict o None:
+      {'action': 'direct'|'draft'|'send_pending'|'cancel_pending',
+       'channel': 'mail'|'announce'|'both',
+       'instruction': str,
+       'title': str (opcional si es directo literal),
+       'body': str (opcional si es directo literal),
+       'literal': bool}
+    """
+    raw = (text or '').strip()
+    if not raw:
+        return None
+    clean = _strip_accents(raw)
+    low = clean.lower()
+
+    # 1) Confirmacion / cancelacion cuando existe un borrador pendiente
+    if has_pending_draft:
+        if _R5_CANCEL_CONFIRM.match(low):
+            return {'action': 'cancel_pending', 'channel': 'both',
+                    'instruction': '', 'title': '', 'body': '', 'literal': False}
+        m_ok = _R5_SEND_CONFIRM.match(low)
+        if m_ok:
+            ch = _norm_channel(low, default='')
+            return {'action': 'send_pending', 'channel': ch,
+                    'instruction': '', 'title': '', 'body': '', 'literal': False}
+
+    # 2) Comandos explicitos con prefijo '!'
+    m_cmd = _re.match(
+        r'^!(mail|sendmail|correo|announce|anuncio|both|correoanuncio|draft|borrador)\b(.*)$',
+        raw, _re.I | _re.S)
+    if m_cmd:
+        cmd = m_cmd.group(1).lower()
+        rest = (m_cmd.group(2) or '').strip()
+        if not rest:
+            return None
+        if cmd in ('draft', 'borrador'):
+            return {
+                'action': 'draft',
+                'channel': _norm_channel(rest, default='both'),
+                'instruction': rest,
+                'title': '',
+                'body': '',
+                'literal': False,
+            }
+        if cmd in ('announce', 'anuncio'):
+            return {
+                'action': 'direct',
+                'channel': 'announce',
+                'instruction': rest,
+                'title': '',
+                'body': rest[:320],
+                'literal': True,
+            }
+        ch = 'mail' if cmd in ('mail', 'sendmail', 'correo') else 'both'
+        title, body = _split_title_body(rest)
+        if title and body:
+            return {
+                'action': 'direct',
+                'channel': ch,
+                'instruction': rest,
+                'title': title,
+                'body': body,
+                'literal': True,
+            }
+        return {
+            'action': 'direct',
+            'channel': ch,
+            'instruction': rest,
+            'title': '',
+            'body': '',
+            'literal': False,
+        }
+
+    # 3) Lenguaje natural dirigido al bot por alguno de sus aliases configurables
+    al = [a.strip() for a in (aliases or ()) if a and a.strip()]
+    if not al:
+        return None
+    alias_pat = '(?:' + '|'.join(_re.escape(_strip_accents(a.lower())) for a in al) + ')'
+    if not _re.search(r'\b' + alias_pat + r'\b', low):
+        return None
+
+    has_comm_now = bool(_R5_COMM_VERBS.search(low))
+    delegate_re = _re.compile(
+        _R5_DELEGATE_CUE.pattern.replace('{alias}', alias_pat), _re.I)
+    is_delegate = bool(delegate_re.search(low))
+
+    if not has_comm_now and not is_delegate:
+        return None
+
+    # Extraer instruccion: si es delegacion corta ("Can Skynet do this?"), tirar de history
+    prior = _collect_recent_order(
+        history, sender=sender, current_text=raw, aliases=al)
+    # Quitar el propio alias y relleno del mensaje actual para ver si trae contenido real
+    stripped_now = _re.sub(r'\b' + alias_pat + r'\b', '', raw, flags=_re.I)
+    stripped_now = _re.sub(
+        r'\b(can|could|will|would|please|pls|plz|do\s+this|do\s+it|do\s+that|'
+        r'handle\s+this|handle\s+it|haz\s+esto|hazlo|por\s+favor|puede|puedes)\b',
+        '', stripped_now, flags=_re.I)
+    stripped_now = _re.sub(r'[^\w\s]', ' ', stripped_now).strip()
+
+    if len(stripped_now) >= 18 and has_comm_now:
+        instruction = raw
+    elif prior:
+        instruction = prior
+    else:
+        return None
+
+    if len(instruction.strip()) < 12:
+        return None
+
+    combined_for_ch = (instruction + ' ' + raw)
+    ch = _norm_channel(combined_for_ch, default='both')
+    action = 'draft' if _R5_DRAFT_ONLY_CUE.search(low) else 'direct'
+    return {
+        'action': action,
+        'channel': ch,
+        'instruction': instruction.strip(),
+        'title': '',
+        'body': '',
+        'literal': False,
+    }
+
+
+OFFICER_DRAFT_SYSTEM = (
+    "You are the Alliance Communications Officer for Last Z: Survival Shooter.\n"
+    "Turn the R5/R4 officer's raw instruction into a clear, crisp Alliance Mail and "
+    "Alliance Board Announcement.\n"
+    "HARD RULES:\n"
+    "- Follow the instruction STRICTLY. NEVER invent coordinates, times, rewards, "
+    "or extra rules not stated by the officer.\n"
+    "- Reply in the EXACT SAME LANGUAGE as the instruction (English -> English, "
+    "Spanish -> Spanish, etc.).\n"
+    "- Output ONLY these 3 fields in plain text (no markdown fences, no commentary):\n"
+    "TITLE: <short subject line, max 55 chars>\n"
+    "ANNOUNCE: <single concise paragraph for Alliance Announcement board, max 280 chars>\n"
+    "BODY: <clear Alliance Mass Mail body with short lines/bullets, max 600 chars>\n"
+)
+
+
+def _strip_draft_preamble(text):
+    """Limpia prefijos conversacionales ('Draft a message for all these guys, ...')
+    para construir un fallback limpio si el LLM local no esta disponible."""
+    t = (text or '').strip()
+    t = _re.sub(
+        r'^(?:please\s+)?(?:draft|write|compose|send|post|redacta|escribe|envia|manda)\s+'
+        r'(?:a\s+|an\s+|un\s+|una\s+)?(?:message|mail|email|announcement|notice|correo|anuncio|mensaje)\s*'
+        r'(?:(?:for|to|para|a)\s+(?:all\s+(?:these\s+)?guys|everyone|all|the\s+alliance|todos(?:\s+en\s+la\s+alianza)?))?\s*[:,.-]*\s*',
+        '', t, flags=_re.I).strip()
+    return t or (text or '').strip()
+
+
+def _parse_draft_output(raw):
+    """Extrae TITLE / ANNOUNCE / BODY de la salida del LLM."""
+    txt = _re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', raw or '').strip()
+    txt = _re.sub(r'^```[a-zA-Z]*\s*', '', txt)
+    txt = _re.sub(r'\s*```$', '', txt).strip()
+    if not txt or _re.match(r'^(?:NO_RESPONDER|NO_PUEDO)\b', txt, _re.I):
+        return None
+    m_t = _re.search(r'(?im)^TITLE\s*:\s*(.+)$', txt)
+    m_a = _re.search(r'(?im)^ANNOUNCE\s*:\s*(.+?)(?=\n(?:BODY|TITLE)\s*:|\Z)', txt, _re.S)
+    m_b = _re.search(r'(?im)^BODY\s*:\s*(.+?)(?=\n(?:TITLE|ANNOUNCE)\s*:|\Z)', txt, _re.S)
+    if not (m_t and (m_a or m_b)):
+        return None
+    title = m_t.group(1).strip().strip('"\' ')[:60]
+    ann = _re.sub(r'\s+', ' ', m_a.group(1).strip())[:320] if m_a else ''
+    body = m_b.group(1).strip()[:700] if m_b else ann
+    if not ann:
+        ann = _re.sub(r'\s+', ' ', body)[:320]
+    if len(title) < 3 or len(body) < 10:
+        return None
+    return {'title': title, 'announce': ann, 'body': body}
+
+
+def _fallback_draft(instruction, lang='english'):
+    """Fallback deterministico cuando LM Studio no esta disponible."""
+    core = _strip_draft_preamble(instruction)
+    core = _re.sub(r'\s+', ' ', core).strip()
+    if not core:
+        return None
+    if core[0].islower():
+        core = core[0].upper() + core[1:]
+    is_es = (lang == 'espanol')
+    title = ('Orden de Alianza' if is_es else 'Alliance Orders')
+    low = core.lower()
+    if any(w in low for w in ('t8', 't9', 'grass', 'mud', 'svs', 'barro', 'pasto')):
+        title = ('Posicionamiento SvS' if is_es else 'SvS Positioning Orders')
+    elif any(w in low for w in ('shield', 'bubble', 'escudo')):
+        title = ('Alerta de Escudos' if is_es else 'Shield Reminder')
+    elif any(w in low for w in ('vs', 'duel', 'duelo')):
+        title = ('Ordenes Duelo VS' if is_es else 'Alliance Duel Orders')
+    ann = ('[%s] %s' % (title, core))[:320]
+    body = ('%s:\n\n%s' % (title, core))[:700]
+    return {'title': title[:60], 'announce': ann, 'body': body}
+
+
+def draft_officer_message(instruction, context=None, roster_summary='',
+                          lang_hint='', llm_fn=None, timeout=60):
+    """Redacta (title, announce, body) para correo/anuncio de alianza desde
+    una directiva R5/R4. Usa LM Studio local con fallback deterministico."""
+    inst = (instruction or '').strip()
+    if not inst:
+        return None
+
+    lang = lang_hint or _detect_lang(inst)
+    parts = []
+    if roster_summary:
+        parts.append('Alliance context (for reference only): ' + roster_summary)
+    if context:
+        tail = list(context)[-6:]
+        lines = []
+        for row in tail:
+            s_nm = row[0] if len(row) > 0 else ''
+            m_tx = row[1] if len(row) > 1 else ''
+            if m_tx:
+                lines.append('%s: %s' % (s_nm, m_tx))
+        if lines:
+            parts.append('Recent R4/R5 room messages:\n' + '\n'.join(lines))
+    parts.append('Officer directive to turn into Alliance Mail & Announcement:\n' + inst)
+    parts.append('Target language: ' + lang)
+    prompt = '\n\n'.join(parts)
+
+    raw_out = ''
+    if llm_fn is not None:
+        try:
+            raw_out = llm_fn(OFFICER_DRAFT_SYSTEM, prompt) or ''
+        except Exception:
+            raw_out = ''
+    elif CFG.get('llm_enabled', True):
+        try:
+            p = subprocess.run(
+                [LMS, 'chat', LMS_MODEL, '-s', OFFICER_DRAFT_SYSTEM, '-p', prompt,
+                 '--reasoning', 'off', '-y'],
+                capture_output=True, text=True, timeout=timeout,
+                encoding='utf-8', errors='replace', **_NO_WIN)
+            raw_out = p.stdout or ''
+        except Exception:
+            raw_out = ''
+
+    parsed = _parse_draft_output(raw_out)
+    if parsed:
+        return parsed
+    return _fallback_draft(inst, lang=lang)

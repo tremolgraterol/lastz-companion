@@ -37,12 +37,16 @@ DEFAULTS = {
     'lang': 'auto',
     'ui_lang': 'auto',
     'heal_speedup': True,
+    'r5_assistant': True,
+    'r5_auto_send': True,
+    'bot_aliases': ['skynet', 'bot'],
 }
 _SYNC_LOCAL_KEYS = (
     'ui_lang', 'lang', 'chat_mode', 'llm_enabled', 'vs_briefing',
     'vs_as_announce', 'vs_day_speedups', 'svs_save_week',
     'heal_speedup', 'radar_save_days', 'attack_alerts',
     'donate_gold_cap', 'auto_cooldown_sec', 'chat_rooms',
+    'r5_assistant', 'r5_auto_send', 'bot_aliases',
 )
 LANGS = ['auto', 'es', 'en', 'pt', 'vi', 'tr', 'ru', 'de', 'fr', 'id']
 UI_LANGS = ['auto', 'es', 'en']

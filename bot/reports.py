@@ -1857,21 +1857,46 @@ def detect_natural_report_cmd(text):
     return None
 
 
-def is_officer(ranking_dir, sender):
-    """True si `sender` figura como R4 o R5 (rango >= 4) en el ultimo
-    snapshot de member_metrics en SQLite."""
+def member_rank(ranking_dir, sender, leader_name=''):
+    """Devuelve el rango de alianza (1..5) de `sender` segun el ultimo snapshot
+    en SQLite (o 5 si coincide con `leader_name` en vivo)."""
     key = _norm_key(sender)
     if not key:
-        return False
+        return 0
+    if leader_name and _norm_key(leader_name) == key:
+        return 5
     try:
         import db as _db
         _, metrics = _db.latest_member_metrics(ranking_dir)
     except Exception:
-        return False
+        return 0
     for m in metrics:
         if _norm_key(m.get('nombre') or '') == key:
-            return int(m.get('rango') or 0) >= 4
-    return False
+            return int(m.get('rango') or 0)
+    return 0
+
+
+def roster_tier_summary(ranking_dir):
+    """Resumen compacto de tiers de HQ actuales en la alianza para contexto del
+    redactor de ordenes R5 (ej. '98 members: 51 HQ27+ (T9/T10), 46 HQ24-26 (T8)')."""
+    try:
+        import db as _db
+        _, metrics = _db.latest_member_metrics(ranking_dir)
+    except Exception:
+        return ''
+    if not metrics:
+        return ''
+    t9 = sum(1 for m in metrics if int(m.get('nivel') or 0) >= 27)
+    t8 = sum(1 for m in metrics if 24 <= int(m.get('nivel') or 0) <= 26)
+    low = sum(1 for m in metrics if 0 < int(m.get('nivel') or 0) < 24)
+    return ('Alliance roster (%d members): %d HQ27+ (T9/T10), %d HQ24-26 (T8), %d HQ23-'
+            % (len(metrics), t9, t8, low))
+
+
+def is_officer(ranking_dir, sender):
+    """True si `sender` figura como R4 o R5 (rango >= 4) en el ultimo
+    snapshot de member_metrics en SQLite."""
+    return member_rank(ranking_dir, sender) >= 4
 
 
 def _short_num(v):
